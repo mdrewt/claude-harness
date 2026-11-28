@@ -53,110 +53,127 @@ after: [st-20, lpw-10]
 - **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
 - DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
 
-### st-27 — client platform: the request notices
+### st-30 — client platform: movement
 
 type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/notices.ts, client/src/shell/notices.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-26]
+touches: client/src/main.ts, client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, client/src/net/switchZoneAtomicity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-29]
 
-Extraction 4 of `docs/refactors/client-platform.md` §4, an interface change (owner functions).
-`client/src/shell/notices.ts` takes `dismissedRequests`, `announcedRequests`,
-`answeredRequests`, `noticeInput`, `livePending`, `requestLine`, `releaseAnswered` and
-`openedTradeSessions`. `dispatch`, `worldPort`, `openTradeEditor`, `resetTradeSessionState`,
-the listener that announces a new request, the listener that follows the trade sessions and the
-`connect` callbacks in `main` mutate the four sets today; each mutation becomes a function the
-module owns, and those callers stay in `main.ts` and call it. `dispatch` is reached through the
-command port (`shell/commandPort.ts`, st-26), so the module imports no other shell module for
-it. The sets' contents, the order of every mutation and every string the notices show stay as
-they are. Measured at `af826856`: all eight names, `dispatch`, `worldPort`, `openTradeEditor`,
-`resetTradeSessionState` and `main` are declared at the top level of `client/src/main.ts`; no
-`client/src/shell/notices.ts` exists. The run measures the names again at its base.
+Extraction 7 of `docs/refactors/client-platform.md` §4, an interface change (owner functions).
+`client/src/shell/movement.ts` takes the twenty-eight names the plan's row 7 lists, from
+`rawMap` to `zoneWarps` (`predictor`, `resolver`, `switchZone`, `reconcileFromStore`,
+`sendIntent`, `resetPredictionState` and `owed` among them). The interface: `main` mounts
+`renderer` and `telemetry`, writes the camera hold (`lastCamX`, `lastCamY`), the motion latch
+(`sawFractionalOwnMotion`), `frameWindow` and `lastRendered` in the frame loop, and sets
+`worldRevealed` from the scope callback, each through a function the module owns; `snapshot`
+sets `rawMap` through one. `owed` keeps its own methods, so `main` goes on calling its `clear`
+on reconnect. `resetPredictionState` calls the battle frame's reset (st-28) through that port, as
+it does today. The move send order, the sequence numbers, the reject policy, the zone switch's
+validate-then-commit order and the `chrome.status.zoneEntered` line stay as they are. Measured
+at `5fcb3dd6`: all twenty-eight names are declared at the top level of `client/src/main.ts`
+(fifteen `let`, seven `const`, six `function`); no `client/src/shell/movement.ts` exists. The
+run measures the names again at its base. The zone switch and the intent send are the netcode
+path, so the slice runs the end-to-end suite as well.
 
-Pins: none known. The source-text pin in `client/src/main.dispatch.test.ts` (SO2) reads
-`movementGate`, `worldBaseLive`, `overlayProbes`, `overlayHandles` and `screenViews`, none of
-which moves here. `catalogParity.test.ts` gains the module in its roster if the module resolves
-a string. Covering tests: `client/src/main.notices.test.ts`, `client/src/main.noticesRt.test.ts`,
-`client/src/main.reconnectStack.test.ts`; the run adds `client/src/shell/notices.test.ts` for
-the owner functions.
+Pins: none in a source scan. `client/src/net/switchZoneAtomicity.test.ts` mirrors
+`switchZone`'s steps in its own fakes and reads no source; its comments name `main.ts`, and a
+comment that names the new home is its only permitted edit. `catalogParity.test.ts`: the
+resolver roster gains `shell/movement.ts`, and `chrome.status.zoneEntered` (`switchZone`'s one
+literal `tf` call) moves from `main.ts`'s pinned key list to the new module's; the union of keys
+is unchanged. Covering tests: `client/src/main.input.test.ts`,
+`client/src/main.zoneCue.test.ts`, `client/src/main.worldReveal.test.ts`,
+`client/src/net/switchZoneAtomicity.test.ts`; the run adds `client/src/shell/movement.test.ts`
+for the owner functions.
 
-- **ST27.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+- **ST30.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
   suites run THEY SHALL pass with every assertion unedited.
-- **ST27.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/notices.test.ts` passing.
+- **ST30.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/movement.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
+- **ST30.3:** WHEN `just e2e` runs at the slice's head IT SHALL pass with no spec edited.
 
-Confirmed in the diff at merge, not by a criterion: the eight names are declared in
-`shell/notices.ts` and nowhere in `main.ts`; no caller outside the module adds to or deletes from
-the four sets except through an owner function; `notices.ts` registers nothing on `store`,
-`window` or `document`; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: the twenty-eight names are declared in
+`shell/movement.ts` and nowhere in `main.ts`; nothing outside the module assigns `rawMap`,
+`lastSentSeq` or the move counters; `movement.ts` registers nothing on `store`, `window` or
+`document`; its plan line is gone.
 
-### st-28 — client platform: the battle frame
+### st-31 — client platform: the account screens
 
 type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-27]
+touches: client/src/main.ts, client/src/shell/account.ts, client/src/shell/account.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, client/src/net/connection.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-30]
 
-Extraction 5 of `docs/refactors/client-platform.md` §4, an interface change (a battle port).
-`client/src/shell/battleFrame.ts` takes the forty-four names the plan's row 5 lists, from
-`battleViews` to `holdResultsForPlayback`, and the body of the listener that feeds
-`serverClock`. The interface the module gives `main.ts`: the battle port (the stack reads and the
-outcome edge), the `battleMount` mount, a reset for the lines `resetPredictionState` resets
-(`resultsAwaitDrain` and `serverClock` among them) and the latch `closeFrame` writes.
-`resetPredictionState` and `closeFrame` stay in `main.ts` and call it. `buildDeployPanel`,
-`buildResultsPanel`, `tacticsShellDeps` and `popOverBattleBeforeSwitch` keep reaching `dispatch`
-and `applyStack` through the command port. Registration order, the panels' DOM and every
-asserted value stay as they are. Measured at `af826856`: all forty-four names,
-`resetPredictionState` and `closeFrame` are declared at the top level of `client/src/main.ts`;
-no `client/src/shell/battleFrame.ts` exists. The run measures the names again at its base. This
-row moves boot wiring, so it runs the end-to-end suite as well.
+Extraction 8 of `docs/refactors/client-platform.md` §4, an interface change.
+`client/src/shell/account.ts` takes the twenty names the plan's row 8 lists, from
+`claimModelState` to `SIGN_IN_OFFER` (`applyClaim`, `applySession`, `applyPrivacy`,
+`exportAssembly`, `openProfile` and `ownNameModel` among them), and the bodies of the listener
+that recomputes the export assembly and of the one that repaints the Name section; the listeners
+still register from `main` in the same order. `SIGN_IN_OFFER` is built by `signInOffer` of
+`client/src/ui/claimModel.ts`, which imports the catalog resolver, so it lives here and not in
+`shell/config.ts`; the menu (row 10) and the commands (row 13) read it from this module. The
+interface: `main` writes `claimModelState`, `lastPrivacyCountdown`, `livePrivacyCountdown` and
+`exportAssembly` through functions the module owns. The claim code's storage delete, the single
+`conn?.join()` on the claim's join effect and every string the screens show stay as they are.
+Measured at `5fcb3dd6`: all twenty names are declared at the top level of `client/src/main.ts`
+(seven `let`, two `const`, eleven `function`); no `client/src/shell/account.ts` exists. The run
+measures the names again at its base.
 
-Pins: none known; SO2 in `client/src/main.dispatch.test.ts` reads no name this row moves.
-Covering tests: `client/src/main.dispatch.test.ts`, `client/src/main.battle-reseed.test.ts`,
-`client/src/tactics/tacticsBattle.test.ts`, `client/src/tactics/deployPanel.test.ts`,
-`client/src/tactics/results.test.ts`; the run adds `client/src/shell/battleFrame.test.ts` for
-the port.
+Pins: E1-MAIN in `client/src/net/connection.test.ts` reads `main.ts`'s source: E1-MAIN-02 for
+the body of `function applyClaim(`, which moves, and E1-MAIN-01, -03 and -04 for the absence of
+`joinGame` and of `reducers[`. Disposition: E1-MAIN-02 reads `client/src/shell/account.ts`;
+E1-MAIN-01, -03 and -04 read `main.ts` and `shell/account.ts` both, so a direct join cannot move
+out of the scan with the code. The source paths are the only edit; every expectation and message
+stays byte-identical. `catalogParity.test.ts`: the resolver roster gains `shell/account.ts`, and
+the keys the moved functions resolve move from `main.ts`'s pinned list to the new module's; the
+union is unchanged. Covering tests: `client/src/main.claimCode.test.ts`,
+`client/src/main.signInGate.test.ts`, `client/src/main.privacyWiring.test.ts`,
+`client/src/main.privacyCountdown.test.ts`, `client/src/main.exportTransport.test.ts`; the run
+adds `client/src/shell/account.test.ts` for the owner functions.
 
-- **ST28.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+- **ST31.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
   suites run THEY SHALL pass with every assertion unedited.
-- **ST28.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/battleFrame.test.ts` passing.
-- **ST28.3:** WHEN `just e2e` runs at the slice's head IT SHALL pass with no spec edited.
+- **ST31.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/account.test.ts` passing, E1-MAIN's source paths its one change and
+  `catalogParity.test.ts`'s key union unchanged.
 
-Confirmed in the diff at merge, not by a criterion: the forty-four names are declared in
-`shell/battleFrame.ts` and nowhere in `main.ts`; `main.ts` reaches the battle state only through
-the port; the listener that feeds `serverClock` registers in the same order as before; its plan
-line is gone.
+Confirmed in the diff at merge, not by a criterion: the twenty names are declared in
+`shell/account.ts` and nowhere in `main.ts`; nothing outside the module assigns the four model
+states or `exportAssembly`; E1-MAIN's diff is its path lines only; its plan line is gone.
 
-### st-29 — client platform: the frames and the context stack
+### st-32 — client platform: the screens
 
 type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/frames.ts, client/src/shell/frames.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md, docs/DECISIONS.md
-after: [st-28]
+touches: client/src/main.ts, client/src/shell/screens.ts, client/src/shell/screens.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-31]
 
-Extraction 6 of `docs/refactors/client-platform.md` §4, an interface change.
-`client/src/shell/frames.ts` takes the thirty-six names the plan's row 6 lists, from
-`overlayProbes` to `worldIsBare` (`contextStack`, `syncStack`, `reconcileStack`, `movementGate`,
-`worldBaseLive`, `openFrame` and `hideFrame` among them). The interface: `main` sweeps
-`contextStack` on reconnect and writes `autoContinuedAtMs` and `lastCareTickAtMs` in the frame
-loop, each through a function the module owns; the battle frame (st-28) clears
-`outcomeShownAtMs` and `autoContinuedAtMs` through its port. Measured at `af826856`: all
-thirty-six names are declared at the top level of `client/src/main.ts`, `contextStack` as a
-`let`; no `client/src/shell/frames.ts` exists. The run measures the names again at its base.
+Extraction 9 of `docs/refactors/client-platform.md` §4, an interface change.
+`client/src/shell/screens.ts` takes the twenty-four names the plan's row 9 lists, from
+`shopOpen` to `tradeOpenExpired` (`openSocial`, `openHelp`, `openControls`, `openTradeEditor`,
+`resetTradeSessionState` and `pendingTradeOpen` among them), and the bodies of the listeners
+that refresh a screen and of the trade-session listener; they still register from `main` in the
+same order. The interface: `main` resets `questAckBaseline`; `dispatch` sets `pendingTradeOpen`
+when it sends the open and clears it when the open is refused, each through a function the module
+owns. `resetTradeSessionState` keeps calling the notices' owner functions (st-27) and
+`openTradeEditor` keeps reaching `dispatch` through the command port (st-26). Every screen's
+open order, `TRADE_OPEN_WAIT_MS` and every string a toast shows stay as they are. Measured at
+`5fcb3dd6`: all twenty-four names are declared at the top level of `client/src/main.ts` (four
+`let`, six `const`, fourteen `function`); no `client/src/shell/screens.ts` exists. The run
+measures the names again at its base.
 
-Pins: SO2 in `client/src/main.dispatch.test.ts` reads `main.ts`'s source for `movementGate`,
-`worldBaseLive` (SO2-5) and the three mirrored tables `overlayProbes`, `overlayHandles`,
-`screenViews` (SO2-6), all of which move. Disposition: the two needles read
-`client/src/shell/frames.ts` instead; the file path is the only edit, and every expectation and
-message in SO2 stays byte-identical. `docs/DECISIONS.md` "Context stack ownership" names
-`main.ts` as the stack's home and is rewritten in place to name `shell/frames.ts`. Covering
-tests: `client/src/main.dispatch.test.ts`, `client/src/main.reconnectStack.test.ts`,
-`client/src/main.a11yFocus.test.ts`; the run adds `client/src/shell/frames.test.ts` for the
-owner functions.
+Pins: none known in a source scan; SO2 in `client/src/main.dispatch.test.ts` reads
+`shell/frames.ts` since st-29, and no name it reads moves here. `catalogParity.test.ts`: the
+resolver roster gains `shell/screens.ts` if the module resolves a string, and those keys move
+from `main.ts`'s pinned list to the new module's; the union is unchanged. Covering tests:
+`client/src/main.social.test.ts`, `client/src/main.shopBalance.test.ts`,
+`client/src/main.dialogueDismiss.test.ts`, `client/src/main.controls.test.ts`,
+`client/src/main.help.test.ts`, `client/src/main.dispatch.test.ts`; the run adds
+`client/src/shell/screens.test.ts` for the owner functions.
 
-- **ST29.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
-  suites run THEY SHALL pass with every assertion unedited, the SO2 source path the one change.
-- **ST29.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/frames.test.ts` passing.
+- **ST32.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+  suites run THEY SHALL pass with every assertion unedited.
+- **ST32.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/screens.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
 
-Confirmed in the diff at merge, not by a criterion: the thirty-six names are declared in
-`shell/frames.ts` and nowhere in `main.ts`; nothing outside the module assigns `contextStack`;
-SO2's diff is its path line only; the DECISIONS entry names the new home; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: the twenty-four names are declared in
+`shell/screens.ts` and nowhere in `main.ts`; nothing outside the module assigns
+`pendingTradeOpen` or `knownSessionIds`; `screens.ts` registers nothing on `store`, `window` or
+`document`; its plan line is gone.
