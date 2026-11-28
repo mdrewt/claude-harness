@@ -29,7 +29,9 @@ things, and this tool keeps both:
      `mr-gates render --format pr|park`. `scope` lists every changed file outside declared +
      widened + sibling tests + the doc set and marks each widened file test or non-test; mr-audit
      forces the diff read for a file outside the set and for any widened non-test file, so
-     whoever merges reads every self-granted code change. The files that define a slice's own
+     whoever merges reads every self-granted code change. A changed file outside the set whose
+     diff is comment-only (comment_only_diff) is listed as `comment_only` and forces no read: it
+     is how a slice fixes a comment its own change made false. The files that define a slice's own
      gate or steer the loop (not_grantable) are never grantable: they are in a set only when the
      spec declares them.
 
@@ -344,6 +346,81 @@ def outside_scope(changed, declared, widened):
             if not (covered(p, have) or p in DOC_SET or sibling_test(p, have))]
 
 
+# A COMMENT-ONLY EDIT outside the set is how a slice fixes text its own change made false: a
+# comment that still names the old home of a symbol it moved. It changes no behaviour, so `scope`
+# counts it in the set and lists it (`comment_only`) for the reader, and mr-audit forces no read
+# for it. Judged per changed line on BOTH sides of the diff, in code files only: prose files (a
+# `docs/` plan can steer what the loop builds next) and every not-grantable file keep the normal
+# rule, and a file the change adds or deletes is never comment-only. A tool directive is not a
+# comment here (it changes what a linter, type checker or test runner does), nor is a Rust doc
+# line that can be a doctest (a fence, or a 4-space-indented code line).
+CLIKE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".css", ".scss", ".go", ".java",
+         ".kt", ".c", ".h", ".cc", ".cpp", ".hpp", ".swift")
+HASHED = (".py", ".sh", ".bash", ".toml", ".yml", ".yaml")
+JS_FAMILY = (".js", ".jsx", ".mjs", ".cjs")
+DIRECTIVE = re.compile(
+    r"eslint|@ts-|biome-ignore|prettier-ignore|istanbul|\bc8\b|v8 ignore|@vitest-|@jest-"
+    r"|/// ?<reference|#\[|#!|noqa|type: ?ignore|shellcheck|pragma|-\*-|```|~~~|@license"
+    r"|/\*\s*(global|exported)\b|webpackChunkName|@refresh|@jsx", re.I)
+# JSDoc type tags are read by the type checker in a JS file (checkJs).
+JSDOC_TYPES = re.compile(r"@(type|typedef|param|returns?|template|satisfies|import|callback|enum"
+                         r"|implements|extends|augments|this|overload)\b")
+
+
+def comment_line(path, text):
+    """Is this one changed line (marker stripped) a blank or plain comment line of `path`?"""
+    s = text.strip()
+    if not s:
+        return True
+    if DIRECTIVE.search(s):
+        return False
+    ext = os.path.splitext(path)[1].lower()
+    if ext in CLIKE:
+        if not (s.startswith("//") or s.startswith("/*") or s.startswith("*")):
+            return False
+        if ext == ".rs" and (s.startswith("///") or s.startswith("//!")):
+            body = text.lstrip()[3:]
+            if body.startswith("    ") or body.startswith("\t"):
+                return False
+        if ext in JS_FAMILY and JSDOC_TYPES.search(s):
+            return False
+        return True
+    if ext in HASHED:
+        return s.startswith("#")
+    return False
+
+
+def comment_only_diff(path, diff_text):
+    """True when a unified diff of `path` changes at least one line and every changed line, added
+    or removed, is a comment_line."""
+    seen = False
+    for ln in diff_text.splitlines():
+        if ln.startswith(("+++", "---", "\\")) or not ln[:1] in ("+", "-"):
+            continue
+        seen = True
+        if not comment_line(path, ln[1:]):
+            return False
+    return seen
+
+
+def comment_only_files(repo_path, base, head, paths, status):
+    """The subset of `paths` whose base...head change is comment-only (see comment_only_diff)."""
+    keep = []
+    for p in paths:
+        ext = os.path.splitext(p)[1].lower()
+        if status.get(p) != "M" or not_grantable(p) or ext not in CLIKE + HASHED:
+            continue
+        try:
+            r = subprocess.run(["git", "-C", repo_path, "diff", "-U0", "--no-renames",
+                                "%s...%s" % (base, head), "--", p],
+                               capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode == 0 and comment_only_diff(p, r.stdout):
+            keep.append(p)
+    return keep
+
+
 def scope(mem, slice_id, repo_path, base, head):
     """mr-audit's scope block: the base...head diff against declared + widened touches."""
     lock = read_lock(mem, slice_id)
@@ -357,7 +434,7 @@ def scope(mem, slice_id, repo_path, base, head):
         v.update(verdict="NO-TOUCHES", reason="no launch lock with declared touches")
         return v
     try:
-        r = subprocess.run(["git", "-C", repo_path, "diff", "--name-only", "--no-renames",
+        r = subprocess.run(["git", "-C", repo_path, "diff", "--name-status", "--no-renames",
                             "%s...%s" % (base, head)], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
         v.update(verdict="AUDIT-ERROR", reason=str(e)[:160])
@@ -365,10 +442,17 @@ def scope(mem, slice_id, repo_path, base, head):
     if r.returncode != 0:
         v.update(verdict="AUDIT-ERROR", reason="git diff failed: " + r.stderr.strip()[:120])
         return v
-    changed = [ln for ln in r.stdout.splitlines() if ln]
+    status = {}
+    for ln in r.stdout.splitlines():
+        parts = ln.split("\t")
+        if len(parts) >= 2 and parts[-1]:
+            status[parts[-1]] = parts[0][:1]
+    changed = list(status)
     out = outside_scope(changed, lock["touches"], [x["path"] for x in rows])
+    comments = comment_only_files(repo_path, base, head, out, status)
+    out = [p for p in out if p not in comments]
     v.update(verdict="OUT-OF-SCOPE" if out else "IN-SCOPE", changed=len(changed),
-             outside=out[:40])
+             outside=out[:40], comment_only=comments[:40])
     if len(out) > 40:
         v["outside_truncated"] = len(out) - 40
     return v
@@ -880,6 +964,57 @@ def selftest():
         ok("T16-in-scope", v["verdict"] == "IN-SCOPE" and v["outside"] == [], json.dumps(v))
         v = scope(mem, "s-1", repo, "base", "no-such-ref")
         ok("T16-bad-ref-is-an-error", v["verdict"] == "AUDIT-ERROR", json.dumps(v))
+
+        # T25: a comment-only edit to a modified code file outside the set is in scope and
+        # listed; a code change, a directive edit, an added file and a not-grantable file are not.
+        def write(rel, text):
+            q = os.path.join(repo, rel)
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            with open(q, "w") as f:
+                f.write(text)
+        git("checkout", "-q", "base")
+        write("src/d.ts", "// the issuer read lives in main.ts\n\nexport const x = 1;\n")
+        write("src/e.ts", "export const y = 1;\n")
+        write("src/f.ts", "// eslint-disable-next-line no-console\nconsole.log(1);\n")
+        write("scripts/h.mjs", "// old home: main.ts\nexport {};\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base2")
+        git("checkout", "-q", "-b", "work2")
+        write("src/d.ts", "// the issuer read lives in shell/config.ts\nexport const x = 1;\n")
+        write("src/e.ts", "export const y = 2;\n")
+        write("src/f.ts", "// eslint-disable-line no-console\nconsole.log(1);\n")
+        write("scripts/h.mjs", "// new home: shell/config.ts\nexport {};\n")
+        write("src/g.ts", "// a new file\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "work2")
+        put_lock(mem, "s-2", ["src/a.rs"], dead)
+        v = scope(mem, "s-2", repo, "base", "work2")
+        ok("T25-comment-only-in-scope", v["comment_only"] == ["src/d.ts"], json.dumps(v))
+        ok("T25-rest-outside", v["verdict"] == "OUT-OF-SCOPE" and v["outside"] == [
+            "scripts/h.mjs", "src/e.ts", "src/f.ts", "src/g.ts"], json.dumps(v))
+        put_lock(mem, "s-2", ["src/e.ts", "src/f.ts", "src/g.ts", "scripts/h.mjs"], dead)
+        v = scope(mem, "s-2", repo, "base", "work2")
+        ok("T25-only-comment-extra-is-in-scope", v["verdict"] == "IN-SCOPE"
+           and v["outside"] == [] and v["comment_only"] == ["src/d.ts"], json.dumps(v))
+
+    for path, line, want in (
+            ("a.ts", "// moved to shell/config.ts", True), ("a.ts", "  * names main.ts", True),
+            ("a.ts", "", True), ("a.ts", "const a = 1; // moved", False),
+            ("a.ts", " * @param id the slice id", True), ("a.mjs", " * @param {string} id", False),
+            ("a.ts", "// @ts-expect-error", False), ("a.ts", "/* global foo */", False),
+            ("a.ts", "// the global registry lives in shell/", True),
+            ("a.rs", "/// lives in shell.rs", True), ("a.rs", "///     let x = 1;", False),
+            ("a.rs", "/// ```", False), ("a.rs", "#[allow(dead_code)]", False),
+            ("a.py", "# moved to b.py", True), ("a.py", "x = 1  # moved", False),
+            ("a.py", "# type: ignore", False), ("a.md", "the move", False),
+            ("a.json", "// x", False)):
+        ok("T25-comment-line:%s:%s" % (path, line), comment_line(path, line) is want,
+           str(comment_line(path, line)))
+    ok("T25-no-change-is-not-comment-only", comment_only_diff("a.ts", "") is False)
+    ok("T25-both-sides-judged", comment_only_diff(
+        "a.ts", "--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-x();\n+// x();\n") is False)
+    ok("T25-blank-and-comment", comment_only_diff(
+        "a.ts", "--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1 @@\n-// old\n-\n+// new\n") is True)
 
     # Every file the eight measured parks needed is grantable: none is refused on shape.
     for p in ("server-module/src/privacy.rs", "client-wasm/src/lib.rs",

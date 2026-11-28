@@ -25,7 +25,8 @@ Read here as well: the remote heads of the harness `main` and the game `master` 
 which takes no lock, so it cannot collide with a live run's fetch), HEAD of both main checkouts,
 the harness repo's open PRs (`mr-situation` lists only the game's);
 the bytes of the spec corpus (specs/monster-realm-v2/*.md), mr-residuals.jsonl,
-feedback-ledger.jsonl and mr-interrupted.json; the queue, inflight, awaiting_merge, park_counters,
+feedback-ledger.jsonl, mr-interrupted.json and the two doctrine files (the prompt and
+mr-supervisor-cases.md); the queue, inflight, awaiting_merge, park_counters,
 master and rate_limit_resets_at keys of mr-state.json; whether the hold flag, .blocked-on-human
 and the chain mutex exist; and the UTC date (a session runs at least once a day whatever else).
 
@@ -55,6 +56,7 @@ BUNDLE_KEYS = ("locks", "done_files", "pending_events", "open_prs", "open_decisi
                "prune_close", "closable_milestones", "ready_slices", "rate_limit_resets_at", "residual_review")
 STATE_KEYS = ("queue", "inflight", "awaiting_merge", "park_counters", "master", "rate_limit_resets_at")
 FILES = ("mr-residuals.jsonl", "feedback-ledger.jsonl", "mr-interrupted.json", "mr-supervisor-prompt-native.md",
+         "mr-supervisor-cases.md",
          "mr-budget-config.json", "mr-residual-review.json")
 FLAGS = (".native-supervisor-disabled", ".blocked-on-human", ".harness-runner.lock.d")
 

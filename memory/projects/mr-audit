@@ -260,7 +260,11 @@ def audit_scope(a, out, tool=None):
             raise ValueError("scope returned a malformed widened list")
     except Exception as e:
         v = {"verdict": "AUDIT-ERROR", "reason": "%s: %s" % (type(e).__name__, str(e)[:160])}
-    for k in ("verdict", "reason", "changed", "outside", "outside_truncated", "widened"):
+    # `comment_only`: files outside the set whose change is comment-only (mr-touches judges each
+    # changed line). They are listed for the reader and force no read: a comment the slice's own
+    # change made false is fixed in the slice, never filed.
+    for k in ("verdict", "reason", "changed", "outside", "outside_truncated", "widened",
+              "comment_only"):
         if k in v:
             sc[k] = v[k]
     if sc["verdict"] == "OUT-OF-SCOPE":
