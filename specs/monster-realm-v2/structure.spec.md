@@ -53,124 +53,129 @@ after: [st-20, lpw-10]
 - **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
 - DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
 
-### st-33 — client platform: the menu and the sign-in gate
-
-type: refactor · tier: routine
-touches: client/src/main.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, client/src/ui/screens/mainMenuScreen.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-32]
-
-Extraction 10 of `docs/refactors/client-platform.md` §4, a move.
-`client/src/shell/menu.ts` takes the sixteen names the plan's row 10 lists: `menuState`,
-`menuBadged`, `renderMenu`, `openMenu`, `profileSectionOf`, `socialTabOf`, `openMenuTarget`,
-`applyMenuStep`, `handleMenuPointer`, `signInGate`, `saidGateLine`, `signInGateView`,
-`showSignInGate`, `lowerSignInGate`, `applySignInGate` and `holdSignInGate`. It also takes the
-part of the notices batch listener that follows the request badge (the `menuBadged` compare,
-write and repaint) and the body of the listener that lowers the gate; both listeners still
-register from `main` in the same order. Every writer of `menuState`, `menuBadged`, `signInGate`
-and `saidGateLine` is among the moved names (measured: `applyMenuStep`, `showSignInGate`,
-`lowerSignInGate`, `applySignInGate` and the badge part of the listener), so no owner function is
-added. The menu's open order, the gate's transitions and every string either shows stay as they
-are. Measured at `a5cdc22e`: all sixteen names are declared at the top level of
-`client/src/main.ts` (four `let`, one `const`, eleven `function`); no `client/src/shell/menu.ts`
-exists. The run measures the names again at its base.
-
-Pins: `client/src/ui/screens/mainMenuScreen.test.ts` UIF15C.1 reads `main.ts`'s stripped source:
-`toContain('menuState')` (anti-vacuity) and four `not.toContain` reads (`menuState.level`,
-`step.state.level`, `MenuLevel`, `menuOptions`). Disposition: the anti-vacuity read and the four
-absences read `main.ts` and `shell/menu.ts` concatenated, so neither a dead level read nor the
-state can leave the scan with the code. The source path is the only edit; every expectation and
-message stays byte-identical. `catalogParity.test.ts`: the resolver roster gains
-`shell/menu.ts` if the module resolves a string, and those keys move from `main.ts`'s pinned
-list to the new module's; the union is unchanged. Covering tests:
-`client/src/main.menu.test.ts`, `client/src/main.signInGate.test.ts`; the run adds
-`client/src/shell/menu.test.ts` for the module's exports.
-
-- **ST33.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
-  suites run THEY SHALL pass with every assertion unedited.
-- **ST33.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/menu.test.ts` and `mainMenuScreen.test.ts` UIF15C.1 passing and
-  `catalogParity.test.ts`'s key union unchanged.
-
-Confirmed in the diff at merge, not by a criterion: the sixteen names are declared in
-`shell/menu.ts` and nowhere in `main.ts`; nothing outside the module assigns `menuState`,
-`menuBadged`, `signInGate` or `saidGateLine`; `menu.ts` registers nothing on `store`, `window`
-or `document`; its plan line is gone.
-
-### st-34 — client platform: the world interaction
+### st-36 — client platform: the commands
 
 type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/interact.ts, client/src/shell/interact.test.ts, client/src/shell/views.ts, client/src/shell/views.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-33]
+touches: client/src/main.ts, client/src/shell/commands.ts, client/src/shell/commands.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-35]
 
-Extraction 11 of `docs/refactors/client-platform.md` §4, an interface change.
-`client/src/shell/interact.ts` takes the nineteen names the plan's row 11 lists, from
-`interactCandidatesFn` to `eligibleChallengeIds` (`worldCandidates`, `facedChip`, `hintChips`,
-`runInteract`, `worldPort`, `interactVerb`, `interactChipText`, `ownPartyIds` among them), and
-the body of the listener that counts the batch (`interactBatch++`); the listener still
-registers from `main` in the same order. The interface: `evolutionNoticeOk`, which `worldPort`
-reads and `main()` assigns at boot from the notice mount, becomes a handle of
-`client/src/shell/views.ts` mounted through `mountViews`, beside `evolutionNoticeBanner`; `main`
-passes it there instead of assigning the module-scope `let`. `runInteract` and `worldPort` keep
-reaching `dispatch` through the command port (st-26). The candidate memo key, the chip text,
-every verb and row label and the order of the picker rows stay as they are. Measured at
-`a5cdc22e`: all nineteen names and `evolutionNoticeOk` are declared at the top level of
-`client/src/main.ts` (three `let`, three `const`, thirteen `function`; `evolutionNoticeOk` a
-fourth `let`); no `client/src/shell/interact.ts` exists, and `ViewHandles` in
-`client/src/shell/views.ts` has no button handle. The run measures the names again at its base.
+Extraction 13 of `docs/refactors/client-platform.md` §4, an interface change.
+`client/src/shell/commands.ts` takes the thirteen names the plan's row 13 lists: `DONE`,
+`careInFlight`, `ActionKinds`, `actionFeedback`, `SHOP_BUY`, `SHOP_SELL`, `RENAME`, `dispatch`,
+`refusedShopQty`, `refusedInBattle`, `applyStack`, `closeFrame` and `endedLine`. The interface:
+`main()`'s reconnect path calls `careInFlight.clear()` today (the SDK never settles a reducer
+promise after a drop); it calls an owner function of `shell/commands.ts` instead, so nothing
+outside the module touches the map. `dispatch`'s own `has`/`set`/`delete` on `careInFlight` move
+with it. Every command's order of checks, its feedback line, its refusal and the frame it closes
+stay as they are. `docs/DECISIONS.md` "Four message channels" names `main.ts` for the senders
+this row moves; the run points it at `shell/commands.ts` and changes nothing else in the entry.
+Measured at `72e43d3d`: all thirteen names are declared at the top level of `client/src/main.ts`
+(six `const`, one `interface`, six `function`); no `client/src/shell/commands.ts` exists; the
+one write to `careInFlight` outside `dispatch` is the `clear()` in `main()`. The run measures
+the names again at its base.
 
-Pins: none in a source scan. `client/src/main.dispatch.test.ts` names `runInteract` and
-`ownPartyIds` only in a message string and in comments. `catalogParity.test.ts`: the resolver
-roster gains `shell/interact.ts`, and the literal keys the moved functions resolve
-(`chrome.chip.ok`, `interact.chip`, `interact.choose`, `interact.healer`, the five
-`interact.verb.*`, `interact.challenge.size`, `prompt.no`, `kit.sheet.close` and the three
-`notice.sheet.*`) move from `main.ts`'s pinned list to the new module's; `interact.entry`, resolved
-in `main()`, stays in `main.ts`'s. The union is unchanged. Covering tests:
-`client/src/main.chips.test.ts`, `client/src/main.dispatch.test.ts`,
-`client/src/main.input.test.ts`, `client/src/main.hintBar.test.ts`; the run adds
-`client/src/shell/interact.test.ts` for the module's exports and a `views.test.ts` case for the
-new handle.
+Pins: none in a source scan; the `main.*.test.ts` files name `dispatch`, `RENAME` and the
+others only in message strings, comments and their own fixtures. `catalogParity.test.ts`: the
+resolver roster gains `shell/commands.ts`, and the literal keys the moved functions resolve
+(`raising.feedback.cared`, `chrome.status.partyFull`, `chrome.rename.updated`,
+`menu.disabled.inBattle`, the three `dialogue.ended.*`, and the four `shop.feedback.{buy,sell}.{item,count}`
+`tf` keys) move from `main.ts`'s pinned list to the new module's; the union is unchanged.
+Covering tests: `client/src/main.dispatch.test.ts`, `client/src/main.partyFull.test.ts`,
+`client/src/main.shopBalance.test.ts`, `client/src/main.feedbackCore.test.ts`,
+`client/src/main.reconnectStack.test.ts`; the run adds `client/src/shell/commands.test.ts` for
+the module's exports, the owner function among them.
 
-- **ST34.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+- **ST36.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
   suites run THEY SHALL pass with every assertion unedited.
-- **ST34.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/interact.test.ts` and `client/src/shell/views.test.ts` passing and
-  `catalogParity.test.ts`'s key union unchanged.
+- **ST36.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/commands.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
 
-Confirmed in the diff at merge, not by a criterion: the nineteen names are declared in
-`shell/interact.ts` and nowhere in `main.ts`; `evolutionNoticeOk` is declared nowhere in
-`main.ts` and is read through `shell/views.ts`; nothing outside the module assigns
-`interactBatch`, `interactMemo` or `lastInteractErrorMessage`; `interact.ts` registers nothing on
-`store`, `window` or `document`; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: the thirteen names are declared in
+`shell/commands.ts` and nowhere in `main.ts`; nothing outside the module reads or writes
+`careInFlight`; `commands.ts` registers nothing on `store`, `window` or `document`; the
+DECISIONS entry changed only its file name; its plan line is gone.
 
-### st-35 — client platform: the bug report
+### st-37 — client platform: the input
+
+type: refactor · tier: hard
+touches: client/src/main.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-36]
+
+Extraction 14 of `docs/refactors/client-platform.md` §4, an interface change.
+`client/src/shell/input.ts` takes the twenty-seven names the plan's row 14 lists, from `routeCtx`
+to `pollPad` (`applyRouterEffect`, `routeEdge`, `runAccel`, `openAccelPath`, the four
+controls-capture names, `pointerPress`, `pointerTop`, `suppressNativeMovementDefault`,
+`gameScreenEl`, `onKeyDown`, `handleKeyDown`, `STOP_TYPING_TARGETS`, `stopTyping`,
+`settleControlsCapture`, `pressEdges`, `TerminalPhase`, `terminalPhase`, `padPhase`,
+`pollTerminalPad` among them), and the body of the `keyup` listener (`releaseNavHeld`,
+`syncStack`, and routing each `keyboard.keyup` edge through `routeEdge`); the listener still
+registers from `main` in the same order. The interface: `pointerSource`, `paintWorldPrompt` and
+`worldCanvasEl` are `let`s that `main()` assigns at boot (the canvas from the world mount, the
+pointer source over the pointer screen, the prompt painter from the world screen); `main` mounts
+each through an owner function of `shell/input.ts` instead. `padPhase` is written only by the
+pad poll, which moves with it. Every route, accelerator, capture transition, `preventDefault`
+and pad phase stays as it is. Measured at `72e43d3d`: all twenty-seven names are declared at the
+top level of `client/src/main.ts` (twenty-one `const`, four `let`, one `type`, one
+`function`); no `client/src/shell/input.ts` exists. The run measures the names again
+at its base.
+
+Pins: none in a source scan; `main.a11yFocus.test.ts`, `main.input.test.ts` and
+`main.accel.test.ts` name `worldCanvasEl`, `suppressNativeMovementDefault`, `routeCtx` and
+`openAccelPath` only in comments and messages. `catalogParity.test.ts`: none of the moved names
+resolves a string literal (measured), so the roster is unchanged; if the run finds one, the key
+moves to the new module's list and the union stays unchanged. Covering tests:
+`client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
+`client/src/main.accel.test.ts`, `client/src/main.controls.test.ts`,
+`client/src/main.hintBar.test.ts`, `client/src/main.a11yFocus.test.ts`; the run adds
+`client/src/shell/input.test.ts` for the module's exports, the three owner functions among
+them. The row moves boot wiring, so the full end-to-end suite runs as well.
+
+- **ST37.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+  suites run THEY SHALL pass with every assertion unedited.
+- **ST37.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/input.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
+- **ST37.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
+  unedited.
+
+Confirmed in the diff at merge, not by a criterion: the twenty-seven names are declared in
+`shell/input.ts` and nowhere in `main.ts`; nothing outside the module assigns `pointerSource`,
+`paintWorldPrompt`, `worldCanvasEl` or `padPhase`; `input.ts` registers nothing on `store`,
+`window` or `document` (the `keydown` and `keyup` registrations stay in `main`); its plan line
+is gone.
+
+### st-38 — client platform: the dev hooks
 
 type: refactor · tier: routine
-touches: client/src/main.ts, client/src/shell/bugReport.ts, client/src/shell/bugReport.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-34]
+touches: client/src/main.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
+after: [st-37]
 
-Extraction 12 of `docs/refactors/client-platform.md` §4, a move. `client/src/shell/bugReport.ts`
-takes `projectKeyStore` and `downloadBugBundle`. Neither writes a binding: they read `store`,
-`identity`, the two event rings and `rawMap`, which is `shell/movement.ts`'s (st-30) and is
-already imported by `main.ts`. Both callers of `downloadBugBundle` (`dispatch`'s `reportProblem` case and
-`onKeyDown`'s F9 accelerator) stay in `main.ts` and import it. The bundle's fields, its filename, the
-console fallback and the `download-blocked` report stay as they are. Measured at `a5cdc22e`:
-both names are declared at the top level of `client/src/main.ts` (two `function`); no
-`client/src/shell/bugReport.ts` exists. The run measures the names again at its base.
+Extraction 15 of `docs/refactors/client-platform.md` §4, a move. `client/src/shell/devHooks.ts`
+takes `snapshot`, `mrTradeHook`, `mrPvpHook`, `mrTacticsHook`, `rowProbeState`,
+`MrSessionOffer` and `mrSessionOffer`. The gated `window` assignments (`__game`, `__mrTrade`
+and the rest) stay in `main.ts` and import the hooks. `snapshot` keeps handing out
+`setRawMapZoneForTest`, imported from `shell/movement.ts` (st-30) as `main.ts` imports it now.
+`rowProbeState` is written only by `mrTacticsHook`'s row-probe arm, which moves with it, so no
+owner function is added. Every hook's fields, the BigInt crossings and the DEV gate stay as they
+are. Measured at `72e43d3d`: all seven names are declared at the top level of
+`client/src/main.ts` (three `const` hooks, one `const`, one `let`, one `interface`, one
+`function`); no `client/src/shell/devHooks.ts` exists. The run measures the names again at its
+base.
 
-Pins: none in a source scan; `client/src/main.exportTransport.test.ts` names
-`downloadBugBundle` only in a comment. `catalogParity.test.ts`: the resolver roster gains
-`shell/bugReport.ts`, and `chrome.status.bugBundleBlocked` (`downloadBugBundle`'s one literal
-`i18nT` call) moves from `main.ts`'s pinned list to the new module's; the union is unchanged.
-Covering tests: `client/src/main.help.test.ts`, `client/src/main.input.test.ts`,
-`client/src/ui/bugBundle.test.ts`; the run adds `client/src/shell/bugReport.test.ts` for the
-module's exports.
+Pins: none in a source scan; the many `snapshot` hits in tests are their own locals and the
+e2e's `window.__game.snapshot()` calls, which the move leaves as they are. `catalogParity.test.ts`:
+the moved names resolve no catalog key (measured), so the roster is unchanged. Covering tests:
+`client/src/main.dispatch.test.ts`, `client/src/main.worldReveal.test.ts`; the run adds
+`client/src/shell/devHooks.test.ts` for the module's exports. The row moves DEV hooks, so the
+full end-to-end suite runs as well.
 
-- **ST35.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
+- **ST38.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
   suites run THEY SHALL pass with every assertion unedited.
-- **ST35.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/bugReport.test.ts` passing and `catalogParity.test.ts`'s key union
-  unchanged.
+- **ST38.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/shell/devHooks.test.ts` passing.
+- **ST38.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
+  unedited.
 
-Confirmed in the diff at merge, not by a criterion: both names are declared in
-`shell/bugReport.ts` and nowhere in `main.ts`; `bugReport.ts` registers nothing on `store`,
-`window` or `document`; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: the seven names are declared in
+`shell/devHooks.ts` and nowhere in `main.ts`; the `window` assignments are still in `main.ts`
+under the same gate; `devHooks.ts` registers nothing on `store`, `window` or `document`; its
+plan line is gone.
