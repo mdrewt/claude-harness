@@ -145,12 +145,14 @@ Each default stands unless the operator overrules it:
 
 ## Operator questions
 
-- **Licence (operator-owned, open).** Packaging (lpw-12, lpw-13, lpw-14, lpw-16, lpw-17) waits on
-  the terms the operator has been negotiating with the licensor since 2026-11-12;
-  `docs/local-play.md` §1 records the state and decides nothing. Lifting event: the operator records
-  the negotiated terms (or that none are needed) in `docs/local-play.md` §1. Fallback if the terms
-  do not allow bundling: the shell drives a host the player installs separately (lpw-12's `host.ts`
-  with a configured binary path), and the shell document does not change.
+- **Licence — ANSWERED 2026-11-29 (operator).** The licensor clarified that private servers players
+  run are not "production" instances under SpacetimeDB's Additional Use Grant and may be
+  redistributed; the one production instance is the official server. Recorded in the game's
+  `docs/local-play.md` §1 and `docs/DECISIONS.md` "The official server is SpacetimeDB's one
+  production instance; player-run servers are not production" (monster-realm#926). The packaging
+  slices (lpw-12, lpw-13, lpw-14, lpw-16, lpw-17, lpw-18) bundle the host; the installed-host
+  fallback is not needed for licensing. Still open, after early access: whether tables a mod adds
+  make a world a "Database Service".
 - **Who signs the attestation, and plaintext `ws:` for friends servers — ANSWERED 2026-11-16
   (monster-realm#821; the game's `docs/DECISIONS.md` "A private world verifies an account by a
   per-world attestation our account service signs" and "Private servers carry their own encryption…" (revised the same day)).** (1) A small attestation route beside the
@@ -304,7 +306,7 @@ Each slice is green alone; the milestone is done when the merged whole is:
   publish keeps the data, the owner's `sync_content` re-seeds and refreshes the protocol numbers
   (lpw-3, lpw-13), and a client older than the server's `min_client_protocol` shows the update
   message (lpw-4).
-- Once the licence and the overlay proof lift: from a clean install the shell creates a world,
+- Once the overlay proof lifts: from a clean install the shell creates a world,
   plays it, quits, reopens it as the same player within the `docs/local-play.md` §6 single-player
   budgets, opens it to a friend who joins under the host's rule, and closes it again (lpw-11 to lpw-14 and lpw-18, one e2e flow in lpw-14), the friend's shell connecting over `wss:` to the pinned certificate the invite names.
 - Once the account service exists: a world bound to an account opens later with the network down
@@ -554,7 +556,6 @@ after: [lpw-10, lpw-2, lpw-3]
 type: feature · tier: hard
 touches: desktop/src/host.ts, desktop/src/host.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/main.ts, desktop/e2e/host.spec.ts, desktop/package.json, docs/local-play.md
 after: [lpw-11]
-blocked: licence — lifted when the operator records negotiated terms (or that none are needed) in the game's `docs/local-play.md` §1; who lifts it: the operator; fallback: `host.ts` drives a host the player installed separately (a configured binary path, no bundled binary), behind the same gate.
 
 - Residuals: R-lpg-0-ISSUERFETCH (local half).
 - Decisions: `decision-defaulted:world-address=fixed-loopback-port-per-world`, `decision:bundled-host-module-http=enabled` (#874).
@@ -582,7 +583,6 @@ blocked: licence — lifted when the operator records negotiated terms (or that 
 type: feature · tier: hard
 touches: desktop/src/worlds.ts, desktop/src/worlds.test.ts, desktop/src/publish.ts, desktop/src/publish.test.ts, desktop/src/launcher/worldList.ts, desktop/src/launcher/worldList.test.ts, desktop/src/main.ts, desktop/e2e/worlds.spec.ts
 after: [lpw-12, lpw-4, lpw-9]
-blocked: licence — as lpw-12; fallback: as lpw-12.
 
 - Residuals: R-sr-4b-NOTE505D57 (the shell's publish path).
 - Decisions: `decision-defaulted:world-owner-credential=shell-held-never-in-page`, `decision-defaulted:world-upgrade-backup=copy-before-publish`, `decision-defaulted:publish-reseed=owner-sync-after-every-publish`.
@@ -606,7 +606,6 @@ blocked: licence — as lpw-12; fallback: as lpw-12.
 type: feature · tier: hard
 touches: desktop/src/worldCert.ts, desktop/src/worldCert.test.ts, desktop/src/tlsPin.ts, desktop/src/tlsPin.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/worlds.ts, desktop/src/worlds.test.ts, desktop/src/launcher/addressForm.ts, desktop/src/launcher/addressForm.test.ts, desktop/src/main.ts, desktop/e2e/tls.spec.ts, client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/net/authToken.ts, client/src/net/authToken.test.ts
 after: [lpw-13]
-blocked: licence — as lpw-12; fallback: as lpw-12.
 
 - Decision: the operator's transport rule (monster-realm#821, 2026-11-16; game `docs/DECISIONS.md` "Private servers carry their own encryption…").
 - Contract: `worldCert.ts` makes one key pair and self-signed certificate per world, kept in the world's directory (readable by the user alone, kept across restarts and upgrades, in the world's backup copy so a restore keeps every friend's pin). The fingerprint is the SHA-256 of the certificate's public key (SPKI), printed in a form the invite and the address form share. Beyond loopback the gate ends TLS with that certificate and forwards to the host on loopback; it also serves the client's built page and a shell document naming itself, so a browser joiner loads the page and its `wss:` from one origin. The shell document gains an optional `connection.fingerprint`; the shell pins it for every connection its window makes (`tlsPin.ts`, through Electron's session certificate check). The client's reconnect key for a target with a fingerprint is `(fingerprint, db)`; without one it stays `(uri, db)` (the `storageKey` derivation, one function in `authToken.ts`).
@@ -633,7 +632,6 @@ blocked: licence — as lpw-12; fallback: as lpw-12.
 type: feature · tier: hard
 touches: desktop/src/openToFriends.ts, desktop/src/openToFriends.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/launcher/worldSettings.ts, desktop/src/launcher/worldSettings.test.ts, desktop/src/main.ts, desktop/e2e/friends.spec.ts
 after: [lpw-18, lpw-9, lpw-23]
-blocked: licence — as lpw-12; fallback: as lpw-12.
 
 - Residuals: R-lpg-0-ISSUERFETCH (friends half).
 - Decisions: `decision-defaulted:invite-link=copyable-text-no-url-handler`, `decision-defaulted:world-access-default=open-until-opened-to-friends`.
@@ -732,7 +730,6 @@ after: [lpw-9, lpw-7, acs-3, acs-6, acs-7]
 type: feature · tier: hard
 touches: client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/shell/config.ts, client/src/observability/config.ts, client/src/observability/config.test.ts, client/src/main.ts, client/src/main.targetKindGate.test.ts, README.md, desktop/src/worlds.ts, desktop/src/worldEntry.ts, desktop/src/worlds.test.ts, desktop/src/launcher/worldSettings.ts, desktop/src/launcher/worldSettings.test.ts
 after: [lpw-14, lpw-15]
-blocked: licence — transitively, through lpw-14; and account-service, transitively through lpw-15, which it follows only because both edit `client/src/main.ts`; fallback: none needed, telemetry stays off.
 
 - Decision: `decision-defaulted:world-telemetry=off-until-opted-in`.
 - Contract: the shell document gains an optional `connection.telemetry: 'on'`, accepted only with kind `local`; kind `local` itself is accepted only for a loopback `uri` host. `shell/config.ts` exports the resolved flag and `main.ts` passes it to `resolveTelemetryConfig`, which enables telemetry for `local` only when it is set. The shell writes it from the world's stored setting; `README.md`'s shell-document paragraph names the field.
@@ -749,7 +746,6 @@ blocked: licence — transitively, through lpw-14; and account-service, transiti
 type: feature · tier: hard
 touches: desktop/src/serverCli.ts, desktop/src/serverCli.test.ts, desktop/src/acme.ts, desktop/src/acme.test.ts, desktop/e2e/acme.spec.ts, desktop/package.json, docs/hosting.md
 after: [lpw-14]
-blocked: licence — as lpw-12; fallback: a host installs SpacetimeDB themselves and follows `docs/hosting.md` to publish the module and run the gate.
 
 - Residuals: R-lpg-0-ISSUERFETCH (standalone half), R-sr-4b-NOTE505D57 (the package's publish path).
 - Contract: a headless command built from the same `worlds.ts`, `publish.ts`, `host.ts` and `hostGate.ts` as the shell, distributed outside the Steam store; `docs/hosting.md` is the host's guide (install, access rule, backup without the owner token, upgrade, and the three ways to serve TLS: a domain name the command certifies itself, the host's own certificate or reverse proxy, or the world's self-signed certificate and its fingerprint). `acme.ts` obtains and renews a certificate over ACME (HTTP-01 on port 80, or TLS-ALPN-01 on 443); its tests run against Pebble, the ACME test server, never a public CA.

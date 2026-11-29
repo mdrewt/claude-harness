@@ -345,8 +345,6 @@ upgrade step a person performs by hand, no telemetry that leaves the machine wit
 consent); and it must hold at the official server's population.
 
 **Open questions (to settle when the local-play milestone is elaborated).**
-- Whether SpacetimeDB's licence permits shipping its server inside the game and in the standalone
-  package.
 - Resource budgets for a single-player world and a friends server (proposed starting points, not yet
   agreed: one player on a modest laptop; about eight friends on one host).
 - How a world bound by one sign-in keeps proving its owner while offline, and what a private server does

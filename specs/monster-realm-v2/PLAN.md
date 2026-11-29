@@ -52,8 +52,8 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    standalone server package. lpw-1 to lpw-9 build first. The overlay proof (lpw-10) waits on the client platform refactor
    (`structure.spec.md` st-21 and the extractions its plan lists; operator, 2026-11-23). It then
    runs against Steam's development App ID 480 on the operator's Windows host, which the loop may
-   drive (it parks `blocked:operator-steam-machine` only if it cannot). The packaging slices are
-   `blocked:licence` (operator);
+   drive (it parks `blocked:operator-steam-machine` only if it cannot). The packaging slices bundle
+   the host (licence clarified, operator 2026-11-29: player-run servers are not production);
    the world binding (lpw-15, every player binds) builds on M-account-service's attestation route. lpw-25 to
    lpw-33 come from the operator's review of the recorded decisions (2026-11-22): the
    wire-contract check (lpw-25), the idle-tick design (lpw-26), tactical content's home (lpw-27),
