@@ -128,6 +128,11 @@ POLICY = {
     "evidence_chars": 200,
     "check_timeout_s": 120,
     "verify_budget_s": 600,
+    # A full-suite gate (mr-selfcheck, `just ci`) takes minutes: verify runs it after every other
+    # gate, with its own timeout, and only when this much budget is left. mr-audit's 90s pass
+    # therefore re-runs the targeted gates and names the full-suite one for the reader to run.
+    "full_suite_timeout_s": 300,
+    "full_suite_min_budget_s": 150,
 }
 
 SEVERITY_OPERATOR_ONLY = ("HIGH", "CRITICAL")
@@ -251,6 +256,16 @@ SLICE_TYPES = ("feature", "design", "refactor", "docs")
 # standards/spec-driven.md fixes two pairings: `type: design · tier: hard`, `type: docs · tier: routine`.
 TYPE_TIER = {"design": "hard", "docs": "routine"}
 TYPE_LINE = re.compile(r"^`?type:\s*(\S+)\s*·\s*tier:\s*([\w-]+)", re.M)
+
+
+def section_type(sec):
+    """The `type:` a spec section declares (`feature` when it declares none)."""
+    m = TYPE_LINE.search(sec or "")
+    return m.group(1).strip("`") if m else "feature"
+
+
+# A gate whose CHECK runs a whole suite rather than named tests (see POLICY full_suite_*).
+FULL_SUITE = re.compile(r"(^|[\s/])mr-selfcheck(\s|$)|(^|\s)just\s+ci(\s*$|\s*[;&|])")
 AFTER_LINE = re.compile(r"^`?after:\s*\[([^\]\n]*)\]", re.M)
 
 
@@ -777,7 +792,10 @@ def lint_gates(gates, defers, specs_dir=None, slice_id=None, residuals_path=None
         live = [g for g in seeded if g.id not in defers]
         # Minimum sample: a "ratio" over one or two gates is noise, and a 1-criterion doc-truth
         # slice is legitimate. Corpus median is 3 criteria, so 3 is the smallest honest sample.
-        if len(live) >= 3:
+        # A `type: docs` section's criteria are checked by reading, never by a script that
+        # measures prose (standards/spec-driven.md), so the cap does not apply to one.
+        docs = slice_id and section_type(find_section(slice_id, specs_dir)[1]) == "docs"
+        if len(live) >= 3 and not docs:
             man = len([g for g in live if g.is_manual()]) / float(len(live))
             if man > POLICY["max_manual_ratio"]:
                 out.append(("BLOCK", "-",
@@ -1488,9 +1506,16 @@ def cmd_verify(a):
     if out["seed_drift"]:
         out["reasons"].append("SEED-DRIFT (spec changed since seeding; supervisor must adjudicate "
                               "and run `mr-gates reseed`)")
-    if sec is None:
+    # A slice the supervisor seeds with no section (a residual review, a milestone close: Spec
+    # `(none)`, the Seed of zero criteria) authors its own X* gates; it has no section to lose. A
+    # slice seeded FROM a section whose section is gone keeps the flag.
+    sectionless = (sec is None and str(header.get("Spec", "")).startswith("(none)")
+                   and recorded == seed_hash([]))
+    if sectionless:
+        out["spec_section"] = "none-by-seeding"
+    if sec is None and not sectionless:
         out["reasons"].append("SPEC-SECTION-NOT-FOUND")
-    else:
+    elif sec is not None:
         # The ledger must still CONTAIN every criterion the spec declares. Without this the Seed
         # line proves only that the spec did not change -- it says nothing about the file whose
         # completeness number we are about to believe.
@@ -1505,20 +1530,33 @@ def cmd_verify(a):
                 "resolvable target." % (len(missing), ", ".join(missing[:6])))
 
     # 2/3. Re-execute every CHECK, guard-routed, and compare against recorded evidence.
-    repo_root = a.get("repo") or (HARNESS + "/projects/monster-realm")
+    # The ledger's `Repo:` says where its CHECKs run: a harness slice's gates are harness commands.
+    repo_root = a.get("repo") or (HARNESS if header.get("Repo") == "harness"
+                                  else HARNESS + "/projects/monster-realm")
     cwd = a.get("cwd") or worktree_for(slice_id, repo_root) or repo_root
     out["cwd"] = cwd
     budget = float(a.get("budget") or POLICY["verify_budget_s"])
     spent, reverified, not_reverified, mismatch, drift, ci_only = 0.0, [], [], [], [], []
     env = verify_env(cwd, a.get("_home"))
     head = head_of(cwd, a.get("head"))
-    for g in gates:
+    # Targeted gates first, full-suite gates last, so a short budget re-runs every targeted gate.
+    full = [g for g in gates if g.check and FULL_SUITE.search(g.check)]
+    for g in [g for g in gates if g not in full] + full:
         if g.id in defers or not g.check or not g.check.strip():
             continue
         if spent >= budget:
             not_reverified.append({"gate": g.id, "why": "global-budget-exhausted"})
             continue
-        ok, o, el, why = run_check(g.check, cwd, POLICY["check_timeout_s"], a.get("_guard"),
+        timeout = POLICY["check_timeout_s"]
+        if g in full:
+            if budget - spent < POLICY["full_suite_min_budget_s"]:
+                not_reverified.append({
+                    "gate": g.id, "why": "full-suite gate: %.0fs of budget left, it needs %ds; "
+                    "run it yourself: %s" % (budget - spent, POLICY["full_suite_min_budget_s"],
+                                             g.check.strip()[:160])})
+                continue
+            timeout = POLICY["full_suite_timeout_s"]
+        ok, o, el, why = run_check(g.check, cwd, timeout, a.get("_guard"),
                                    screen=not a.get("_no_guard"), env=env)
         spent += el
         if not ok:
@@ -1555,12 +1593,6 @@ def cmd_verify(a):
     out["evidence_drift"] = drift
     out["ci_only"] = ci_only
     out["reverified_count"] = len(reverified)
-    live_gates = [g for g in gates if g.id not in defers]
-    if live_gates and not reverified:
-        out["no_check_executed"] = True
-        out["reasons"].append(
-            "NO-CHECK-EXECUTED: %d live gate(s) and not one command ran. An acceptance ledger "
-            "that executes nothing certifies nothing." % len(live_gates))
     out["verify_seconds"] = round(spent, 1)
 
     # 4. Manual gates: resolve the citation and surface the cited line for the reader.
@@ -1575,6 +1607,20 @@ def cmd_verify(a):
             mismatch.append({"gate": g.id, "why": "manual gate checked but its citation does not "
                                                   "resolve"})
     out["manual"] = manual
+    live_gates = [g for g in gates if g.id not in defers]
+    # A `type: docs` section's criteria are checked by reading (standards/spec-driven.md), so a
+    # ledger of MANUAL gates whose citations all resolve is that slice's honest ledger; anything
+    # else that ran no command still certifies nothing.
+    docs_read = (section_type(sec) == "docs" and bool(live_gates)
+                 and all(g.is_manual() for g in live_gates) and len(manual) == len(live_gates)
+                 and all(m["citation_resolves"] for m in manual))
+    if docs_read:
+        out["docs_manual_only"] = True
+    if live_gates and not reverified and not docs_read:
+        out["no_check_executed"] = True
+        out["reasons"].append(
+            "NO-CHECK-EXECUTED: %d live gate(s) and not one command ran. An acceptance ledger "
+            "that executes nothing certifies nothing." % len(live_gates))
 
     # 5. Lint.
     findings = lint_gates(gates, defers, a.get("_specs"), slice_id, a.get("_residuals")) \
@@ -1621,7 +1667,7 @@ def cmd_verify(a):
     # CI, so it cannot ride under CLEAN; its reason names the head whose CI job settles it.
     if out["seed_drift"] or out.get("seed_missing") or out.get("criteria_missing") \
             or out.get("no_check_executed") or mismatch or not_reverified or ci_only or \
-            any(f[0] == "BLOCK" for f in findings) or unmet or sec is None \
+            any(f[0] == "BLOCK" for f in findings) or unmet or (sec is None and not sectionless) \
             or out.get("total", 0) == 0:
         out["verdict"] = "FLAGGED"
     if out.get("total", 0) == 0:
@@ -3211,6 +3257,81 @@ def selftest():
                any("NO-CHECK-EXECUTED" in r for r in vn["reasons"]),
                "the citations in this fixture also fail to resolve, so a bare FLAGGED assertion "
                "would green with this rule deleted")
+
+        # T3d-h: a `type: docs` section's criteria are checked by reading (spec-driven.md), so a
+        # ledger of MANUAL gates whose citations resolve is not NO-CHECK-EXECUTED, nor over the
+        # manual cap. A feature section, or an unresolved citation, keeps both rules.
+        atomic_write(os.path.join(root, "cite.md"), "line one\nline two\n")
+        atomic_write(os.path.join(specs, "M-d.spec.md"),
+                     "## 2. Slices\n\n### dk-1 — docs fixture\n`type: docs · tier: routine`\n\n"
+                     "EARS: THE SYSTEM SHALL state A. THE SYSTEM SHALL state B. "
+                     "THE SYSTEM SHALL state C.\n\n"
+                     "### fk-1 — feature fixture\n\n"
+                     "EARS: THE SYSTEM SHALL do A. THE SYSTEM SHALL do B. THE SYSTEM SHALL do C.\n")
+        manual_gate = "  MANUAL: checked by reading\n  EVIDENCE: %s\n"
+        for sl in ("dk-1", "fk-1"):
+            with contextlib.redirect_stdout(_io.StringIO()):
+                cmd_init({"slice": sl, "_specs": specs, "_gates_dir": gdir, "scope": "fixture"})
+
+        def manual_ledger(sl, cite):
+            body = read_gates_file(gates_path(sl, gdir)).replace("- [ ] E", "- [x] E")
+            body = body.replace("  CHECK: \n  EXPECT: \n  EVIDENCE: pending\n", manual_gate % cite)
+            atomic_write(gates_path(sl, gdir), body)
+            return V(sl)
+        vd = manual_ledger("dk-1", "cite.md:1")
+        chk.eq("T3d-docs-read-is-not-nothing-executed", (True, False),
+               (vd.get("docs_manual_only"), any("NO-CHECK-EXECUTED" in r for r in vd["reasons"])),
+               json.dumps(vd["reasons"]))
+        chk.ok("T3e-docs-not-over-manual-cap",
+               not any("MANUAL (cap" in f["message"] for f in vd["lint"]), json.dumps(vd["lint"]))
+        vf = manual_ledger("fk-1", "cite.md:1")
+        chk.ok("T3f-feature-all-manual-still-flags",
+               any("NO-CHECK-EXECUTED" in r for r in vf["reasons"])
+               and any("MANUAL (cap" in f["message"] for f in vf["lint"]),
+               json.dumps([vf["reasons"], vf["lint"]]))
+        os.remove(gates_path("dk-1", gdir))
+        with contextlib.redirect_stdout(_io.StringIO()):
+            cmd_init({"slice": "dk-1", "_specs": specs, "_gates_dir": gdir, "scope": "fixture"})
+        vu = manual_ledger("dk-1", "cite.md:99")
+        chk.ok("T3g-docs-unresolved-citation-flags",
+               any("NO-CHECK-EXECUTED" in r for r in vu["reasons"]), json.dumps(vu["reasons"]))
+
+        # T3h-j: a slice seeded with no section (Spec `(none)`, the zero-criteria Seed) authors
+        # its own gates and has no section to lose; one seeded from a section that is gone does.
+        def sectionless(sl, seed, gate):
+            atomic_write(gates_path(sl, gdir),
+                         "# Gates: %s\nSpec: (none)#%s\nSeed: %s\nRepo: project\n\n%s"
+                         % (sl, sl, seed, gate))
+            return V(sl)
+        ran = ("- [x] X1: runs\n  CHECK: node -e \"process.stdout.write('fixture-ran')\"\n"
+               "  EXPECT: /^fixture-ran$/\n  EVIDENCE: fixture-ran\n")
+        vs = sectionless("rvx-1", seed_hash([]), ran)
+        chk.eq("T3h-sectionless-by-seeding", ("none-by-seeding", False, "CLEAN"),
+               (vs.get("spec_section"), "SPEC-SECTION-NOT-FOUND" in vs["reasons"], vs["verdict"]),
+               json.dumps(vs["reasons"]))
+        vg = sectionless("rvx-2", "0123456789abcdef", ran)
+        chk.ok("T3i-lost-section-still-flags", "SPEC-SECTION-NOT-FOUND" in vg["reasons"]
+               and vg["verdict"] == "FLAGGED", json.dumps(vg["reasons"]))
+        # A full-suite gate goes last and, on a short budget, is named for the reader to run.
+        vq = sectionless("rvx-3", seed_hash([]),
+                         "- [x] X1: suite\n  CHECK: /nonexistent/mr-selfcheck\n"
+                         "  EXPECT: SELFCHECK-OK\n  EVIDENCE: SELFCHECK-OK\n\n" + ran.replace(
+                             "X1: runs", "X2: runs"))
+        chk.eq("T3j-full-suite-last-and-named",
+               (["X2"], ["X1"], True),
+               ([r["gate"] for r in vq["reverified"]], [n["gate"] for n in vq["not_reverified"]],
+                "run it yourself" in (vq["not_reverified"] or [{}])[0].get("why", "")),
+               json.dumps(vq["not_reverified"]))
+        # The ledger's Repo: decides where its CHECKs run when the caller names no repo.
+        atomic_write(gates_path("rvx-4", gdir),
+                     "# Gates: rvx-4\nSpec: (none)#rvx-4\nSeed: %s\nRepo: harness\n\n%s"
+                     % (seed_hash([]), ran))
+        buf = _io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cmd_verify({"slice": "rvx-4", "_specs": specs, "_gates_dir": gdir,
+                        "_residuals": resid, "_no_guard": True, "budget": "20",
+                        "_acceptance_log": os.path.join(root, "acc-h.jsonl")})
+        chk.eq("T3k-harness-ledger-runs-in-harness", HARNESS, json.loads(buf.getvalue())["cwd"])
 
         # T4: reseed could not restore an ABSENT Seed line — the exact case SEED-MISSING detects.
         noseed = "\n".join(l for l in read_gates_file(tp).split("\n")

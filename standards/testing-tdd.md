@@ -120,8 +120,10 @@ them.
   not only in the suites the spec names. No module mock is added or widened: a
   mock of the destination module is the moved code not running.
 - **Test edits are the tester's**, limited to import paths, existing mock
-  paths and the pins the spec names. A test file may be renamed whole; test
-  bodies are not cut from one file into another in the same change.
+  paths, the pins the spec names, and comments the move made false (a
+  comment still naming the moved code's old home is corrected, never left
+  for a follow-up). A test file may be renamed whole; test bodies are not
+  cut from one file into another in the same change.
 - **A pin** is a check that names the moved code by where it lives: it reads
   the source file as text, or keys on its path. Pins fall under §Deleting a
   check. One that is the only protection of a protected behavior is replaced

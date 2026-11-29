@@ -132,7 +132,10 @@ default branch identifies it. How it is verified is `testing-tdd.md`
   mutation-test exclusion is re-keyed in the same slice). A file the move
   needs that the list misses is a hidden-dependency stop: a refactor slice
   never widens its own list in-run, because every pin needs a disposition the
-  spec records.
+  spec records. Text the move makes false is not a missed file: a comment
+  anywhere in the code (a comment-only edit) or a line of `ARCHITECTURE.md` or
+  `docs/DECISIONS.md` that still names the old location is corrected in the
+  slice and listed under `touches-delta:`, never filed as a follow-up.
 - **Criteria are id-led SHALL bullets whose checks are test-runner
   invocations**: the test that reaches the moved behavior through its
   destination module, the suites that already cover it, and the full e2e run

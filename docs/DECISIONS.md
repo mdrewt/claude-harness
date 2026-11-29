@@ -316,13 +316,17 @@ extraction after which `main.ts` reads are measured again (a drop under 25% is a
 not a ranking tool).
 
 
-## The code-index daemon's writes count as human activity only while no build run is live
-The tick's human-activity probe ignores `$PROJ/.codegraph/*` while a build run is live or one
-ended inside the probe's 6-minute window: the daemon reindexes whatever the agents change, and in
-the week to 2026-11-27 its files caused 90 of about 100 recent-writes stand-downs and about two
-hours of merge and launch latency in one day (a finished slice waits through 7-minute retries).
-With no run live or just ended the writes still count, so they remain the backstop for an edit a
-human makes inside a worktree (operator, 2026-11-27).
+## The code-index daemon's writes count as human activity only when no agent was recently at work
+The tick's human-activity probe ignores `$PROJ/.codegraph/*` while a build run is live, or when a
+build run or a supervisor decision session ended in the last 12 minutes. The daemon reindexes
+whatever the agents change, and in the week to 2026-11-27 its files caused 90 of about 100
+recent-writes stand-downs and about two hours of merge and launch latency in one day (a finished
+slice waits through 7-minute retries). An agent session also starts the daemon, which writes
+`daemon.log` when it starts and again when it idles out 5 minutes after its last client, so the
+window is the probe's 6 minutes plus that timeout plus a minute; both stand-downs on 2026-11-28
+came 8 minutes after a decision session ended. With no agent at work in that window the writes
+still count, so they remain the backstop for an edit a human makes inside a worktree (operator,
+2026-11-27).
 Rules out: dropping `.codegraph` from the probe outright (mr-spawn's list), which loses that backstop.
 
 ## The merge audit forces a read on a bindings change without a protocol bump, and on conceded deviations
@@ -335,3 +339,33 @@ Rules out:
 - matching "accepted cost" alone, which is a normal decision-entry trade-off (6 of 79 recent feature commits use it);
 - blocking a merge on either trigger;
 - a per-run LLM check for conceded gaps.
+
+## A slice fixes the comments and doc lines its own change made false
+A line of `ARCHITECTURE.md` or `docs/DECISIONS.md`, or a comment anywhere in the code, that a slice's own change makes false is corrected in that slice and listed under `touches-delta:`, never filed as a follow-up. This holds for refactor slices too: it is not a widen, and a test's assertions stay as they were (`standards/spec-driven.md` §Refactor slices, `standards/testing-tdd.md` §Behavior-preserving changes). `mr-touches scope` counts a modified code file outside the set whose diff is comment-only, judged per changed line on both sides, as in scope; it lists it as `comment_only`, and `mr-audit` forces no read for it. Not comment-only:
+- a tool directive (`eslint-`, `@ts-`, `biome-ignore`, coverage pragmas, `#[...]`);
+- a Rust doc line that can be a doctest;
+- a JSDoc type tag in a JS file;
+- an added or deleted file;
+- a prose file;
+- any not-grantable file.
+
+On 2026-11-28, 3 of the 10 residuals filed by st-24 to st-27 and lpw-37 were this kind of line. The runs had followed the brief, which allowed only a new DECISIONS entry, and the refactor rule, which allowed test edits only to imports, mocks and pins.
+Rules out:
+- prose files outside the doc set: a `docs/` plan can steer what the loop builds next, so it keeps the normal widen rule;
+- a forced read for each comment-only file: it changes no behaviour.
+
+## The acceptance re-run respects docs-by-reading, sectionless slices and the harness repo
+`mr-gates verify` stopped producing three false FLAGGED results (9 of 16 audited merges in the week to 2026-11-28 carried a flag):
+- **Docs slices.** A `type: docs` section's criteria are checked by reading. A ledger whose live gates are all MANUAL with resolving citations is no longer `NO-CHECK-EXECUTED`, and is not held to the MANUAL cap. A feature section that goes all-MANUAL keeps both rules.
+- **Sectionless slices.** A slice seeded with no section (Spec `(none)`, the zero-criteria Seed) is not `SPEC-SECTION-NOT-FOUND`; examples are a residual review and a milestone close. A slice seeded from a section that is gone keeps the flag.
+- **Harness slices.** A harness ledger's CHECKs had run in the game repo. Its `mr-selfcheck` gate (about 2 minutes) also used up the audit's 90-second budget, so every other gate went NOT-REVERIFIED. Now the ledger's `Repo:` picks where its CHECKs run. Full-suite gates (`mr-selfcheck`, `just ci`) run last, with their own timeout, and only when 150 seconds of budget remain. Otherwise verify names the gate and its command for the supervisor to run. It is still NOT-REVERIFIED and still fails closed.
+Rules out: trusting a run's own full-suite result, and raising the audit's budget past the supervisor's tool timeout.
+
+## Rarer supervisor rules live in a sections file the prompt points into
+The supervisor prompt had grown to 19.2 KB, over mr-selfcheck's 15 KB note, and every tick pays for all of it. Rules for situations most ticks never meet now live in `mr-supervisor-cases.md`, moved verbatim:
+- credit stop, abnormal pass outcomes, red checks, merge conflict;
+- milestone close, HIGH/CRITICAL promotion, structural sectioning, decisions;
+- hold flag, Playtest-3, mutex takeover, sandbox worktrees.
+
+Each sits under a `## <name>` section that a prompt line names with its trigger (`CASES §<name>`), and the tick reads that section before acting. The prompt is now 15.1 KB. mr-selfcheck A5 fails on a named section that does not exist or a section nothing names, and holds both files to the hold-flag rule. The tick fingerprint includes the cases file.
+Rules out: moving the rules most ticks use (merge audit, typed-merge, quiet window, fan-out). A tick would then read the file nearly every time, which costs more than keeping them in the prompt.

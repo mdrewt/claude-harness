@@ -2,7 +2,9 @@
 
 **What it is:** a user crontab entry (`0 * * * *` + `@reboot`) runs `mr-native-tick.sh`, which
 runs cheap bash gates and, when action may be needed, invokes one headless `claude -p` decision
-tick (opus@medium) with `mr-supervisor-prompt-native.md` + a live situation bundle. The tick
+tick (opus@medium) with `mr-supervisor-prompt-native.md` + a live situation bundle (rarer
+situations' rules sit in `mr-supervisor-cases.md`, which the prompt sends a tick to read by
+section; mr-selfcheck A5 fails on a dangling or orphaned section). The tick
 picks/launches/merges ONE unit of work; detached "rooted runs" (opus/fable) do the implementation.
 Events (slice done/crash, PR checks or a watched `master` run concluding, a credit reset) fire
 extra ticks; cron is the safety net. A `master` push run on a tree its PR run already passed

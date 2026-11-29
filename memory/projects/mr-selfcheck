@@ -2669,13 +2669,33 @@ else:
         doctrine_lines = f.readlines()
     if "mr-hold set --by supervisor" not in "".join(doctrine_lines):
         fail("A5-doctrine", "doctrine never instructs `mr-hold set --by supervisor`")
-    for i, ln in enumerate(doctrine_lines, 1):
-        if re.search(r"(create|touch)[^\n]*\.native-supervisor-disabled", ln, re.I) and "mr-hold" not in ln:
-            fail("A5-doctrine",
-                 "line %d instructs creating/touching the flag without naming mr-hold — with the merged "
-                 "fail-safe, a bare zero-byte create is attributed to OPERATOR and is therefore permanently "
-                 "unclearable by the loop; the doctrine as written wedges the loop the first time it empties "
-                 "its queue: %s" % (i, ln.strip()[:160]))
+    # The doctrine is the prompt plus mr-supervisor-cases.md, the sections the prompt sends a tick
+    # to read for rarer situations: both are held to the flag rule, and every `CASES §<name>` the
+    # prompt names must be a `## <name>` section there (a dangling pointer silently drops a rule),
+    # and every section must be named by the prompt (an orphan is a rule no tick reaches).
+    cases_path = os.path.join(MEM, "mr-supervisor-cases.md")
+    cases_lines = []
+    if not os.path.isfile(cases_path):
+        fail("A5-cases", "mr-supervisor-cases.md not found")
+    else:
+        with open(cases_path, errors="replace") as f:
+            cases_lines = f.readlines()
+        named = set(re.findall(r"CASES\s+§([A-Za-z0-9/-]+(?: [A-Za-z0-9/-]+)?)",
+                               "".join(doctrine_lines)))
+        heads = set(m.group(1).strip() for m in
+                    (re.match(r"^## (.+)$", ln) for ln in cases_lines) if m)
+        for n in sorted(named - heads):
+            fail("A5-cases", "the prompt names CASES §%s, which mr-supervisor-cases.md lacks" % n)
+        for n in sorted(heads - named):
+            fail("A5-cases", "mr-supervisor-cases.md §%s is named by no line of the prompt" % n)
+    for src, lines in (("prompt", doctrine_lines), ("cases", cases_lines)):
+        for i, ln in enumerate(lines, 1):
+            if re.search(r"(create|touch)[^\n]*\.native-supervisor-disabled", ln, re.I) and "mr-hold" not in ln:
+                fail("A5-doctrine",
+                     "%s line %d instructs creating/touching the flag without naming mr-hold — with the "
+                     "merged fail-safe, a bare zero-byte create is attributed to OPERATOR and is therefore "
+                     "permanently unclearable by the loop; the doctrine as written wedges the loop the "
+                     "first time it empties its queue: %s" % (src, i, ln.strip()[:160]))
 
 # =============================================================================================
 # A6 — mr-spawn gate ordering (EARS-3, STATIC PROXY). Proves POSITION only — that the hold
