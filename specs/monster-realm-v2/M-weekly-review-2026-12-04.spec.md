@@ -39,8 +39,9 @@ Evidence: three of the week's thirteen slices hit the same cause — a spec-time
 st-34 (catalog list wrong on one key; PARITY-02's union spread needed an unnamed line). Each was
 absorbed cleanly as plan-delta — the deltas read as corrections, not scope growth — but each cost
 an adjudication round. Fix: ONE rule added to `standards/spec-driven.md` (spec-authoring), as
-stated by the EARS line. Approval asked via decision issue (precedent: wr261127-d / #914);
-supervisor: record-and-ignore.
+stated by the EARS line. APPROVED by the operator via decision issue mdrewt/claude-harness#319
+(answered "yes" 2026-12-04T15:14Z; precedent: wr261127-d / #914) — the anti-reaccretion
+`standards/` touch is cleared for this slice.
 
 ### wr261204-b — the guest claim and the rename both lose player state (pulled, gameplay)
 category: gameplay · severity: MED · size: L
