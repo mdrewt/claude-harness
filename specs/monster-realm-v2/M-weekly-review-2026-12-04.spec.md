@@ -126,3 +126,45 @@ an adjudication round. Fix: ONE rule added to `standards/spec-driven.md` (spec-a
 stated by the EARS line. APPROVED by the operator via decision issue mdrewt/claude-harness#319
 (answered "yes" 2026-12-04T15:14Z; precedent: wr261127-d / #914) — the anti-reaccretion
 `standards/` touch is cleared for this slice.
+
+### wr261204-f — three inputs in flight, and a wild battle the predictor can see coming (design)
+
+type: design · tier: hard
+category: netcode-determinism · severity: MED
+touches: docs/send-pipeline-depth.md
+after: [wr261204-d]
+
+- Absorbs residuals: R-wr261204-d-X3 (wr261204-d's deferred gate X3).
+- Operator ruling, monster-realm#940 (2026-12-04): open the design slice (question 1's
+  alternative: the server's move-queue cap 3, the predictor's bound 3, the teleport and turn
+  rules measured again). The operator also asked: if wild battles were made partially
+  deterministic (only looking random), could client-side prediction also predict when a wild
+  battle will stop the character? Question 2 (the second step sent on grass, a battle that starts
+  under it takes one predicted tile back) was not overruled:
+  `decision-defaulted:slow-link-grass-second-step=keep-full-speed`, revisited by the answer to (b).
+- Decides, with a `judge` over at least two alternatives each: (a) whether three inputs in
+  flight (server queue cap 2 → 3, the predictor's outstanding-input bound 3) removes the
+  measured first-tiles pause at 150 ms each way and the refused second direction, at what cost to
+  the server's bound on queued inputs and to the teleport and mid-walk-turn shares
+  `docs/send-pipeline-depth.md` records; (b) whether the wild-encounter roll can be made
+  predictable to the owning client (e.g. a per-player seed or a pre-committed next-encounter step
+  count the server owns and reveals only to that player's private rows) so the predictor stops the
+  avatar on the tile a battle starts on instead of sliding it back — and what that costs:
+  encounter manipulation (a player who knows the next roll can steer around or into it), the
+  private-row exposure, and whether the roll stays server-authoritative.
+
+- **wr261204-f.1:** WHEN the design is recorded, THE SYSTEM SHALL state in
+  `docs/send-pipeline-depth.md` the chosen answer to (a) with the rejected alternative, measured
+  on a scratch build at 100 ms and 150 ms each way (60 Hz and 30 Hz): first-tiles pauses per 50
+  starts, teleports per 450 presses, and refused mid-walk turns, beside the shipped file's numbers.
+
+- **wr261204-f.2:** WHEN answer (b) is recorded, THE SYSTEM SHALL name what the client learns,
+  from which owner-only row, how the server still decides every encounter, and what a player who
+  reads that row could do with it that they cannot do today; a design that gives the client
+  anything another player could read is rejected.
+
+- **wr261204-f.3:** WHEN either answer is "build it", THE SYSTEM SHALL name the follow-up
+  feature slice(s) with their `touches:` (the schema/queue change is always-serial) and the test
+  each runs; when neither is, it SHALL name the residual disposition (wontfix with the reason).
+- DoD: the record, a `docs/DECISIONS.md` entry per decided fork, and the follow-up slices named
+  for the supervisor to add to this spec.

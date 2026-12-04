@@ -52,7 +52,8 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    R-close-M-identity-handles-RENAME-LOST-AT-JOIN), dev sign-in per-address limits
    (R-acs-2-NO-PER-ADDRESS-LIMIT), and the operator-promoted slow-link walking slice
    (R-np-b-SLOWLINK, ruling monster-realm#786; its residuals.spec.md section is deleted by this
-   scheduling PR).
+   scheduling PR); plus `wr261204-f`, the design slice monster-realm#940 opened (three inputs
+   in flight; a wild battle the predictor can see coming; R-wr261204-d-X3).
 
 2. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
    early-access shape — sign-in off and a kept identity for local and private worlds, protocol
