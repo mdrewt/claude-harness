@@ -24,8 +24,11 @@ __doc__ = """mr-gates — the per-slice ACCEPTANCE LEDGER and the residual sink 
                                   # re-run) | OUT-OF-BOUNDS (exit 2; policy)
                             | promote --id R [--category C --severity V] [--spec-file F]
                             | close --slice S [--pr N]   # also deletes its residuals.spec.md section
-                            | disposition --id R --as wontfix|fixed --reason T
-                                  # fixed: MED/LOW only, needs a PR ref (--pr or #N in --reason)
+                            | disposition --id R --as wontfix|fixed --reason T [--pr N] [--operator-issue N]
+                                  # fixed needs a PR ref (--pr N or #N in --reason); HIGH/CRITICAL
+                                  # (either --as) need --operator-issue N with
+                                  # $MEM/decisions/issue-N.answer.md present (mr-decision-watch
+                                  # writes it once the mr-ask-drew issue is answered)
                             | sweep --dry-run|--apply    # MED/LOW, >30d, cited paths gone -> obsolete
                             | policy [--json]
     mr-gates notes add --slice S --text T [--followup TITLE --category C --severity V
@@ -142,8 +145,9 @@ LEGAL_DISPOSITIONS = ("wontfix",)
 # URL inside --reason). MED/LOW stay self-serve; HIGH/CRITICAL stay operator-only via the same
 # SEVERITY_OPERATOR_ONLY wall every disposition passes — the loop may record one ONLY by citing
 # the authorizing answered/closed mr-ask-drew decision issue via --operator-issue N (recorded on
-# the row as operator_issue; the issue is the evidence). DEFER targets and `add --target` stay
-# LEGAL_DISPOSITIONS only — a brand-new DEFER cannot be born `fixed`.
+# the row as operator_issue). $MEM/decisions/issue-N.answer.md (mr-decision-watch) must exist: it
+# proves an answer, keyed by number across both repos; the issue's text is the authorization.
+# DEFER targets and `add --target` stay LEGAL_DISPOSITIONS only — a brand-new DEFER cannot be born `fixed`.
 DISPOSITIONS = LEGAL_DISPOSITIONS + ("fixed",)
 PR_REF = re.compile(r"#\d+\b|\bgithub\.com/\S+/pull/\d+", re.I)
 # A DEFER that becomes a tracked residual must name one of these (the protected categories of
@@ -2062,6 +2066,13 @@ def cmd_residuals(a, sub):
                 return die("severity %s cannot be dispositioned by the loop — open an operator "
                            "decision with mr-ask-drew first, then cite its answered/closed issue "
                            "with --operator-issue N" % r.get("severity"))
+            answer = os.path.join(a.get("_decisions") or os.path.join(MEM, "decisions"),
+                                  "issue-%s.answer.md" % op_issue)
+            if not os.path.isfile(answer):
+                return die("--operator-issue %s has no answer on record (%s missing); cite an "
+                           "answered mr-ask-drew issue, or re-run `mr-decision-watch %s <slug> "
+                           "<repo from decisions/issue-%s.url>` (it also fires one tick)"
+                           % (op_issue, answer, op_issue, op_issue))
         extra = {"fixed_by_pr": pr_ref} if how == "fixed" else {}
         if op_issue.isdigit():
             extra["operator_issue"] = int(op_issue)
@@ -2915,12 +2926,21 @@ def selftest():
         chk.eq("J11e-high-stays-operator-only", 2,
                cmd_residuals({"id": "R-fxd-HIGH", "_residuals": fr, "as": "fixed", "pr": "579",
                               "reason": "shipped"}, "disposition"))
+        # J11h: citing an issue with no answer on record (unanswered, or a made-up number) must not
+        # unlock a HIGH disposition; the answer transcript mr-decision-watch writes is the proof.
+        dec = os.path.join(root, "decisions"); os.makedirs(dec)
+        chk.eq("J11h-operator-issue-needs-answer", 2,
+               cmd_residuals({"id": "R-fxd-HIGH", "_residuals": fr, "as": "fixed", "pr": "579",
+                              "reason": "shipped", "operator_issue": "580", "_decisions": dec},
+                             "disposition"))
+        open(os.path.join(dec, "issue-580.answer.md"), "w").close()
         # J11f: a HIGH disposition that CITES the authorizing operator decision issue is legal
         # and the issue number is recorded on the row (the lp-gates wall stays; the operator's
         # answer becomes consumable instead of a dead end).
         chk.eq("J11f-high-with-operator-issue", 0,
                cmd_residuals({"id": "R-fxd-HIGH", "_residuals": fr, "as": "fixed", "pr": "579",
-                              "reason": "shipped", "operator_issue": "580"}, "disposition"))
+                              "reason": "shipped", "operator_issue": "580", "_decisions": dec},
+                             "disposition"))
         hrow = fold_residuals(residual_rows(fr))["R-fxd-HIGH"]
         chk.eq("J11g-operator-issue-recorded", ("dispositioned", 580),
                (hrow.get("status"), hrow.get("operator_issue")))

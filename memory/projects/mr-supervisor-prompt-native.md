@@ -84,7 +84,7 @@ UNKNOWN → proceed + record a BLOCKER.
    --unclaimed --json`, oldest first) → CASES §HIGH/CRITICAL residual. Else the
    **structural share**: none of the last 10 `<type>(<scope>): <slice> — …` subjects on `$PROJ`
    `origin/master` is a `refactor(` or a `docs(` naming a slice → launch `structure.spec.md`'s first unbuilt non-`blocked:`
-   slice whose `after:` is built and quiet window clear; none unbuilt but a
+   slice whose `after:` is built and quiet window clear; none unbuilt (bar ones waiting on another spec) but a
    `$PROJ/docs/refactors/` plan lists extractions → CASES §Structural sectioning (the tick's action).
    Else the **residual share**: bundle `residual_review.due` → launch `rv-<utc>` per
    `$MEM/mr-residual-review-playbook.md` §Launch; else a queued `rb-` cluster when none of the last 8 `$PROJ`

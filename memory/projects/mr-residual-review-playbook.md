@@ -56,7 +56,7 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
    the cited evidence (all of them when any fails); a verdict that does not hold is STILL-REAL. MED/LOW
    FIXED: `mr-gates residuals disposition --id R --as fixed --reason '#<PR> <test>'`; OBSOLETE: `--as
    wontfix --reason 'obsolete: <what removed it>'`. HIGH/CRITICAL: one NON-blocking `mr-ask-drew`
-   listing their verdicts; nothing is dispositioned until it is answered.
+   listing their verdicts; nothing is dispositioned until it is answered, then each with `--operator-issue <N>`.
 2. **The next tick — clusters.** Per cluster: `mr-gates residuals promote --id <lead>`, then replace
    only the generated section's BODY with the proposed one (keep its `### rb-N — …` heading and its
    `after:`/`residual:` line, which `close` keys on), and `mr-record queue-add`; one doc-only chore PR.

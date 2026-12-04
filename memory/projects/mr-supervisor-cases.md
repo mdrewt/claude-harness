@@ -37,12 +37,16 @@ that slice here when ready, else carry on down Pick work (a slice that is MERGED
 `blocked:` owns nothing: promote it as an `unpromoted` one).
 
 ## Structural sectioning
-The structural share is due, `structure.spec.md` has no unbuilt slice, and a
+The structural share is due, `structure.spec.md` has no unbuilt slice except ones whose `after:` names an unmerged slice of
+another spec, and a
 `$PROJ/docs/refactors/` plan lists extractions → section the next three (doc-only chore PR = the
 tick's action); when more than one plan lists extractions, section first the plan whose
 extractions move code out of `client/src/main.ts`, else file order (more than five independent
 ready structural candidates, or three plans listing extractions → one non-blocking
 `mr-ask-drew`: revisit ranking, harness DECISIONS "Structural work is not ranked by a tool").
+The PR that sections a plan's last listed extraction (or retires a plan with rows unsectioned)
+also, in every corpus section whose `blocked:` names that plan's file (`docs/refactors/<plan>.md`),
+adds that slice's id (or the plan's last sectioned `st-` id) to `after:` and deletes the `blocked:` line.
 
 ## Red checks
 - `master` CI red (or cancelled, none newer) → attempt 1 on a PR-green tree (`headSha^{tree}` =
