@@ -62,7 +62,12 @@ optional. Omit empty sections — never fill with filler.
 - An acceptance number is an absolute budget, or is set from a baseline the first
   slice measures. A relative figure names its absolute anchor.
 - A `blocked:` names the event that lifts it, who lifts it, and what happens if the
-  event never comes.
+  event never comes. A wait lives only in `after:` (slice ids that exist) or
+  `blocked:`, never in prose; a wait on a slice not yet written is a `blocked:`
+  whose lifting edit writes that id into `after:` and deletes the line (a refactor
+  slice's wait stays `after:`, §Refactor slices). A wait that a run's outcome
+  decides is written into `after:` or `blocked:` by the supervisor when it merges
+  that run.
 - A follow-up is a tracked row (a residual, a DEFER or a spec section), never a
   sentence in a PR body, a commit message or a note.
 - Changing intent means changing the spec first, then regenerating code. Changing
