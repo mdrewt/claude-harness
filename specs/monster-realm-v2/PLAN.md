@@ -45,8 +45,9 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
 
 ## §9 Roadmap (build order — first unfinished, non-`blocked:` item wins)
 1. **M-weekly-review-2026-12-04** (`M-weekly-review-2026-12-04.spec.md`, authored by the weekly
-   review, pinned @ 701a30f6): four slices `wr261204-a..d` — grant_bait rejects instead of
-   clamping plus the measured-inventory spec-authoring rule (R-weekly-review-2026-12-04-F1, -F2),
+   review, pinned @ 701a30f6): five slices `wr261204-a..e` — grant_bait rejects instead of
+   clamping (R-weekly-review-2026-12-04-F1), the measured-inventory spec-authoring rule on the
+   harness (`-e`, -F2),
    the tombstone-only guest claim and the rename lost at join (R-eo-1-TOMBSTONE-CLAIM,
    R-close-M-identity-handles-RENAME-LOST-AT-JOIN), dev sign-in per-address limits
    (R-acs-2-NO-PER-ADDRESS-LIMIT), and the operator-promoted slow-link walking slice

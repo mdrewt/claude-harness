@@ -9,13 +9,16 @@ Depends on: nothing queued. `touches:` into `client/src/main.ts` may be re-point
 Problem/intent: the 2026-12-04 review found two defects the loop missed (a reject-don't-clamp
 violation in a dev reducer; a recurring spec-authoring cause) and re-verified four backlog
 residuals worth building now (two MED gameplay bugs, one MED dev sign-in hardening, the
-operator-promoted slow-link walking item). All six are grouped below into four slices with
-pairwise-disjoint `touches:`.
+operator-promoted slow-link walking item). All six are grouped below into five slices with
+pairwise-disjoint `touches:` (`wr261204-e` is F2's harness half of the original `-a`).
 
-### wr261204-a — grant_bait rejects instead of clamping; measured-inventory spec rule
-category: security-privacy + loop-ops · severity: LOW · size: S
-Residuals: R-weekly-review-2026-12-04-F1, R-weekly-review-2026-12-04-F2
-touches: server-module/src/taming.rs, server-module/src/taming_tests.rs, standards/spec-driven.md
+### wr261204-a — grant_bait rejects instead of clamping
+category: security-privacy · severity: LOW · size: S
+Residuals: R-weekly-review-2026-12-04-F1
+touches: server-module/src/taming.rs, server-module/src/taming_tests.rs
+
+(Split 2026-12-04: `mr-spawn` refused the original combined slice as REPO-MIXED — F1 is
+project code, F2 is a harness `standards/` edit. F2 now builds as `wr261204-e` below.)
 
 **F1 (security-privacy, LOW).** EARS: WHEN `grant_bait` is called with `qty == 0` or
 `qty > 99`, THE SYSTEM SHALL refuse with `Err` through `log_reject` and write nothing.
@@ -28,20 +31,6 @@ silently turns 150 into 99 and returns `Ok`, against AGENTS.md "reject instead o
 pass `qty` unchanged; update the `taming.rs:44` doc comment and
 `taming_tests.rs:424-439` (`nh_grant_bait_is_self_scoped_and_capped`) to assert the refusal;
 first check no e2e helper calls `grantBait` with 0 or >99 (a zero grant is a silent no-op today).
-
-**F2 (loop-ops, LOW — the week's recurring cause).** EARS: WHEN a spec pins a measured
-inventory (a count, or a list of names/keys) over a surface other open slices are changing,
-THE SPEC SHALL name the measurement's base SHA, and the build's first step SHALL re-measure at
-its own base, folding differences in as `plan-delta:` rather than treating them as spec defects.
-Evidence: three of the week's thirteen slices hit the same cause — a spec-time measured list of
-`main.ts` stale or miscounted by build time: st-30 (two catalog keys moved, not one), st-33
-(sixteen names planned, five more added by lpw-24 after the spec's measurement base 192b8b3d),
-st-34 (catalog list wrong on one key; PARITY-02's union spread needed an unnamed line). Each was
-absorbed cleanly as plan-delta — the deltas read as corrections, not scope growth — but each cost
-an adjudication round. Fix: ONE rule added to `standards/spec-driven.md` (spec-authoring), as
-stated by the EARS line. APPROVED by the operator via decision issue mdrewt/claude-harness#319
-(answered "yes" 2026-12-04T15:14Z; precedent: wr261127-d / #914) — the anti-reaccretion
-`standards/` touch is cleared for this slice.
 
 ### wr261204-b — the guest claim and the rename both lose player state (pulled, gameplay)
 category: gameplay · severity: MED · size: L
@@ -115,3 +104,25 @@ does [miss a tick] and the walk halves in speed" (the doc still names `main.ts` 
 emitters — re-point it in this slice). The operator's direction (#786): movement as smooth as
 possible, the predictor assuming a moving player keeps direction until an event or block;
 where rubber-banding cannot be avoided, the cases named and worked around. Measure first.
+
+### wr261204-e — measured-inventory spec rule (harness)
+category: loop-ops · severity: LOW · size: S
+Repo: harness (`mdrewt/claude-harness`, branch `main`) · type: docs
+Residuals: R-weekly-review-2026-12-04-F2
+touches: standards/spec-driven.md
+Gate: `mr-selfcheck` (SELFCHECK-OK) plus a reviewer read of the added rule against the EARS
+line; no project `just ci`.
+
+**F2 (loop-ops, LOW — the week's recurring cause).** EARS: WHEN a spec pins a measured
+inventory (a count, or a list of names/keys) over a surface other open slices are changing,
+THE SPEC SHALL name the measurement's base SHA, and the build's first step SHALL re-measure at
+its own base, folding differences in as `plan-delta:` rather than treating them as spec defects.
+Evidence: three of the week's thirteen slices hit the same cause — a spec-time measured list of
+`main.ts` stale or miscounted by build time: st-30 (two catalog keys moved, not one), st-33
+(sixteen names planned, five more added by lpw-24 after the spec's measurement base 192b8b3d),
+st-34 (catalog list wrong on one key; PARITY-02's union spread needed an unnamed line). Each was
+absorbed cleanly as plan-delta — the deltas read as corrections, not scope growth — but each cost
+an adjudication round. Fix: ONE rule added to `standards/spec-driven.md` (spec-authoring), as
+stated by the EARS line. APPROVED by the operator via decision issue mdrewt/claude-harness#319
+(answered "yes" 2026-12-04T15:14Z; precedent: wr261127-d / #914) — the anti-reaccretion
+`standards/` touch is cleared for this slice.
