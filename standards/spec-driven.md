@@ -65,8 +65,8 @@ optional. Omit empty sections — never fill with filler.
   keys) over a surface other open slices are changing states the base SHA it
   measured at. That slice's build re-measures at its own base as its first step
   and folds any difference in as `plan-delta:`, within §Adapting the plan during
-  a build, never as a spec defect. A refactor slice's `touches:` list is the exception: a file
-  it misses stays a hidden-dependency stop (§Refactor slices).
+  a build, never as a spec defect. A refactor slice's `touches:` list is the
+  exception: a file it misses stays a hidden-dependency stop (§Refactor slices).
 - A `blocked:` names the event that lifts it, who lifts it, and what happens if the
   event never comes. A wait lives only in `after:` (slice ids that exist) or
   `blocked:`, never in prose; a wait on a slice not yet written is a `blocked:`
