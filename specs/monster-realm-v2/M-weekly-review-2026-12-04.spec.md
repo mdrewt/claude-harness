@@ -87,6 +87,12 @@ sign-in-started cap is keyed by the constant `'sign-in'`, exhaustible by one cal
 `addressLimitKey` exists (used by `worldTicket.ts:355`, `steamTicket.ts:113`) but the password
 route never uses it. Fix sketch: key the failure and start limiters by `addressLimitKey` as the
 ticket grant does (same trusted-proxy rule), and reserve part of the hash budget per address.
+Built as merged in monster-realm #937 (the failure lock is keyed by email + source address, not
+address alone — the sketch's variant would let five typos behind a shared NAT lock every account
+there). The four limits — 5 failures per 10 min per (email, address); 2 of the 4 concurrent hashes
+per address; 600 of the 20,000 sign-ins started per 10 min per address; an unknown source address
+answered `400` and counted nowhere — were APPROVED as built by the operator via decision issue
+mdrewt/monster-realm#936 (answered "Keep all four as built." 2026-12-04T19:53Z).
 
 ### wr261204-d — slow-link walking speed (pulled, operator-promoted)
 category: netcode-determinism · severity: MED · size: M (measure-first)
