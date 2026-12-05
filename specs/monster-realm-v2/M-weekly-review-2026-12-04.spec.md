@@ -19,6 +19,9 @@ check, inputs in flight, and the remote timeline). Their design, every ruling an
 "design §N". The schema slices (`-i`, `-j`, `-k`, `-r`, `-l`, `-q`) are always-serial and chained by `after:`.
 Added 2026-12-05 from decision issue monster-realm#946: `wr261204-r` (the per-kind encounter
 rates as a declared consolidation, and two more encounter kinds).
+Added 2026-12-05 from decision issue monster-realm#947: `wr261204-s` (a remote walk is not
+continued past its tile once its published queue is empty), pulled forward ahead of `-q`; it closes
+the challenger's-screen half of `wr261204-j.2` that `-j` deferred.
 
 ## Slices
 
@@ -556,6 +559,50 @@ after: [wr261204-f]
   server on one of the players' machines or the LAN the side-by-side default, naming WSL2's NAT hop.
 - DoD: o.1 (when go) and o.2; `just ci` green.
 
+### wr261204-s — a remote stop is not drawn past its tile (pulled forward, operator-ruled)
+
+type: feature · tier: hard
+category: netcode-determinism · severity: LOW
+touches: client/src/render/interpolation.ts, client/src/render/interpolation.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/e2e/pvp-accept-mid-walk.spec.ts
+after: [wr261204-j]
+
+- Operator ruling, decision issue monster-realm#947 (2026-12-05): "Pull a small renderer fix
+  forward into its own slice before -q: do not continue a remote walk past its tile when the
+  published queue is empty; that changes every remote stop, not only this one." Builds before
+  `wr261204-q` (its `after:` names this slice).
+- Measured at `a67f3186` (`docs/remote-timeline.md` "Stand-stills, overshoots and settle-backs"):
+  every remote walk that ended on open ground overshot by up to half a tile and slid back, 84 of 84,
+  on every link. The cause is `continueWalk` (`client/src/render/interpolation.ts`, called from
+  `client/src/render/renderResolver.ts` while `renderTime > c.latest.receivedAt`), capped by
+  `CONTINUE_MAX_TILES` (`client/src/render/config.ts`). The `-j` e2e
+  (`client/e2e/pvp-accept-mid-walk.spec.ts`) holds the challenger's screen to a settle-back of at most
+  `CONTINUE_MAX_TILES`: the `wr261204-j.2` deferral.
+- Contract: the continued walk runs only while the remote's newest row publishes a non-empty move
+  queue (the store keeps the published queue current on same-tile rows,
+  `client/src/net/store.ts`). A row with an empty queue ends it, and the remote holds on that row's
+  tile. Risk to measure, not assume: the server writes an empty-queue `Idle` row between the steps of
+  a held walk as well as after it (the "Why" of DECISIONS "Remote interpolation: adaptive delay; hold,
+  except a bounded continued walk", item pt3-2026-10-159), so the change can bring back the per-tile
+  pause that entry ruled out. Amend that entry in place (the stop now ends the continued walk; the
+  half-tile cap is no longer the backward correction a stop shows) and ARCHITECTURE "Rendering".
+
+- **wr261204-s.1:** WHEN a remote's newest row publishes an empty move queue, THE SYSTEM SHALL draw
+  that remote no farther than its tile along its walk (unit tests on the resolver and
+  `continueWalk`'s caller).
+
+- **wr261204-s.2:** WHEN the A0 rig of `docs/remote-timeline.md` runs on the local, 100 ms, 150 ms
+  and uneven 40–120 ms links, THE SYSTEM SHALL show no overshoot and no settle-back for a walk ending
+  on open ground, and no more stand-stills of 50 ms or of 100 ms per walk than the baseline at
+  `a67f3186`.
+
+- **wr261204-s.3:** WHEN a challenged player is holding a walk at 0, 100 and 150 ms each way and the
+  challenge is accepted, THE SYSTEM SHALL draw that player's avatar on the challenger's screen ending
+  on its final tile with no backward move: the `-j` e2e's settle-back bound goes from
+  `CONTINUE_MAX_TILES` to zero (`--repeat-each=10`).
+- DoD: s.1–s.3 green; s.2 measured with the A0 rig and recorded in `docs/remote-timeline.md`; on a
+  measured stand-still regression the slice does not merge: it parks with the numbers. `just ci`
+  green.
+
 ### wr261204-p — one server clock replaces the interpolation delay
 
 type: feature · tier: hard
@@ -588,7 +635,7 @@ after: [wr261204-f]
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/schema.rs, game-core/src/lib.rs, client/src/net/worldScope.ts, client/src/net/store.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.ts, client/e2e/remote-walk.spec.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**
-after: [wr261204-m, wr261204-p]
+after: [wr261204-m, wr261204-p, wr261204-s]
 
 - Design §5 A3, A4 (ruling R18 Q1, Q2). Schema: the public EVENT table `move_intent_event` —
   always-serial; a new wire-contract entry raises `PROTOCOL_VERSION` (DECISIONS "The module
