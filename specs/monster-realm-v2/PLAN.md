@@ -58,7 +58,10 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    client content-version check, encounter kinds + the public cost function, the battle lock
    allowance, whiteout, the server encounter countdown, the client's predicted stop, three inputs
    in flight (on a measured go), confirmed reads + hosting docs, one server clock, and the public
-   intent event with remotes on their owner's timeline (on a measured go).
+   intent event with remotes on their owner's timeline (on a measured go); and, from decision
+   issue monster-realm#954, the movement design's slices `wr261204-v`, `-w`, `-x`, `-x2`, `-y`,
+   `-y2` and `-z`, with `-p`, `-l` and `-m` rewritten and `-q` and `-s` replaced
+   (`movement-design.md`; proposed, awaiting the operator's review).
 
 2. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
    early-access shape — sign-in off and a kept identity for local and private worlds, protocol

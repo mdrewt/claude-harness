@@ -27,6 +27,16 @@ SSH-forward route for a second player on another machine; the route stays only i
 finds it safe).
 Added 2026-12-05 from decision issue monster-realm#955: `wr261204-u` (shallow water becomes
 enterable, so the `Water` kind `wr261204-r` wires reaches players with no content or schema change).
+Added 2026-12-05 from decision issue monster-realm#954: the movement design
+(`movement-design.md`, this directory; proposed, awaiting the operator's review on its PR), cited as
+"movement design §N", and its build slices, in build order: `wr261204-v` (the rig's new rows and
+`why()`), `wr261204-p` (one server clock on write stamps; rewritten in place under its id, so there
+is no second clock slice), `wr261204-w` (a release is sent; `held` on tick rows), `wr261204-x` (the
+server applies a step at accept), `wr261204-x2` (the cadence sender), `wr261204-y` (change events),
+`wr261204-y2` (the new watcher), then `wr261204-l` and `wr261204-m` (rewritten under their ids for
+apply-at-accept, their approved intent kept) and `wr261204-z` (deletion; NPCs on dated publication).
+`wr261204-q` and `wr261204-s` are replaced and carry `blocked: wontfix`. This chain's schema slices
+(`-p`, `-w`, `-x`, `-y`, `-l`, `-z`) are always-serial and chained by `after:`.
 
 ## Slices
 
@@ -471,68 +481,114 @@ after: [wr261204-j]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/schema.rs, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, server-module/src/privacy.rs, server-module/src/lifecycle_tests.rs, game-core/src/lib.rs, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**
-after: [wr261204-r]
+touches: server-module/src/movement.rs, server-module/src/tactics.rs, server-module/src/schema.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, server-module/src/accounts.rs, game-core/src/lib.rs, game-core/src/world.rs, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/renderResolver.test.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**, evals/baselines/table-schemas.json, evals/baselines/spacetime-types.json, docs/DECISIONS.md
+after: [wr261204-r, wr261204-y]
 
-- Design §2.3–§2.8, §2.11. Schema: the private `encounter_budget` table and the public
-  `character.encounter_hint` column — always-serial; the appended column is a wire-contract break
-  (raise `PROTOCOL_VERSION` and the oldest served protocol; operator choice #873).
-- Contract: `wild_preflight` split from `start_wild_tactical` with classed refusals; per drained step
-  the owed budget, grace and arming exactly as design §2.5; the relatch rule of §2.6 (zone entry,
-  `lead_level` change, rejoin, arming flip — detected by the tick at design §2.5 step 3 against
-  `seen_entity_id`/`seen_zone`/`seen_lead_level`, so only the tick writes the table; a new row starts
-  `armed = false`, `grace = M + 1`); `REVEAL(zone)` per §2.7; the hint per §2.8 in the tick's ONE
-  `character` write; the budget registered in the data lifecycle, the guest-claim rekey and the erase
-  cascade, excluded from export and `account_has_game_data`. Amend DECISIONS (new entry: the encounter
-  countdown; `encounter_budget` added to "Table privacy…"'s private tables).
+- Rewritten 2026-12-05 (same id, same approved intent) from decision issue monster-realm#954: the
+  slice builds after `wr261204-y`, when a step is applied in the accepting reducer (movement design
+  §4 rule 5, §17). Design §2.3–§2.8 stand, read with three changes: "drained" means "accepted"; the
+  reducer's accepted-step arm, not the tick, runs the countdown; and the blind bound is
+  `ENCOUNTER_HORIZON`, not M (below). Design §2.11's order of work inside the tick no longer applies.
+- Schema: the private `encounter_budget` table and the public `character.encounter_hint` column —
+  always-serial; the appended column is a wire-contract break (raise `PROTOCOL_VERSION` and the
+  oldest served protocol; operator choice #873). Measured inventory @ `98bd43f2`: `Character {…}`
+  literals in 22 server files and row fixtures in 58 client files, all listed in
+  `touches:`; re-measure at your own base.
+- Who rolls: `enqueue_move`'s accepted-step arm, where `wr261204-x` put `roll_encounter_step`. Per
+  accepted step of a player (warp steps included) it runs design §2.5 steps 1–4: the owed budget,
+  the grace, the relatch and arming of §2.6 against `seen_entity_id`/`seen_zone`/`seen_lead_level`,
+  and the fire. Only this arm writes `encounter_budget` (design §2.3's "only the tick writes" becomes
+  "only the accepted-step arm writes"). A new row starts `armed = false`,
+  `grace = ENCOUNTER_HORIZON + 1`.
+- `ENCOUNTER_HORIZON` (one game-core constant, exported to the client) replaces M in design §2.5–§2.7:
+  the most inputs the server can accept past the newest own row a client has seen. With publication
+  on the tick, that is more than the two unsettled `Step` calls. It is set from `wr261204-x2.6`'s
+  measured maximum plus one, and is 4 if that measurement is 3 or less. The wider reveal and longer
+  grace are the operator's to accept (movement design §14 item 12).
+- Who writes the hint: the tick. At publication it reads the budget row and writes
+  `encounter_hint` per design §2.8 in its one `character` write, on change only; it never writes the
+  budget. Position and hint come from one transaction's state, so they agree.
+- Where `Stop{Encounter}` is emitted: a fire starts the battle in the reducer, which sets the lock
+  allowance, clears `held` and emits the event through `wr261204-y`'s `write_intent`. This slice
+  changes what decides a fire, not the emission.
+- Also in the contract, unchanged: `wild_preflight` split from `start_wild_tactical` with classed
+  refusals; `REVEAL(zone)` per design §2.7; the budget registered in the data lifecycle, the
+  guest-claim rekey and the erase cascade, excluded from export and `account_has_game_data`. Amend
+  DECISIONS (new entry: the encounter countdown; `encounter_budget` added to "Table privacy…"'s
+  private tables).
 
 - **wr261204-l.1:** WHEN a player walks encounter tiles of one rate while armed, THE SYSTEM SHALL
-  start wild battles at the geometric rate of today (a seeded native-host run of 20,000 steps within
-  the i.2 tolerance) and never on a step with grace > 0.
+  start wild battles at the geometric rate of today (a seeded native-host run of 20,000 accepted
+  steps within the i.2 tolerance) and never on a step with grace > 0.
 
-- **wr261204-l.2:** WHILE a player cannot battle (fainted party, open trade, deletion gate), THE
+- **wr261204-l.2:** WHEN a player cannot battle (fainted party, open trade, deletion gate), THE
   SYSTEM SHALL keep decrementing the budget to 0, start no battle and log nothing, and SHALL start the
-  owed battle on the first costed step at or after the (`MAX_INPUTS_IN_FLIGHT + 1`)-th drained input
+  owed battle on the first costed step at or after the (`ENCOUNTER_HORIZON + 1`)-th accepted input
   following the one that observes arming return.
 
-- **wr261204-l.3:** THE SYSTEM SHALL publish `encounter_hint` as `Some` only for an armed player
-  whose budget is within `REVEAL` of their zone, in the same transaction as the position it belongs
-  to, and `None` otherwise (NPCs always `None`).
+- **wr261204-l.3:** WHEN the tick publishes a player's row, THE SYSTEM SHALL set `encounter_hint` to
+  `Some` only for an armed player whose budget is within `REVEAL` of their zone, computed from the
+  same state as the position in that write, and `None` otherwise (NPCs always `None`).
 
 - **wr261204-l.4:** WHEN a player enters a zone, rejoins (a new `entity_id`, same zone included),
   their `lead_level` changes, or they become armed, THE SYSTEM SHALL start no wild battle on the
-  drained input that observes it nor on the next `MAX_INPUTS_IN_FLIGHT` drained inputs.
+  accepted input that observes it nor on the next `ENCOUNTER_HORIZON` accepted inputs.
 
 - **wr261204-l.5:** WHEN a player is erased, claimed into an account, or moved between identities,
   THE SYSTEM SHALL delete, rekey or move their budget with their other identity-keyed rows.
-- DoD: l.1–l.5 green; the preflight's cost per costed step at the scale-readiness population
+
+- **wr261204-l.6:** WHEN the countdown fires on an accepted step, THE SYSTEM SHALL start the battle
+  in that reducer call, clear `held`, and emit one `StopEncounter` event whose `from` is the fire
+  tile (native-host test), AND the tick SHALL write no row of `encounter_budget` (native-host test
+  counting writes across 1,000 ticks).
+- DoD: l.1–l.6 green; the preflight's cost per costed step at the scale-readiness population
   measured and recorded in the PR (design §12); `just ci` green.
 
 ### wr261204-m — the client stops on the predicted encounter tile
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/shell/movement.ts, client/src/shell/movement.slowLink.test.ts, client/src/prediction/predictor.ts, client-wasm/src/lib.rs, client/src/net/rowConvert.ts, client/src/net/store.ts, client/e2e/slow-link-walk.spec.ts
-after: [wr261204-l]
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client-wasm/src/lib.rs, game-core/src/taming/rules.rs, game-core/src/taming/rules_countdown_tests.rs, client/src/net/rowConvert.ts, client/src/net/store.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/e2e/slow-link-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md
+after: [wr261204-l, wr261204-x2, wr261204-y2]
 
-- Design §2.9, §2.10. Contract: client-wasm exports `predicted_stop`, `encounter_step_cost` inputs
-  and `MAX_INPUTS_IN_FLIGHT`; `sendIntent` is the one choke point refusing (a) a move with
-  `MAX_INPUTS_IN_FLIGHT` inputs undrained past the last row and (b) a move past the predicted stop;
-  turns in place allowed; resume on a row whose fold predicts no stop; moving inputs wait for the
-  first own row. `frameLoopMaySend`'s literal bounds become the constant. Amend
-  DECISIONS "Held keys: commit threshold and warp continuity" (the send rules).
+- Rewritten 2026-12-05 (same id, same approved intent) from decision issue monster-realm#954: the
+  slice builds on `wr261204-x2`'s cadence sender and `wr261204-y2`'s watcher (movement design §5, §6,
+  §17). Design §2.9 and §2.10 stand, read with `ENCOUNTER_HORIZON` for M (`wr261204-l`) and with no
+  server queue: the pending inputs of the fold are the sends whose seq is above the own row's
+  `acked_seq`. `frameLoopMaySend` is not touched; `wr261204-z` deletes it.
+- Contract, own avatar: client-wasm exports `predicted_stop`, the `encounter_step_cost` inputs and
+  `ENCOUNTER_HORIZON`. `sendIntent` is the one choke point. It refuses (a) a moving input while
+  `ENCOUNTER_HORIZON` inputs are unreflected past the newest own row, and (b) a move past the
+  predicted stop. A turn in place is allowed; the stop step itself is sent; the walk resumes on a row
+  whose fold predicts no stop; moving inputs wait for the first own row.
+- Contract, game-core: `predicted_stop`'s replay ends at a warp, as the server's walk does
+  (`game-core/src/taming/rules.rs:289` @ `98bd43f2` continues past it).
+- Contract, watcher: this slice supplies the stop bound that `wr261204-y2.2` injects. For a remote
+  with a `Some` hint the bound is `predicted_stop` over the row's tile and the one implied step.
+  The `Stop{Encounter}` event itself comes from the movement record (`wr261204-y`, `wr261204-l.6`).
+  Amend DECISIONS "Held keys: commit threshold and warp continuity" (the send rules).
 
 - **wr261204-m.1:** WHEN a held walk at 0, 100 and 150 ms each way (60 and 30 Hz) reaches a tile
   where the server starts a wild battle, THE SYSTEM SHALL show the own avatar stopping on that tile
   with no backward move (0 slide-backs over 200 encounters per link).
 
 - **wr261204-m.2:** WHEN the server does not start a battle at a predicted stop (arming lost), THE
-  SYSTEM SHALL resume the held walk on the next row, stalling at most one round trip.
+  SYSTEM SHALL resume the held walk on the next row, stalling at most one round trip plus one tick.
 
-- **wr261204-m.3:** WHILE no stop is predicted, THE SYSTEM SHALL keep every number wr261204-d
-  recorded (5 tiles/s at 100 and 150 ms; teleports 0/450 at 60 Hz and at most 3/450 at 30 Hz on a
-  local link; mid-walk turns accepted).
-- DoD: m.1–m.3 green (vitest simulation + `client/e2e/slow-link-walk.spec.ts`); `just ci` green.
+- **wr261204-m.3:** WHEN no stop is predicted, THE SYSTEM SHALL keep every own-avatar number
+  `wr261204-x2.4` recorded (5.00 tiles a second at 75 to 150 ms each way; teleports 0 of 450 at 60 Hz
+  and at most 3 of 450 at 30 Hz on a local link; mid-walk turns accepted).
+
+- **wr261204-m.4:** WHEN a remote with a `Some` hint walks to the tile where the server starts a wild
+  battle, THE SYSTEM SHALL draw no implied step past the predicted stop (unit test in
+  `client/src/render/remoteTimeline.test.ts`), AND on the local, 100 ms, 150 ms, 40–120 ms and
+  20–140 ms links SHALL show a recoil of 3 px or more in 0 of 100 encounter stops per link (A0 rig).
+
+- **wr261204-m.5:** WHEN `predicted_stop` replays inputs that cross a warp tile, THE SYSTEM SHALL end
+  the replay at the warp and predict no stop beyond it (unit test in
+  `game-core/src/taming/rules_countdown_tests.rs`).
+- DoD: m.1–m.5 green (vitest simulation in `client/src/shell/movement.test.ts` +
+  `client/e2e/slow-link-walk.spec.ts`; m.4 recorded in `docs/remote-timeline.md`); `just ci` green.
 
 ### wr261204-n — three inputs in flight (only on a measured go)
 
@@ -576,6 +632,7 @@ type: feature · tier: hard
 category: netcode-determinism · severity: LOW
 touches: client/src/render/interpolation.ts, client/src/render/interpolation.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/e2e/pvp-accept-mid-walk.spec.ts
 after: [wr261204-j]
+blocked: wontfix — replaced by wr261204-w (movement design §17 slice 2; decision issue monster-realm#954): the held-gated continuation stops a released walk on its tile without the uneven-link pauses this slice's own run measured (PR monster-realm#953, its branch's `docs/remote-timeline.md`, "A walk continued only on a queued input": stand-stills of 50 ms 1.23 per walk against 0.93; the `np-a.9` gap e2e failing 10 of 10). PR monster-realm#953 is parked, and its closure is the operator's (movement design §14 item 9). Lifted only if the operator rejects the movement design on its PR; the supervisor then deletes this line.
 
 - Operator ruling, decision issue monster-realm#947 (2026-12-05): "Pull a small renderer fix
   forward into its own slice before -q: do not continue a remote walk past its tile when the
@@ -693,32 +750,76 @@ after: [wr261204-r]
 - DoD: u.1–u.4 green; zone 0 quiet-at-9+ unchanged; the zone 1 shop, zone-sync and movement e2e
   routes unchanged; `just ci` green.
 
-### wr261204-p — one server clock replaces the interpolation delay
+### wr261204-p — one server clock, fed by write stamps, replaces the interpolation delay
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/net/serverClock.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/render/config.ts, client/src/net/store.ts, client/src/main.ts, client/src/shell/battleFrame.ts
-after: [wr261204-f]
+touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, game-core/src/lib.rs, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/render/config.ts, client/src/main.ts, client/src/shell/battleFrame.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/interpolation.test.ts, client/src/render/renderResolver.test.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**, evals/baselines/table-schemas.json, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-v]
 
-- Design §5 A2 (rulings R11, R17). Contract: one per-connection server-time estimate on
-  `performance.now()` with `Delta = p95 lateness` as design §5 states; remote playback on server
-  stamps; the per-character jitter EWMA and the 0.5–2.5-step adaptive delay are deleted. The battle
-  countdowns keep working off the same estimate (its feeders, `client/src/main.ts` and
-  `client/src/shell/battleFrame.ts`, pass `performance.now()` instead of `Date.now()`). Amend
-  ARCHITECTURE "Rendering" and DECISIONS "Remote interpolation: adaptive delay; hold, except a
-  bounded continued walk" (`docs/DECISIONS.md:640`; its "Rules out a single global interpolation
-  delay" is reversed, with the reason).
+- Rewritten in place 2026-12-05 (same id) from decision issue monster-realm#954: movement design §6
+  (the clock), §7 (`Delta`), §17 slice 1; rulings R11 and R17 of design §1 stand. The change from the
+  earlier text: the clock samples write stamps only, never `move_started_at_ms`, which becomes a slot
+  time in `wr261204-x` and can lead its write by up to 550 ms.
+- Schema: the public column `character.written_at_ms` (the time of the write) — always-serial; the
+  appended column is a wire-contract break (raise `PROTOCOL_VERSION` and the oldest served protocol;
+  operator choice #873). Measured inventory @ `98bd43f2`: `Character {…}` literals in 22
+  server files and row fixtures in 58 client files, all listed in `touches:`; re-measure at
+  your own base.
+- Contract, the clock (design §5 A2, with the sample source changed): one per-connection server-time
+  estimate on `performance.now()`, generalising `client/src/net/serverClock.ts`. A sample is a
+  `character` row UPDATE whose `written_at_ms` is not older than the last one sampled; never a
+  subscription insert. `offset = windowed max(stamp − now)` over about 10–20 s, reset fast after N
+  consecutive samples beyond the bound (a clock step, a sleep). `lateness = arrival + offset − stamp`.
+  `Delta = p95(lateness)` over the last 64 samples, rising at once, falling slowly, floored at one
+  frame, capped at `STEP_MS`. The offset is a receive-only estimate, so it reads behind the true
+  offset by the link's fixed (smallest) one-way delay; that bias is the same for every row and
+  cancels in playback.
+- Contract, playback: a row is placed on the server timeline at its `written_at_ms` (today it is
+  placed at its local arrival time), and the renderer reads that timeline at `serverNow − Delta`.
+  From `wr261204-x` on, `move_started_at_ms` is a slot time; the renderer does not place rows by it
+  until `wr261204-y2`. The per-character jitter EWMA and the 0.5–2.5-step adaptive delay leave the
+  render path but stay in the tree behind a client flag until `wr261204-z`. The battle countdowns
+  keep working off the same estimate (`client/src/main.ts` and `client/src/shell/battleFrame.ts`
+  pass `performance.now()` instead of `Date.now()`). Amend ARCHITECTURE "Rendering" and DECISIONS
+  "Remote interpolation: adaptive delay; hold, except a bounded continued walk" (its "Rules out a
+  single global interpolation delay" is reversed, with the reason).
 
-- **wr261204-p.1:** WHEN the A0 rig of `docs/remote-timeline.md` runs on the uneven 40–120 ms link,
-  THE SYSTEM SHALL draw each remote step with a duration spread no wider than one frame and no more
-  stand-stills than the baseline.
+- **wr261204-p.1:** WHEN any writer of a `character` row writes it (the zone tick for a player's
+  step, a standing write or an NPC step; `join_game`; `arrive`; a dev placement), THE SYSTEM SHALL
+  set `written_at_ms` to that transaction's timestamp (native-host tests in
+  `server-module/src/movement_tests.rs`).
 
-- **wr261204-p.2:** WHEN a late or bunched pair of rows arrives on a local link, THE SYSTEM SHALL
-  return `Delta` to within 5 ms of its prior value within 64 samples, and never exceed `STEP_MS`.
+- **wr261204-p.2:** WHEN the clock is offered a subscription insert, a row whose `written_at_ms` is
+  older than the last sampled one, or a row whose `move_started_at_ms` is up to 550 ms ahead of its
+  `written_at_ms`, THE SYSTEM SHALL leave the offset and `Delta` as a clock fed the write stamps
+  alone would have them (unit tests in `client/src/net/serverClock.test.ts`, injected clock).
 
-- **wr261204-p.3:** WHEN measured on the local, 100 ms and 150 ms links, THE SYSTEM SHALL show an A
-  keydown to B first pixel and a held-walk gap no worse than the baseline at every percentile.
-- DoD: p.1–p.3 green, measured with the A0 rig and recorded in `docs/remote-timeline.md`; `just ci` green.
+- **wr261204-p.3:** WHEN the A0 rig of `docs/remote-timeline.md` runs on the local, 100 ms, 150 ms,
+  40–120 ms and 20–140 ms links at 60 and 30 Hz, THE SYSTEM SHALL estimate, after 64 samples, the
+  server clock within one frame (16.7 ms at 60 Hz, 33.3 ms at 30 Hz) of the true offset less the
+  link's fixed one-way delay (0, 100, 150, 40 and 20 ms), the true offset being known because the
+  pages and the server share one machine clock.
+
+- **wr261204-p.4:** WHEN the same runs settle, THE SYSTEM SHALL hold `Delta` at or under one frame
+  plus 5 ms on the local, 100 ms and 150 ms links, at or under 90 ms on the 40–120 ms link and at or
+  under 130 ms on the 20–140 ms link.
+
+- **wr261204-p.5:** WHEN the multi-walker test of `wr261204-v.3` runs (15 walking bots, one with
+  40–120 ms of uplink jitter, one watcher on a local link), THE SYSTEM SHALL show the watcher's
+  `Delta` within one frame of its value in the same run without the jittery bot.
+
+- **wr261204-p.6:** WHEN a late or bunched pair of rows arrives on a local link, THE SYSTEM SHALL
+  return `Delta` to within 5 ms of its prior value within 64 samples and never exceed `STEP_MS`
+  (unit test, injected clock).
+
+- **wr261204-p.7:** WHEN measured on every link of p.3, THE SYSTEM SHALL show an A keydown to B first
+  pixel and a held-walk gap no worse than `wr261204-v`'s baseline at the mean and at p95, and no more
+  stand-stills of 50 ms or overshoots per walk than that baseline.
+- DoD: p.1–p.7 green; p.3, p.4, p.5 and p.7 measured with the A0 rig and recorded in
+  `docs/remote-timeline.md`; `just ci` green. Kill criterion: p.3, p.4 or p.7 missed. The slice then
+  does not merge with the new clock on: it parks with the numbers. The true fallback is the adaptive
+  delay, which this slice keeps behind its flag.
 
 ### wr261204-q — the public intent event and remotes on their owner's timeline (only on a measured go)
 
@@ -726,6 +827,7 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/schema.rs, game-core/src/lib.rs, client/src/net/worldScope.ts, client/src/net/store.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.ts, client/e2e/remote-walk.spec.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**
 after: [wr261204-m, wr261204-p, wr261204-s]
+blocked: wontfix — replaced by wr261204-y and wr261204-y2 (movement design §3, §6, §12; decision issue monster-realm#954): a per-input intent event measured 7.7–8.3 KB/s at 15 of 50 walking and 24.3 KB/s at 48 of 50 (`docs/remote-timeline.md`), and carries no release. Not built. Lifted only if the operator rejects the movement design on its PR; the supervisor then deletes this line with the slices `wr261204-v`, `-w`, `-x`, `-x2`, `-y`, `-y2` and `-z`.
 
 - Design §5 A3, A4 (ruling R18 Q1, Q2). Schema: the public EVENT table `move_intent_event` —
   always-serial; a new wire-contract entry raises `PROTOCOL_VERSION` (DECISIONS "The module
@@ -752,3 +854,469 @@ after: [wr261204-m, wr261204-p, wr261204-s]
 - **wr261204-q.4:** WHEN measured with the f.3 bot, THE SYSTEM SHALL stay inside the 20 KB/s
   per-client budget at the population f.3 used.
 - DoD: q.1–q.4 green (q.1 and q.4 measured with the A0 rig, numbers in `docs/remote-timeline.md`); `just ci` green.
+
+### wr261204-v — the rig gains stall, loss and jitter rows, and `why()` explains a drawn position
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/net/store.ts, docs/remote-timeline.md
+after: [wr261204-f]
+
+- Added 2026-12-05 from decision issue monster-realm#954. Movement design §17 slice 0, §6 (`why()`)
+  and §9 (the rows the models predict). No behaviour changes. The rig stays a scratch build
+  (`docs/remote-timeline.md`, "How to repeat"); its recipe and numbers are recorded there and nothing
+  measured is committed as an eval (`standards/testing-tdd.md`). Every later slice of the movement
+  design compares against this slice's numbers.
+- Definitions fixed here for every later gate. A tile is 32 px. A recoil is a backward move along the
+  drawn path of 3 px or more; it is also counted at a quarter tile (8 px) or more, per 100 stops and
+  per 100 turns, with the largest. Excess stand-stills are the drawn stand-stills of 50 ms or more on
+  the watcher minus those the walker's own screen showed in the same walk. A cell is 200 walks of 20
+  steps with the release at a random phase (100 walks for a stall row). The stall and lost-release
+  rows freeze the walker's uplink on an otherwise local link, so their time bounds carry no link
+  delay.
+- Contract: `__game().why(entityId)` (DEV builds) returns, for a remote character, the rows it holds
+  with their arrival stamps, the delay in use, the branch the resolver took this frame (interpolate,
+  hold, continue, slew, place, reduced motion) and the last cause of a branch change. `wr261204-y2`
+  extends the same object.
+
+- **wr261204-v.1:** WHEN the extended rig runs at this slice's base on the local, 100 ms, 150 ms and
+  40–120 ms links at 60 and 30 Hz, THE SYSTEM SHALL reproduce the baseline of
+  `docs/remote-timeline.md`: each cell's mean A keydown to B first pixel within 20 ms of the recorded
+  mean, an overshoot on every walk that ends on open ground, 0 stand-stills of 50 ms on the even links
+  and 0.7 to 1.2 per walk on the 40–120 ms link; the comparison is recorded beside the baseline.
+
+- **wr261204-v.2:** WHEN the rig runs its new rows on the build as it ships (a 20–140 ms link; a 1 s
+  uplink stall with the key held, with the key released inside it, and followed by a turn; a 2.5 s
+  stall with the key held; a release that never arrives; 250 ms each way), THE SYSTEM SHALL record in
+  `docs/remote-timeline.md`, per row, the first pixel, the release-to-rest time, raw and excess
+  stand-stills, recoils at 3 px and at a quarter tile per 100 stops and per 100 turns with the
+  largest, the drawn duration of each move kind, and the walker's refusals by named cause.
+
+- **wr261204-v.3:** WHEN the multi-walker recipe runs (the `wr261204-f.3` bot: 15 walking bots, one
+  with 40–120 ms of uplink jitter, one watcher on a local link), THE SYSTEM SHALL record the
+  watcher's display delay per remote with and without the jittery bot, and the public commits per
+  second in the zone.
+
+- **wr261204-v.4:** WHEN `__game().why(id)` is called for a remote character, THE SYSTEM SHALL return
+  the contract's fields, and the branch it reports SHALL be the branch the resolver took on that
+  frame (unit tests in `client/src/shell/devHooks.test.ts` and
+  `client/src/render/renderResolver.test.ts`).
+
+- **wr261204-v.5:** WHEN a recorded sequence of rows with their arrival times is replayed through the
+  resolver with an injected clock, THE SYSTEM SHALL draw the same position on every frame as the
+  recorded run (unit test in `client/src/render/renderResolver.test.ts`).
+- DoD: v.1–v.5 green; v.1–v.3 recorded in `docs/remote-timeline.md`; `just ci` green. Kill criterion:
+  the rig cannot reproduce today's table (v.1). The slice then parks with the numbers and no slice
+  after it launches. There is no fallback to name: nothing a player sees changes.
+
+### wr261204-w — a release is sent, and a remote walk is continued only while its key is held
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, game-core/src/world.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/render/interpolation.ts, client/src/render/interpolation.test.ts, client/src/render/renderResolver.ts, client/src/render/config.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/renderResolver.test.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, client/e2e/remote-walk.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**, evals/baselines/table-schemas.json, evals/baselines/client-callable-reducers.json, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-p]
+
+- Added 2026-12-05 from decision issue monster-realm#954 (ruling M2: a release message is sent).
+  Movement design §3, §4 rules 6, 8 and 11, §17 slice 2. It supersedes `wr261204-s` and PR
+  monster-realm#953, and closes the challenger's-screen half of `wr261204-j.2`.
+- Schema: private `move_intent.held: Option<Direction>` and `move_intent.held_until_ms`; public
+  `character.held: bool`; the reducer `release_move()` — always-serial; a wire-contract break (raise
+  `PROTOCOL_VERSION` and the oldest served protocol; operator choice #873). Measured inventory @
+  `98bd43f2`: `Character {…}` literals in 22 server files, `MoveIntent {…}` literals in
+  9, row fixtures in 58 client files, all listed in `touches:`; re-measure at your
+  own base.
+- Contract: an accepted `Face(d)` or `Step(d)` sets `held = d` and
+  `held_until_ms = now + HELD_TTL_MS` (one game-core constant, 2,000, exported through client-wasm).
+  `release_move`, a battle lock and `arrive` clear it; another press replaces it. With nothing held,
+  `release_move` returns `Ok` and writes nothing. The tick publishes
+  `character.held = held is set and now ≤ held_until_ms` in its one `character` write, re-read after
+  any encounter roll, on change only. The client calls `release_move()` when no direction is held any
+  more (keyup, blur, a frame push, the battle gate). The renderer's continued walk runs only while the
+  remote's newest row has `held` true; its half-tile cap is unchanged. The tick still drains the
+  queue in this slice, and no event is written. Amend DECISIONS "Held keys: commit threshold and warp
+  continuity" (a release is sent; it cancels nothing) and "Remote interpolation: adaptive delay; hold,
+  except a bounded continued walk" (the continued walk is gated on `held`), and ARCHITECTURE
+  "Rendering".
+
+- **wr261204-w.1:** WHEN `enqueue_move` accepts a `Face(d)` or a `Step(d)`, THE SYSTEM SHALL set the
+  private `held` to `d` and `held_until_ms` to the accept time plus `HELD_TTL_MS`, AND a
+  `release_move`, a battle lock or `arrive` SHALL clear it (native-host tests in
+  `server-module/src/movement_tests.rs`).
+
+- **wr261204-w.2:** WHEN `release_move` is called with nothing held, THE SYSTEM SHALL return `Ok` and
+  write no row, so that 1,000 such calls in a row cause 0 `character` writes (native-host test).
+
+- **wr261204-w.3:** WHEN `held_until_ms` has passed with no further input, THE SYSTEM SHALL publish
+  `held = false` on the next tick, AND a battle that the tick's encounter roll starts SHALL publish
+  `held = false` in the same `character` write as the position (native-host tests, injected time).
+
+- **wr261204-w.4:** WHEN the last held direction is let go (keyup, blur, a frame push, the battle
+  gate), THE CLIENT SHALL call `release_move` once, and SHALL NOT call it on a keyup that leaves
+  another direction held (unit tests in `client/src/shell/input.test.ts` and
+  `client/src/shell/movement.test.ts`).
+
+- **wr261204-w.5:** WHEN a remote's newest row has `held` false, THE SYSTEM SHALL draw that remote no
+  farther than its tile along its walk, AND while `held` is true SHALL continue the walk as before
+  (unit tests in `client/src/render/renderResolver.test.ts`).
+
+- **wr261204-w.6:** WHEN the A0 rig runs on the local, 100 ms and 150 ms links, THE SYSTEM SHALL show
+  an overshoot in 0 of 150 walks that end on open ground, and on every link of `wr261204-v` no more
+  stand-stills of 50 ms or of 100 ms per walk than `wr261204-v`'s baseline (the 40–120 ms and
+  20–140 ms overshoot counts are recorded, not gated).
+
+- **wr261204-w.7:** WHEN a remote takes a step every other tick with an `Idle` row between steps, THE
+  SYSTEM SHALL draw it with no interval of 100 ms without movement: the `np-a.9` test of
+  `client/e2e/remote-walk.spec.ts` passes with its bound unrelaxed, `--repeat-each=10`.
+
+- **wr261204-w.8:** WHEN a challenged player is holding a walk at 0, 100 and 150 ms each way and the
+  challenge is accepted, THE SYSTEM SHALL draw that player on the challenger's screen ending on its
+  final tile with no backward move: the settle-back bound of `client/e2e/pvp-accept-mid-walk.spec.ts`
+  goes from `CONTINUE_MAX_TILES` to zero (`--repeat-each=10`).
+
+- **wr261204-w.9:** WHEN the send-pipeline probe of `docs/send-pipeline-depth.md` reruns, THE SYSTEM
+  SHALL keep the own avatar's numbers: teleports 0 of 450 at 60 Hz and at most 3 of 450 at 30 Hz on a
+  local link, 0 of 400 at 100 and 150 ms, at most 25 of 480 refused second directions and at most 64
+  of 200 walk-start pauses at 150 ms, and 5.00 tiles a second at 75 to 150 ms each way.
+- DoD: w.1–w.9 green; w.6 and w.9 recorded in `docs/remote-timeline.md`; `just ci` green. Kill
+  criterion: w.6, w.7 or w.9 missed. The slice then does not merge: it parks with the numbers. The
+  true fallback is master's renderer, whose every open-ground stop overshoots (84 of 84,
+  `docs/remote-timeline.md`). Closing PR monster-realm#953 is the operator's (movement design §14
+  item 9).
+
+### wr261204-x — the server applies a step when it accepts it
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: game-core/src/world.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/movement_tests.rs, server-module/src/tactics_tests.rs, server-module/src/guards.rs, evals/baselines/table-schemas.json, sim-harness/src/bin/movement_vectors.rs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-w]
+
+- Added 2026-12-05 from decision issue monster-realm#954 (rulings M3, M4). Movement design §4 rules
+  1–5, 8 and 9, §7, §17 slice 3. Server and game-core only: the client keeps its ack-paced sender
+  (one step in flight, the slow-link second step) and `wr261204-w`'s renderer, so the game plays as
+  before on rows the tick still publishes. `wr261204-x2` changes the sender.
+- Schema: private columns on `move_intent` (`pos`, `zone_id`, `facing`, `action`, `slot_start_ms`,
+  `slot_dur_ms`, `prev_kind`, `stepped_since_press`) — always-serial. No public shape changes, but
+  `character.move_started_at_ms` now means the slot start, so `PROTOCOL_VERSION` is raised by hand.
+  Measured inventory @ `98bd43f2`: `MoveIntent {…}` literals in 9 server files, listed in
+  `touches:`; re-measure at your own base.
+- Contract, game-core (names fixed here for the tests): `TURN_MS = 150`, `ALLOW_MS = 50`,
+  `TOO_EARLY_MS = 2 * STEP_MS + TURN_MS`; the pure
+  `next_slot(prev: Option<Slot>, this: MoveKind, now_ms) -> Result<i64, TooEarly>` with
+  `Slot { start_ms, dur_ms, kind }` and `MoveKind { Step(Direction), Turn(Direction), Bump(Direction),
+  Jump }`, exported through client-wasm with the three constants.
+- Contract, server: `enqueue_move` classifies with `apply_move`, dates with `next_slot` and applies to
+  the private state in the same call through one `write_intent`; refusals `"relocating"` and
+  `"too early"` go through `log_reject`; a warp step calls `arrive` at once, which writes the
+  `character` row as it does today; `roll_encounter_step` runs in the reducer and a battle clears
+  `held`; the tick publishes from the private state. One game-core constant, `MOVE_APPLY` (`tick` or
+  `accept`), keeps the tick drain in the tree until `wr261204-z`. Amend DECISIONS "Movement intent is
+  private; the tick publishes it" and "Battle lifecycle and PvP" (the allowance counts future slots),
+  and ARCHITECTURE "Movement".
+- Risk to measure, not assume: two steps accepted inside one tick publish as one two-tile row, which
+  `wr261204-w`'s renderer places instead of sliding. x.12 gates it.
+
+- **wr261204-x.1:** WHEN `next_slot` dates a step in the previous step's direction that arrives up to
+  `ALLOW_MS` after the previous slot's end, THE SYSTEM SHALL date it at that end, AND SHALL date a
+  later one, or any other kind of move, at `max(previous end, now)` (unit tests in
+  `game-core/src/world.rs`).
+
+- **wr261204-x.2:** WHEN a move's slot would start later than `now + TOO_EARLY_MS` (550 ms), THE
+  SYSTEM SHALL refuse it `"too early"`, AND across any sequence of accepted inputs slot starts SHALL
+  be at least the previous move's duration apart (a proptest in `game-core/src/world.rs`).
+
+- **wr261204-x.3:** WHEN `enqueue_move` accepts an input, THE SYSTEM SHALL apply it to the private
+  walk state in that reducer call and, except for a warp step (x.6), write no `character` row there,
+  AND the next tick SHALL publish it with `move_started_at_ms` equal to the slot start (native-host
+  tests in `server-module/src/movement_tests.rs`).
+
+- **wr261204-x.4:** WHEN an input arrives while a relocation is pending, THE SYSTEM SHALL refuse it
+  `"relocating"` through `log_reject`, AND the tick SHALL apply the relocation before anything else
+  (native-host test).
+
+- **wr261204-x.5:** WHEN the slot of a character's last move has ended, THE SYSTEM SHALL publish its
+  `action` as `Idle` on the next tick, so that no row reads `Walking` more than one tick after its
+  last slot's end (native-host test; the A0 rig counts 0 such rows).
+
+- **wr261204-x.6:** WHEN an accepted step lands on a warp tile, THE SYSTEM SHALL call `arrive` in that
+  reducer call, AND for any other step SHALL roll the encounter there, a battle start clearing `held`
+  (native-host tests).
+
+- **wr261204-x.7:** WHEN a battle starts for a character with 0, 1, 2 or 3 slots that start in the
+  future, THE SYSTEM SHALL set its lock allowance to 2, 1, 0 or 0: two less the future slots, floored
+  at 0 (native-host test).
+
+- **wr261204-x.8:** WHEN the A0 rig runs every row of `wr261204-v`, the 1 s stall and the "stall,
+  then a turn" rows included, THE SYSTEM SHALL refuse 0 inputs `"too early"`, AND the walker's and
+  the server's end tile SHALL agree in every walk.
+
+- **wr261204-x.9:** WHEN the 1 s stall rows run, THE SYSTEM SHALL record the largest lead of a slot
+  over its accept time at an encounter roll and at a warp, and the number of steps per walk whose
+  lead exceeds `STEP_MS` (recorded for movement design §14 item 6; not gated).
+
+- **wr261204-x.10:** WHEN measured with the `wr261204-f.3` bot at 15 of 50 walking, THE SYSTEM SHALL
+  download at most 2.3 KB/s per subscriber (today's 1.6–2.1 KB/s plus 10%), with the tick's p95 and
+  the reducer thread's share no worse than the same run at this slice's base.
+
+- **wr261204-x.11:** WHEN the send-pipeline probe reruns on the kept sender, THE SYSTEM SHALL keep the
+  own avatar's numbers: teleports 0 of 450 at 60 Hz and at most 3 of 450 at 30 Hz on a local link, 0
+  of 400 at 100 and 150 ms, at most 25 of 480 refused second directions and at most 64 of 200
+  walk-start pauses at 150 ms, and 5.00 tiles a second at 75 to 150 ms each way.
+
+- **wr261204-x.12:** WHEN the A0 rig runs every link of `wr261204-v` with `wr261204-w`'s renderer,
+  THE SYSTEM SHALL show no more stand-stills of 50 ms or of 100 ms, overshoots or placed steps per
+  walk on the watcher than `wr261204-w` recorded, AND the `np-a.9` test of
+  `client/e2e/remote-walk.spec.ts` SHALL pass with its bound unrelaxed (`--repeat-each=10`).
+- DoD: x.1–x.12 green; the rig and bot numbers recorded in `docs/remote-timeline.md` and
+  `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x.8 or x.10–x.12 worse than
+  its bound. The slice then merges only with `MOVE_APPLY = tick`, or parks with the numbers. The true
+  fallback is `wr261204-w`'s behaviour: the tick drain, with exact stops on even links only and
+  today's response time.
+
+### wr261204-x2 — held steps are sent at the slide's end, two at most unsettled
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-x]
+
+- Added 2026-12-05 from decision issue monster-realm#954 (ruling M6). Movement design §5, §17 slice
+  3. Client only; no schema. The second half of the apply-at-accept step: `wr261204-x` left the
+  ack-paced sender in place.
+- Contract: the send rule of movement design §5 (press `Face`; `Step` on the frame the own slide
+  ends, at most two `Step` calls unsettled by promise; a new key mid-walk is `Face` then `Step`;
+  nothing sent from reconcile; the warp-tile guard kept). The own chain dates its predicted moves with
+  the wasm `next_slot`, `ALLOW_MS` and `TURN_MS` included. A client flag selects this sender; the
+  ack-paced sender, its slow-link step, the owed inputs and the divergence re-issue stay in the tree
+  behind it until `wr261204-z`. Amend DECISIONS "Held keys: commit threshold and warp continuity"
+  (the cadence sender replaces one in flight plus the slow-link step; `TURN_MS`).
+
+- **wr261204-x2.1:** WHEN the own predicted slide ends while a direction has been held for
+  `HOLD_COMMIT_MS` or more, THE CLIENT SHALL send `Step(d)` on that frame, never with more than two
+  `Step` calls unsettled and never from reconcile (vitest in `client/src/shell/movement.test.ts`,
+  injected clock, 30 and 60 Hz frame schedules).
+
+- **wr261204-x2.2:** WHEN a direction the character faces is tapped (R-tap), THE SYSTEM SHALL draw the
+  own first pixel at a median of at most 43 ms at 60 Hz and 85 ms at 30 Hz on every link (today's
+  25–26 and 49–51 ms plus one frame; A0 rig, 50 presses a cell), AND a tap of another direction SHALL
+  turn without moving (`client/e2e/tap-to-turn.spec.ts`, `--repeat-each=10`).
+
+- **wr261204-x2.3:** WHEN a tap-turn is followed at once by a tap (R-turn-wait), THE SYSTEM SHALL
+  start the step on the own screen at most `TURN_MS` plus one frame after the turn began (167 ms at
+  60 Hz, 184 ms at 30 Hz; A0 rig, 50 pairs a cell on the local, 100 ms and 150 ms links).
+
+- **wr261204-x2.4:** WHEN the send-pipeline probe reruns, THE SYSTEM SHALL keep the own avatar's
+  numbers: teleports 0 of 450 at 60 Hz and at most 3 of 450 at 30 Hz on a local link, 0 of 400 at 100
+  and 150 ms, at most 25 of 480 refused second directions and at most 64 of 200 walk-start pauses at
+  150 ms, and 5.00 tiles a second at 75 to 150 ms each way.
+
+- **wr261204-x2.5:** WHEN the A0 rig runs every row of `wr261204-v`, the 1 s stall and the "stall,
+  then a turn" rows included, THE SYSTEM SHALL refuse 0 inputs `"too early"`, AND the walker's and
+  the server's end tile SHALL agree in every walk.
+
+- **wr261204-x2.6:** WHEN the rig runs the local, 100 ms and 150 ms links at 60 and 30 Hz, THE SYSTEM
+  SHALL record the largest number of inputs the server accepted past the newest own row the client
+  had seen (recorded for `wr261204-l`'s `ENCOUNTER_HORIZON`; not gated).
+
+- **wr261204-x2.7:** WHEN the A0 rig runs every link of `wr261204-v` with `wr261204-w`'s renderer,
+  THE SYSTEM SHALL show no more stand-stills of 50 ms or of 100 ms, overshoots or placed steps per
+  walk on the watcher than `wr261204-x` recorded.
+- DoD: x2.1–x2.7 green; the rig numbers recorded in `docs/remote-timeline.md` and
+  `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x2.2–x2.5 or x2.7 worse than
+  its bound. The slice then merges only with the sender flag on the ack-paced sender, or parks with
+  the numbers. The true fallback is `wr261204-x`'s behaviour: steps applied at accept, sent one at a
+  time on the own row's ack.
+
+### wr261204-y — input changes are published at once as events
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/tactics_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, game-core/src/types.rs, game-core/src/lib.rs, client/src/net/worldScope.ts, client/src/net/worldScope.test.ts, client/src/net/connection.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/e2e/zone-scope.spec.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**, evals/baselines/table-schemas.json, evals/baselines/client-visible-tables.json, evals/baselines/spacetime-types.json, evals/client-surface-privacy.eval.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-x2]
+
+- Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M5). Movement design §3, §4
+  rule 7, §8, §17 slice 4. It replaces the server half of `wr261204-q`. Nothing drawn changes: the
+  client subscribes and stores the events, and `wr261204-y2` draws from them.
+- Schema: the public EVENT table `move_event { entity_id, zone_id (btree), seq, kind, dir, from_x,
+  from_y, from_slot_ms, prev_dir, accepted_at_ms }`, the flat, tail-append-only enum
+  `MoveEventKind { Move, Turn, Bump, Jump, StopReleased, StopLock, StopWarp, StopEncounter }`, and the
+  private bucket fields on `move_intent` — always-serial; a new wire-contract entry raises
+  `PROTOCOL_VERSION` but not the oldest served protocol.
+- Contract: `write_intent` inserts one event per input change as movement design §3 defines a change,
+  never for a steady step; a token bucket per character (3 a second, burst 4) skips an over-budget
+  event and never the input; a stop is always published and still spends a token. The client
+  subscribes the table per zone like `character` and keeps the newest events per remote in the store.
+  Amend DECISIONS "Movement intent is private; the tick publishes it" (the event is the one public
+  accept-time write besides a warp's `arrive`).
+
+- **wr261204-y.1:** WHEN an input is accepted, THE SYSTEM SHALL insert a `move_event` for the first
+  move after rest, a move whose kind or direction differs from the previous one, a turn, a bump, a
+  jump and a stop (`StopReleased` only if a step was accepted since the press), AND SHALL insert none
+  for a steady step, a refused input or a tap-turn followed by a release (native-host tests in
+  `server-module/src/movement_tests.rs`, one per case).
+
+- **wr261204-y.2:** WHEN a character causes more than 3 events a second beyond a burst of 4, THE
+  SYSTEM SHALL skip the over-budget events that are not stops, apply every input all the same, and
+  publish every stop (native-host test: 20 alternating taps inside one second).
+
+- **wr261204-y.3:** WHEN an event is inserted, THE SYSTEM SHALL set `from` and `from_slot_ms` to the
+  tile and slot time the change begins at, `prev_dir` to the direction of the run that reached
+  `from`, and for a stop `from` to the stop tile and `from_slot_ms` to the end of the last slot
+  (native-host tests, a turn after three steady steps included).
+
+- **wr261204-y.4:** WHEN two clients stand in different zones, THE SYSTEM SHALL deliver each only the
+  events of its own zone and keep no event row in the client cache (unit test in
+  `client/src/net/worldScope.test.ts`; `client/e2e/zone-scope.spec.ts`, `--repeat-each=10`).
+
+- **wr261204-y.5:** WHEN measured with the `wr261204-f.3` bot, THE SYSTEM SHALL download at most
+  6.5 KB/s per subscriber at 15 of 50 walking and at most 19 KB/s at 48 of 50, AND SHALL record the
+  public commits per second and the bytes with 48 tap-walking bots (recorded for movement design §14
+  item 10; not gated).
+- DoD: y.1–y.5 green; y.5 recorded in `docs/remote-timeline.md`; `just ci` green. Kill criterion:
+  y.5's byte bound missed. The slice then does not merge: it parks with the numbers, and the movement
+  design is re-planned before `wr261204-y2`. The true fallback is `wr261204-x2`'s behaviour: no
+  events, a watcher that learns every change from the tick row.
+
+### wr261204-y2 — a watcher draws dated moves with a one-tile continuation
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y]
+
+- Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
+  §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
+- Contract: a pure module `client/src/render/remoteTimeline.ts` (a new file, as is its test
+  `client/src/render/remoteTimeline.test.ts`) takes rows and events in arrival order, an injected
+  clock and an optional injected stop bound (a tile on the path; `wr261204-m` supplies it), and
+  returns the drawn position at a render time. It holds the schedule, continuation, change-event,
+  stop, expiry and withdrawal rules of movement design §6. A client render flag selects it; with the
+  flag off the renderer is `wr261204-w`'s. The clock also samples an event's `accepted_at_ms`.
+  `__game().why(id)` gains the known moves, the implied tile, what set `held`, the stamps, `Delta`
+  and each move's scheduled start and duration. Amend DECISIONS "Remote interpolation: adaptive
+  delay; hold, except a bounded continued walk" (replaced) and ARCHITECTURE "Rendering".
+
+- **wr261204-y2.1:** WHEN the watcher schedules a known move, THE SYSTEM SHALL start it no earlier
+  than the render time, draw a move that starts late over 0.9 of its duration and the next on-time
+  move over its full duration, and never draw faster than 1/0.9 of walking speed (a fast-check
+  property in `client/src/render/remoteTimeline.test.ts`).
+
+- **wr261204-y2.2:** WHEN the last known move ends while `held` is true and that move is a step in
+  the held direction, THE SYSTEM SHALL draw one implied step at cadence and never a second one, AND
+  SHALL draw none onto an unwalkable tile, off a warp tile, past an injected stop bound, after a pure
+  turn or with reduced motion on (unit tests in `client/src/render/remoteTimeline.test.ts`).
+
+- **wr261204-y2.3:** WHEN a change event's `from` is ahead of the known tile along `prev_dir`, THE
+  SYSTEM SHALL make the moves up to `from` known, dated back from `from_slot_ms` by `STEP_MS` per
+  step and `TURN_MS` per turn, confirm an implied tile on that path and withdraw one beyond `from`
+  before drawing the change, and place the character when `from` is two or more tiles from the drawn
+  position (unit tests).
+
+- **wr261204-y2.4:** WHEN a stop event arrives, THE SYSTEM SHALL draw to its tile and stand, AND a
+  stop that arrives after the implied step began, or a row with `held` false and no stop, SHALL
+  withdraw the implied tile at walking speed, AND a tap-turn followed by a release SHALL draw no
+  movement (unit tests).
+
+- **wr261204-y2.5:** WHEN recorded rows and events are replayed through the watcher with an injected
+  clock, THE SYSTEM SHALL reproduce every drawn position of the recorded run, AND with every event
+  dropped SHALL never draw more than one tile past the newest row's tile and SHALL come to rest on it
+  (unit tests in `client/src/render/remoteTimeline.test.ts`).
+
+- **wr261204-y2.6:** WHEN the clock is offered an event's `accepted_at_ms` or a row's
+  `written_at_ms`, THE SYSTEM SHALL sample it, AND SHALL never sample `from_slot_ms` or
+  `move_started_at_ms` (unit tests in `client/src/net/serverClock.test.ts`).
+
+- **wr261204-y2.7:** WHEN `__game().why(id)` is called for a remote, THE SYSTEM SHALL report the
+  known moves, the implied tile, what set `held`, the stamps, `Delta`, each move's scheduled start
+  and duration, the branch taken this frame and the last cause (unit test in
+  `client/src/shell/devHooks.test.ts`).
+
+- **wr261204-y2.8:** WHEN the A0 rig measures A keydown to B first pixel at 60 Hz, THE SYSTEM SHALL
+  show a mean of at most 30 ms on the local link, 235 ms at 100 ms, 335 ms at 150 ms, and 185 ms on
+  the 40–120 ms and 20–140 ms links with a p95 of at most 240 ms and 270 ms, each bound 20 ms higher
+  at 30 Hz.
+
+- **wr261204-y2.9:** WHEN the A0 rig counts excess stand-stills per walk, THE SYSTEM SHALL show 0 on
+  the local, 100 ms and 150 ms links, at most 0.2 on the 40–120 ms link, at most 0.5 on the 20–140 ms
+  link, and at most 0.3 beyond the stall itself in the 1 s stall row.
+
+- **wr261204-y2.10:** WHEN the A0 rig counts recoils per 100 stops and per 100 turns, THE SYSTEM SHALL
+  show 0 of 3 px or more on the even links; at most 4 on the 40–120 ms link and 5 on the 20–140 ms
+  link at 3 px or more; at most 1 and 2 at a quarter tile or more; and none over half a tile outside
+  the 2.5 s stall and lost-release rows.
+
+- **wr261204-y2.11:** WHEN the stall rows run (the walker's uplink frozen on an otherwise local
+  link), THE SYSTEM SHALL withdraw nothing in the 1 s stall with the key held (0 of 100 walks); in
+  the 2.5 s stall withdraw at most one tile, the withdrawal beginning no later than 2.3 s after the
+  walker's last accepted input; and after a lost release withdraw at most one tile, the withdrawal
+  beginning no later than 2.3 s after that input.
+
+- **wr261204-y2.12:** WHEN the A0 rig reads each drawn move's duration from `why()`, THE SYSTEM SHALL
+  show at most 45% of moves compressed on the 40–120 ms and 20–140 ms links and none on the even
+  links.
+
+- **wr261204-y2.13:** WHEN A's walk ends at a wall, a turn in place, a warp or a battle lock, THE
+  SYSTEM SHALL draw the remote on B ending on the tile A's own screen shows with no backward move
+  (two-context e2e, `--repeat-each=10`), AND the `np-a.9` test of `client/e2e/remote-walk.spec.ts`
+  SHALL pass with its bound unrelaxed.
+
+- **wr261204-y2.14:** WHEN the A0 rig runs the 250 ms each way row, THE SYSTEM SHALL record its first
+  pixel, stand-stills and recoils in `docs/remote-timeline.md` (movement design §10: links slower
+  than 150 ms each way are reported, not gated).
+- DoD: y2.1–y2.14 green; y2.8–y2.14 measured with the A0 rig and recorded in
+  `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
+  criterion: any of y2.8–y2.13 missed, or the rig and the models differing by more than 2× on
+  stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
+  numbers, and the movement design is re-planned before `wr261204-z`. The true fallback is
+  `wr261204-w`'s renderer on tick rows: exact stops on even links, the events unused, the response
+  time of the tick rows.
+
+### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/npc.rs, game-core/src/npc/rules.rs, .claude/skills/netcode-smoothness/SKILL.md, .claude/skills/wasm-boundary/SKILL.md, ARCHITECTURE.md, client-wasm/src/lib.rs, client/e2e/movement-input.spec.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/net/wireContract.json, client/src/observability/interpGap.test.ts, client/src/observability/interpGap.ts, client/src/prediction/ackOnRow.property.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.test.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, docs/DECISIONS.md, docs/local-play.md, docs/refactors/idle-tick.md, docs/remote-timeline.md, docs/send-pipeline-depth.md, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, game-core/src/lib.rs, game-core/src/types.rs, game-core/src/world.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, sim-harness/src/bin/mr_load_driver.rs, sim-harness/src/lib.rs, sim-harness/src/world.rs, client/src/prediction/owedInputs.ts, client/src/prediction/owedInputs.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**
+after: [wr261204-y2, wr261204-m]
+
+- Added 2026-12-05 from decision issue monster-realm#954. Movement design §11, §17 slice 6.
+  Measured inventory @ `98bd43f2` (`git grep -l`, generated bindings excluded): `move_queue` or
+  `moveQueue` in 95 files, 91 outside `docs/debloat/` (frozen baselines, left
+  alone); `MOVE_QUEUE_CAP` also in `sim-harness/src/lib.rs` and `sim-harness/src/world.rs`;
+  `set_move` or `clear_queue` also in `docs/local-play.md` and
+  `evals/baselines/client-callable-reducers.json`. All are listed in `touches:`. Re-measure at your
+  own base and fold drift in as `plan-delta:`. `client/src/render/remoteTimeline.ts` and its test are
+  created by `wr261204-y2`.
+- Schema: `character.move_queue` and `move_intent.queue` deleted; the reducers `set_move` and
+  `clear_queue` deleted — always-serial; a wire-contract break (raise `PROTOCOL_VERSION` and the
+  oldest served protocol; operator choice #873).
+- Contract: the `MOVE_APPLY` constant and the client flags (clock, sender, watcher) are removed with
+  the code they kept: the tick drain, `MOVE_QUEUE_CAP`, the ack-paced sender with its slow-link step
+  and owed inputs, the divergence re-issue, and the remote ring, jitter average, adaptive delay,
+  `walkOf`, `continueWalk` and `slewToward`. An NPC step is written by the tick with
+  `move_started_at_ms` as its slot start and `written_at_ms`, `held` false, and is drawn by the same
+  watcher as a player. Amend DECISIONS "Bounded client prediction" (its bound is the unsettled cap,
+  not a queue cap) and ARCHITECTURE "Movement" and "Rendering".
+
+- **wr261204-z.1:** WHEN the client bindings are generated from the module, THE SYSTEM SHALL expose
+  no `set_move` or `clear_queue` reducer and no `move_queue` column on `character`
+  (`client/src/net/wireContract.test.ts` against the regenerated contract).
+
+- **wr261204-z.2:** WHEN an NPC wanders, THE SYSTEM SHALL publish each step with `move_started_at_ms`
+  at its slot start, `written_at_ms` at the write and `held` false, at one step a second as today
+  (native-host tests), AND a watcher SHALL draw it through `remoteTimeline` with no continuation
+  (unit test).
+
+- **wr261204-z.3:** WHEN the flags are removed, THE SYSTEM SHALL pass the movement e2e files
+  (`movement-input`, `remote-walk`, `slow-link-walk`, `tap-to-turn`, `reduced-motion`,
+  `pvp-accept-mid-walk`, `zone-scope`, `zoneSync`) with `--repeat-each=10` and no bound relaxed.
+
+- **wr261204-z.4:** WHEN the A0 rig and the bot rerun the measured rows of `wr261204-x2`,
+  `wr261204-y`, `wr261204-y2` and `wr261204-m` on this slice's build, THE SYSTEM SHALL hold every
+  bound of x2.2–x2.5, y.5, y2.8–y2.13 and m.4.
+
+- **wr261204-z.5:** WHEN a case recorded on `wr261204-y2`'s build is replayed through the watcher on
+  this slice's build, THE SYSTEM SHALL reproduce every drawn position (unit test on a committed
+  fixture).
+- DoD: z.1–z.5 green; the mechanism list of movement design §11 recounted in the PR body against the
+  code (30 or fewer; a count read by whoever merges, not a test); `just ci` green. Kill criterion:
+  z.3 or z.4 missed. The slice then does not merge. The true fallback is the tree as `wr261204-m`
+  left it, flags in place.
