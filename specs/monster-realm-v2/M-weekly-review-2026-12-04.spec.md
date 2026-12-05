@@ -480,7 +480,7 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: game-core/src/world.rs, client/src/shell/movement.ts, client/src/shell/movement.slowLink.test.ts, docs/send-pipeline-depth.md
 after: [wr261204-f, wr261204-m]
-blocked: wr261204-f-fork-a — lifted when `docs/send-pipeline-depth.md` records `fork-a: go` (wr261204-f.1); on `fork-a: no-go` this slice is dispositioned wontfix with that verdict as the reason.
+blocked: wontfix — `docs/send-pipeline-depth.md` records `fork-a: no-go` (wr261204-f.1, monster-realm#944): three inputs in flight with `MOVE_QUEUE_CAP` 3 pauses in 194 of 200 walk starts at 150 ms each way (shipped: 64), and the paced variant moves a stand-still into 3 of 52 held walks. Not built; R-wr261204-d-X3 is wontfix by the same line.
 
 - Design §4. Contract: `MOVE_QUEUE_CAP` 3 and `MAX_INPUTS_IN_FLIGHT` 3 together; the reveal and the
   grace follow from the constant. Amend DECISIONS (the held-key entry's in-flight rule).
@@ -543,7 +543,6 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/schema.rs, game-core/src/lib.rs, client/src/net/worldScope.ts, client/src/net/store.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.ts, client/e2e/remote-walk.spec.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**
 after: [wr261204-m, wr261204-p]
-blocked: wr261204-f-intent-event — lifted when `docs/remote-timeline.md` records `intent-event: go` (wr261204-f.3); on `no-go` this slice is dispositioned wontfix with that verdict, and fork (c) ends at `-o` and `-p`.
 
 - Design §5 A3, A4 (ruling R18 Q1, Q2). Schema: the public EVENT table `move_intent_event` —
   always-serial; a new wire-contract entry raises `PROTOCOL_VERSION` (DECISIONS "The module
