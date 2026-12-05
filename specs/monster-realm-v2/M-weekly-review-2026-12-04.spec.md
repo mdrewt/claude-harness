@@ -189,6 +189,55 @@ after: [wr261204-d]
 - DoD: f.1–f.5 recorded; the three verdict lines present (the supervisor lifts or dispositions the
   `blocked:` lines of `wr261204-n`, `-o` and `-q` from them).
 
+Build note (wr261204-f): fork-a: no-go (docs/send-pipeline-depth.md, 'A third input in flight'). The
+change the spec names (MOVE_QUEUE_CAP 3 with three inputs in flight) pauses in 194 of 200 walk
+starts at 150 ms each way (shipped 64) and in 113 of 200 at 100 ms (shipped 0). A paced variant
+measured beside it (while two inputs are unanswered, no frame-loop send sooner than STEP_MS after
+the last send) clears the walk-start pause (0 of 200) and the refused second direction (0 of 480, 0
+of 400 swept) with no rise in teleports or refused turns, and fails only the held-walk clause: 3 of
+52 held walks at 150 ms stand once for 100 to 117 ms (shipped 0 of 52) and the 30 Hz median walk is
+4.94 tiles a second. On f.1's four named measures alone the paced build passes; the no-go rests on
+the doc's own 'What a change to the send gate must hold' bar and on verdict rules fixed before the
+deciding runs. It is a default the operator may overrule: wr261204-n stays blocked on this line, and
+its n.1 has no held-walk criterion. R-wr261204-d-X3 is wontfix by this line; the registry
+disposition is left to the supervisor at merge (mr-gates residuals disposition --id R-wr261204-d-X3
+--as wontfix --pr N). f.5's parenthetical cites the countdown and the lock allowance, which are not
+in the build at 5d4a109c, so the doc gives the measured reasons only.
+
+Build note (wr261204-f): intent-event: go (docs/remote-timeline.md). A per-zone filtered
+subscription to a public event table delivers on_insert rows on SpacetimeDB 2.16.1: the seq sets
+received equal the sets accepted, no row crosses zones, nothing stays in the client cache. The event
+costs 81 to 83 bytes per accepted input (412 B/s per walker at five steps a second). At the
+DECISIONS entry's run of record, read as one zone of 50 with 15 walking, a subscriber downloads 7.7
+to 8.3 KB/s with the event and 1.6 to 2.1 KB/s without (39 to 41 percent of 20,000 B/s); the budget
+is crossed at about 39 walkers in the subscriber's zone and a zone with 48 of 50 walking is 24.3
+KB/s. That population reading postdates the first byte table and is the operator's to overrule;
+wr261204-q's byte criterion should name its population. The scratch write_intent reads the character
+row for zone_id on every accepted input; only enqueue_move was exercised; a client within
+PREFETCH_TILES of a warp also holds the next zone. How much sooner the event reaches a watcher than
+the character row was not measured.
+
+Build note (wr261204-f): confirmed-reads-off: go (docs/remote-timeline.md). On SpacetimeDB 2.16.1 a
+connection with no confirmed parameter, which is what the client opens, gets confirmed reads (0.00
+ms median apart from confirmed=true). Off is 3.1 to 3.2 ms earlier at p95 on a mostly idle machine
+and 3.6 to 5.1 ms earlier beside nine browsers, 2.8 to 3.3 ms at the median, in all six repeats. In
+the two-browser rig the watcher's drawn gap is 3 to 6 ms smaller, which 20 walks do not separate
+from walk-to-walk spread. What confirmed reads protect (a client that has drawn a row a crashed
+server then loses) was not measured; that trade is the operator's when wr261204-o is built.
+
+Build note (wr261204-f): Remote-timeline baseline (docs/remote-timeline.md) for the slices that
+compare against it. Measures: A keydown to B's first frame one pixel off rest (50 presses a cell);
+the gap as A-drawn minus B-drawn at every frame of B from A's third tile to key release; step start
+against move_started_at_ms; stand-stills from 50 and from 100 ms; overshoot and settle-back.
+Findings: the gap at 150 ms each way is within 10 ms of the gap at 100 ms (about 1.9 tiles; the
+walker's own screen is bounded by two inputs in flight, so a third input would widen it); one walk
+in 20 at 60 Hz runs about 115 ms further behind from start to end (cause not measured); every walk
+that ends on open ground overshoots by up to half a tile and slides back (continueWalk,
+CONTINUE_MAX_TILES), none against a wall; on a 40 to 120 ms link the server stamps one step in five
+to seven 400 ms after the last and the walker covers 4.2 to 4.4 tiles a second on both screens. The
+client has no scheduled-step-start value for the rig to log; the first moved frame stands in. The
+spec's A0 'operator's host' is read as the operator's WSL2 development machine.
+
 ### wr261204-g — the two encounter-path bugs (fixed before the countdown)
 
 type: feature · tier: hard
