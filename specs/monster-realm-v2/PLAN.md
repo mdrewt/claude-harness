@@ -52,8 +52,13 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    R-close-M-identity-handles-RENAME-LOST-AT-JOIN), dev sign-in per-address limits
    (R-acs-2-NO-PER-ADDRESS-LIMIT), and the operator-promoted slow-link walking slice
    (R-np-b-SLOWLINK, ruling monster-realm#786; its residuals.spec.md section is deleted by this
-   scheduling PR); plus `wr261204-f`, the design slice monster-realm#940 opened (three inputs
-   in flight; a wild battle the predictor can see coming; R-wr261204-d-X3).
+   scheduling PR); plus `wr261204-f`, the design slice monster-realm#940 opened, now a
+   measurement slice for the operator-decided design (`encounter-countdown-remote-timeline-design.md`;
+   R-wr261204-d-X3), and its build slices `wr261204-g..q`: two encounter-path bug fixes, the
+   client content-version check, encounter kinds + the public cost function, the battle lock
+   allowance, whiteout, the server encounter countdown, the client's predicted stop, three inputs
+   in flight (on a measured go), confirmed reads + hosting docs, one server clock, and the public
+   intent event with remotes on their owner's timeline (on a measured go).
 
 2. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
    early-access shape — sign-in off and a kept identity for local and private worlds, protocol
