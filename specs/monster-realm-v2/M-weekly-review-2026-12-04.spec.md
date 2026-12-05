@@ -25,6 +25,8 @@ the challenger's-screen half of `wr261204-j.2` that `-j` deferred.
 Added 2026-12-05 from decision issue monster-realm#951: `wr261204-t` (a security analysis of the
 SSH-forward route for a second player on another machine; the route stays only if the analysis
 finds it safe).
+Added 2026-12-05 from decision issue monster-realm#955: `wr261204-u` (shallow water becomes
+enterable, so the `Water` kind `wr261204-r` wires reaches players with no content or schema change).
 
 ## Slices
 
@@ -390,6 +392,12 @@ after: [wr261204-k]
 - **wr261204-r.4:** WHEN shipped content is loaded, THE SYSTEM SHALL give each of `Water` and `Sand`
   a rate above 0 with entries in at least one zone, and zone 0's table SHALL equal its frozen value.
 - DoD: r.1–r.4 green; zone 0 quiet-at-9+ unchanged; `just ci` green; the PR body names the wipe.
+- Operator answer, decision issue monster-realm#955 (2026-12-05), accepting the build's
+  recommendation (a): `ShallowWater` blocks movement, so `Water` ships fully wired (the rule, zone
+  1's rate, its own slot in the row) but DORMANT — no step reaches it — and `Sand` is the one live
+  added kind. That satisfies r.4 as written (a rate above 0 with entries); nothing moves onto Path or
+  Floor, and no new terrain class is added. Making shallow water enterable is its own slice,
+  `wr261204-u`, which owns residual `R-wr261204-r-NOTEC6059F`.
 
 ### wr261204-j — the lock allowance: a battle start lets in-flight steps finish
 
@@ -649,6 +657,41 @@ after: [wr261204-o]
   (a security disposition is the operator's).
 - DoD: t.1–t.3; the verdict and its reason recorded in `docs/DECISIONS.md` beside "Private
   servers carry their own encryption…" (amended in place if the route changes). `just ci` green.
+
+### wr261204-u — shallow water is enterable: wading, so the Water kind goes live
+
+type: feature · tier: hard
+category: gameplay · severity: MED
+touches: game-core/src/types.rs, game-core/src/world.rs, game-core/src/npc/mod.rs, game-core/src/grass_encounter_tests.rs, client-wasm/src/lib.rs, client/src/render/world.ts, client/src/render/terrainLayout.ts, docs/art/style-guide.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-r]
+
+- Operator answer, decision issue monster-realm#955 (2026-12-05): "I accept the recommended
+  decision" — option (a): leave `wr261204-r` as shipped and make shallow water enterable in a slice
+  of its own; `Water` then goes live with no content or schema change. Owns residual
+  `R-wr261204-r-NOTEC6059F`.
+- `TileKind::ShallowWater` becomes walkable (`is_walkable`, and the class table `class_row` that
+  pins it); `DeepWater` stays blocked. The server's step check and the client's predictor both read
+  the one game-core rule (through `client-wasm`), so they cannot disagree.
+- The three questions #955 left to this slice, each settled here and recorded in `docs/DECISIONS.md`
+  (one entry, title-keyed): how a character on shallow water is drawn (default, reversible:
+  `decision-defaulted:955-wading-draw=lower body clipped by the water surface`, no new art);
+  whether NPCs wander into it (default, reversible: `decision-defaulted:955-npc-wade=no`, so wander
+  paths and talk positions are unchanged); and zone 0's pond, which stays encounter-free because
+  zone 0's frozen table rates no `Water`.
+- `docs/art/style-guide.md`'s class table: `ShallowWater` reads walkable and names its encounter
+  kind; ARCHITECTURE's terrain/movement section matches.
+
+- **wr261204-u.1:** WHEN a character steps onto a `ShallowWater` tile, THE SYSTEM SHALL accept the
+  step on the server and in the client's prediction alike, AND a step onto `DeepWater` SHALL stay
+  rejected.
+- **wr261204-u.2:** WHEN a step lands on a `ShallowWater` tile of a zone whose table rates `Water`
+  above 0 (zone 1 as shipped), THE SYSTEM SHALL cost it `C(r)` of the `Water` kind, AND a step onto
+  zone 0's pond SHALL never start an encounter.
+- **wr261204-u.3:** WHEN an NPC wanders, THE SYSTEM SHALL never move it onto a `ShallowWater` tile.
+- **wr261204-u.4:** WHEN a character stands on a `ShallowWater` tile, THE client SHALL draw it per
+  the recorded wading decision (a render test on the draw it produces, not a source scan).
+- DoD: u.1–u.4 green; zone 0 quiet-at-9+ unchanged; the zone 1 shop, zone-sync and movement e2e
+  routes unchanged; `just ci` green.
 
 ### wr261204-p — one server clock replaces the interpolation delay
 
