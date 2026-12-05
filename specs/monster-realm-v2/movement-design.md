@@ -1,8 +1,9 @@
 # Movement: steps applied at accept, input changes published at once, a held walk continued one tile — design record
 
-Status: proposed 2026-12-05; awaiting the operator's review on this PR. The rulings in §1 are the
-operator's (Drew), given on decision issue mdrewt/monster-realm#954. The design as a whole is not
-yet approved; §14 lists what is still open, as questions.
+Status: proposed 2026-12-05 on PR mdrewt/claude-harness#336, which is open and unmerged. The
+rulings in §1 are the operator's (Drew), given on decision issue mdrewt/monster-realm#954. On
+2026-12-05 the operator accepted the recommendations for the design's open items, with two caveats
+(ruling M7). What remains is the review of this PR and the provisional numbers named in §14.
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -11,8 +12,9 @@ Code base: monster-realm `master` @ `98bd43f2` (every `path:line` below is at th
 re-measures at its own base, per `standards/spec-driven.md`'s measured-inventory rule, and folds
 drift in as `plan-delta:`).
 Slices: `M-weekly-review-2026-12-04.spec.md`, `wr261204-v`, `-p` (rewritten), `-w`, `-x`, `-x2`,
-`-y`, `-y2`, `-l` and `-m` (rewritten) and `-z`; they cite this file as "movement design §N". This file is deleted with the milestone spec
-once each decision lives in the project's `docs/DECISIONS.md`.
+`-y`, `-y2`, `-l` and `-m` (rewritten) and `-z`; they cite this file as "movement design §N". This
+file is deleted with the milestone spec once each decision lives in the project's
+`docs/DECISIONS.md`.
 
 How to read the numbers. Every number is labelled. **Measured** means the two-browser rig or the
 byte bot of `docs/remote-timeline.md` and `docs/send-pipeline-depth.md` (one WSL2 host).
@@ -89,6 +91,7 @@ operator's.
 | M4 | "There is also a problem with making the lateness allowance too high. A person on a fast connection might see new moves happen too quickly, suddenly accelerating or skipping past the first few pixels." | `ALLOW_MS` 50, not 100 or 150; no move starts in the past; `COMPRESS` 0.9 (§6, §7) |
 | M5 | "I want 'every input change' to be published immediately, not 'every step'." | what counts as a change (§3); steady steps ride the tick row |
 | M6 | "A short tap should mean 'turn' only if the direction is different fron the direction the sprite is currently facing. If the directions match, the sprite should be able to start moving immediately." | R-tap and R-turn-wait (§5) |
+| M7 | "I accept your recommended solutions for the 11 open items the record puts as questions with the following caveats: Have the allowence be 50 ms, and decrease the time encounters and doors act early after a stall from 400 ms to 150 ms. The client side encounter predictions/countdown should be able to help as well. The held direction can also be public. Use your best judgement." | §14; `ALLOW_MS` 50; the effect-lead rule (§4 rule 12, §5); the held direction is public |
 
 Earlier rulings that still bind: a held walk "must not slide back or stall at a stop the server
 makes", and a remote is drawn "at, or minimally behind, the server's present" (the earlier record,
@@ -155,7 +158,7 @@ Client → server:
 
 | Table | Columns | Writer | Visibility |
 |---|---|---|---|
-| `move_intent` (the authoritative walk state) | kept: `last_input_seq`, `lock_allowance`, `pending_relocation`. New: `pos`, `zone_id`, `facing`, `action`, `slot_start_ms`, `slot_dur_ms`, `prev_kind`, `held: Option<Direction>`, `held_until_ms`, `stepped_since_press`, the event-bucket fields. Deleted: `queue` | the input reducers at accept, through one `write_intent`; the battle lock; `arrive`; relocation | private |
+| `move_intent` (the authoritative walk state) | kept: `last_input_seq`, `lock_allowance`, `pending_relocation`. New: `pos`, `zone_id`, `facing`, `action`, `slot_start_ms`, `slot_dur_ms`, `prev_kind`, `held: Option<Direction>`, `held_until_ms`, `stepped_since_press`, `pending_effect`, the event-bucket fields. Deleted: `queue` | the input reducers at accept, through one `write_intent`; the battle lock; `arrive`; relocation | private |
 | `character` (publication) | as today: tile, `facing`, `action`, `move_started_at_ms` (now the slot start), `sprite_id`, `acked_seq`. New: `held: bool`, `written_at_ms`. Deleted: `move_queue` | the zone tick, one batched transaction per 200 ms; `join_game`; `arrive`, which the accepting reducer calls on a warp step (today the tick calls it) | public |
 | `move_event` (an EVENT table; replaces `wr261204-q`'s) | `entity_id u64`, `zone_id u32`, `seq u64`, `kind`, `dir u8`, `from_x i32`, `from_y i32`, `from_slot_ms i64`, `prev_dir u8`, `accepted_at_ms i64` (47 B raw, estimate) | `write_intent`, at accept, for changes only | public, subscribed per zone |
 
@@ -231,6 +234,22 @@ row's `held = false` is the watcher's signal, and the watcher never continues af
       one tile off nearly all the time. Gameplay checks (range, interaction, encounters, warps)
       use the private state, never a watcher's drawing.
 
+12. **Effect lead** (ruling M7). A warp or an encounter roll on a step whose slot starts more
+    than `EFFECT_LEAD_MS` (150 ms) after now is deferred.
+    - The step is applied and dated as usual. The server records
+      `pending_effect { kind, due = slot − EFFECT_LEAD_MS, slot }` on `move_intent`.
+    - The effect is executed at the first tick or accepted input with `now ≥ due`. With a 200 ms
+      tick it lands between 150 ms before the slot and 50 ms after its start.
+    - An `enqueue_move` input that arrives before `due` is refused `"effect pending"`.
+      `release_move` is still accepted.
+    - A disconnect cancels the pending effect. The tick clears it when the zone changes
+      (a relocation).
+    - The lock allowance is computed at execution, not at accept.
+    - The roll happens at execution. A refusal or a deferral therefore tells a client nothing
+      about whether the step fires.
+    - A player's zone always ticks, so "An empty zone does no work" still holds.
+    - Rules 5 and 9 apply at once only when the slot starts within `EFFECT_LEAD_MS` of now.
+
 The server never walks by itself. It takes no step it did not receive (§12).
 
 ## 5. Own avatar
@@ -257,6 +276,12 @@ Send rule:
   counted in the cap.
 - A new key mid-walk is a fresh press: `Face(d′)` turns in place for `TURN_MS`, then `Step(d′)`.
 - No key held (keyup, blur, a frame push, the battle gate): `release_move()`.
+- Effect steps (ruling M7): a `Step` onto a warp tile, or onto the encounter countdown's predicted
+  stop tile, is not sent while the client's estimated lead exceeds `EFFECT_SEND_LEAD_MS` (100 ms).
+  The estimate replays game-core `next_slot` over the client's own steps. A settled step's accept
+  time is its promise settle time less half the smallest round trip; an unsettled step's is its
+  send time plus half the smallest round trip. It reads nothing from rows. Every other step is
+  sent as before, so ordinary walking is not slowed.
 - Nothing is sent from reconcile. The warp-tile send guard is kept
   (`client/src/shell/movement.ts:106-128`).
 
@@ -325,6 +350,8 @@ owed-inputs list.
 | `HELD_TTL_MS` | 2,000 ms | covers a 1 s stall: withdrawals 100 of 100 → 0 of 100 (model). Cost: a lost release keeps its phantom for 2 s | the 1 s, 2.5 s and lost-release rows |
 | `TOO_EARLY` | 2·`STEP_MS` + `TURN_MS` = 550 ms | the unsettled cap plus one turn: no honest refusal | the "stall, then a turn" row |
 | Event bucket | 3 a second, burst 4; stops exempt | bytes at 48 of 50 | the byte bot |
+| `EFFECT_LEAD_MS` | 150 ms | ruling M7: a door or an encounter acts at most this long before its slot | effect lead on the stall rows and the hostile burst |
+| `EFFECT_SEND_LEAD_MS` | 100 ms | the client holds an effect step back before the server has to defer it; 50 ms of margin for the estimate's error (model) | deferral share; own pause |
 | `CONTINUE_TILES` | 1 | ruling M2 | recoil maximum |
 | `Delta` | p95 of 64, one frame … `STEP_MS` | the approved clock, on write stamps | `Delta` per link; the multi-walker test |
 | Unsettled cap | 2 `Step` calls | three in flight measured NO-GO (`wr261204-n`) | own-avatar numbers |
@@ -401,6 +428,29 @@ the times below carry no link delay; on a slower link add the watcher's one-way 
 | 2.5 s stall, key held | **one tile withdrawn, 100 of 100**, when `held` expires | 0 |
 | Lost release or a crash mid-walk | a one-tile phantom for 2,064–2,083 ms, then a one-tile withdrawal, 100 of 100 (by design) | 0 |
 
+Effect lead (model; the review's model, 60–400 walks per cell, 60 Hz, 30 Hz the same; the watcher
+is not modelled). Effect lead = slot start − the time the door or encounter acts. Rows: a 1 s
+stall with the effect on the first, second or third step after it, three steps later, and after a
+stall then a turn. The table gives the worst lead over those rows, in ms.
+
+| Option | local | 100 ms | 150 ms | 40–120 ms | 20–140 ms | Honest `"effect pending"` or `"too early"` refusals | Own pause added after a stall | Hostile burst |
+|---|---|---|---|---|---|---|---|---|
+| No rule | 546 | 350 | 250 | 425 | 449 | 0 | 0 | 549 |
+| The client holds back every step | 200 | 200 | 200 | 200 | 200 | 0 | 43–254 ms | 549 |
+| The server defers the effect | 150 | 150 | 150 | 150 | 150 | up to 11.7 per walk on a local link; 0 at 100 and 150 ms | about 0 | 150 |
+| The server refuses the step | 150 | 150 | 100 | 150 | 150 | 13.6 per walk on a local link; 0.4–1.1 elsewhere | 243–330 ms | 150 |
+| The client holds back effect steps only | 200 | 200 | 200 | 200 | 200 | 0 | 43–254 ms | 549 |
+| **Client holds back effect steps + server defers (this design)** | 149 | 150 | 145 | 150 | 149 | 0.00 | 43–254 ms | 150 |
+| Client holds back effect steps + server refuses | 100 | 100 | 100 | 150 | 142 | 0.12–0.14 per walk | 200–384 ms | 150 |
+
+- The 200 ms floor of the client-only rows is the second step sent before the stall began: it
+  arrives with the first and is dated 200 ms ahead. In this design the server defers that step's
+  effect (100% of the time on a local link, 84–94% on uneven links) with no refusal; no other
+  honest effect step is deferred (model: 0–1%).
+- The own pause comes once, before the door or predicted-encounter step after a stall: 254 ms on a
+  local link, 114 ms at 100 ms, 43 ms at 150 ms, 175–200 ms on uneven links; 0 elsewhere.
+- The worst lead with no rule is 546 ms, not 400 ms: a stall followed by a turn adds `TURN_MS`.
+
 The scenario matrix (criteria R2), what a watcher sees:
 
 | Scenario | Watcher sees | Worse on |
@@ -413,7 +463,7 @@ The scenario matrix (criteria R2), what a watcher sees:
 | Tap-to-face | a `Turn` event; no continuation after it | none |
 | Late step, key held | keeps walking one tile | a stall: stands after one tile |
 | Late step, key released | stops on the tile | a release that crosses late: recoil |
-| Warp | no continuation off a warp tile; the row leaves the zone | after a stall: acts early (§10) |
+| Warp | no continuation off a warp tile; the row leaves the zone | after a stall: acts up to 150 ms early (§10) |
 | Encounter stop | `Stop{Encounter}` gives the exact tile; `predicted_stop` bounds the continuation once `-l`/`-m` are built | before `-l`: the release race applies |
 | Battle start mid-walk | `Stop{Lock}`; the allowed moves finish | 150 ms: the own slide-back of §10 |
 | Zone entry beside a walker | continues from the first row | on tiles until the first clock sample |
@@ -436,12 +486,13 @@ tile or more on 0.5–1.0 per 100 stops).
   tile.
 - **A lost release, a crash, a lying client.** A phantom of one tile for about 2 s (§4 rule 11).
 - **Catch-up.** Late moves are drawn at 1.11× on jittery links (model: 20–38% of moves).
-- **Effects ahead of the slot.** After an honest stall the walker's inputs arrive together and
-  are dated up to 400 ms ahead. Encounters and warps then act up to 400 ms before the slot (model:
-  largest lead 396 ms on a local link, 310–350 ms on uneven links). This lasts for about 1.5 s of
-  walking (6–8 steps with a lead over 200 ms), until the walker pauses. The walker's own screen
-  has begun drawing the tile; a watcher's may not have. A hostile client can hold the same lead on
-  purpose and gains no speed. The optional remedy is §14 item 6.
+- **Effects ahead of the slot.** A door or an encounter acts at most 150 ms before its slot
+  (§4 rule 12), where without the rule it could act up to about 550 ms early after a stall
+  (model). The cost: after a stall the walker's own avatar pauses once, for 43–254 ms (model),
+  before a door step or a predicted-encounter step only. Ordinary steps are unaffected. A hostile
+  client that sends a burst is held to the same 150 ms by the server's deferral.
+  Between `wr261204-x` and `wr261204-l` only doors are held to 150 ms: the per-step encounter roll
+  still runs at accept, so an encounter can act earlier than that until `-l` builds its deferral.
 - **Links slower than 150 ms each way.** Not gated; the rig reports them. Model at 250 ms each
   way: first pixel 519 ms; 4.9 stand-stills per walk; recoils of 3 px or more on 38 per 100 stops
   and 77 per 100 turns. The own avatar walks at about 4.0 tiles a second there (model), because
@@ -465,16 +516,17 @@ Baseline, today, fixed before counting: **31**.
   `continueWalk`, R7 `slewToward`, R8 snap or place, R9 no-backward guard, R10 reduced motion, R11
   the Idle→Walking override.
 
-This design: **30** by the same counting.
-- Server (12): kept S2, S4, S5, S6, S7; new `next_slot`, `"relocating"`, the change event,
-  `release_move`, held and its expiry, the bucket, `written_at_ms`.
-- Own avatar (8): kept C1, C2, C8, C9, C10, C11; new the cadence sender and the release sender.
+This design: **32** by the same counting.
+- Server (13): kept S2, S4, S5, S6, S7; new `next_slot`, `"relocating"`, the change event,
+  `release_move`, held and its expiry, the bucket, `written_at_ms`, the deferred effect.
+- Own avatar (9): kept C1, C2, C8, C9, C10, C11; new the cadence sender, the release sender and
+  the effect-step hold.
 - Remote (10): kept R8, R10; new the write-stamp clock, the no-past schedule, the continuation,
   change-path resolution, the stop clamp, the withdrawal slide, arrival-order `held`, the
   no-sample fallback.
 
-**No reduction.** 30 against 31 is within counting error, and the independent review counts
-32–34. What the rewrite buys is behaviour, not fewer parts:
+**No reduction: two more than today.** 32 against 31, and the independent review counted 32–34
+before the effect-lead rule added two. What the rewrite buys is behaviour, not fewer parts:
 - a release signal and exact stops (case 4);
 - a one-tile continuation that needs no timing guess (case 1);
 - input changes published at accept, with no tick wait;
@@ -508,6 +560,15 @@ This design: **30** by the same counting.
 - **The held bit on the tick row alone, as the end state.** It fixes case 4 on even links and
   leaves response time and the uneven-link pauses where they are. It is kept as the first build
   stage (`wr261204-w`), not as the design.
+- **Holding back every step while the lead is high** (to bound the effect lead on the client
+  alone). It adds pauses to ordinary play: on a 20–140 ms link, 1.9 stand-stills of 50 ms or more
+  per walk at a 100 ms threshold, 1.0 at 120 ms and 0.25 at 150 ms (model), because ordinary
+  jitter already produces leads of 79–119 ms. It also leaves a hostile burst at 549 ms.
+- **The server refusing an early door or encounter step.** A refused client resends, which gives
+  13.6 refusals per walk on a local link (model). A refusal also tells a client that the step
+  would have fired, so it could avoid or re-roll encounters.
+- **The server deferring alone, with no client rule.** Up to 11.7 refusals per walk on a local
+  link (model): the client keeps sending into the pending effect.
 - **A WebTransport relay** (unreliable datagrams beside the socket). SpacetimeDB delivers over one
   WebSocket at the pinned version, so a relay is a mechanism the platform does not have (H6) and a
   second server between the client and the module. The measured delay is the tick wait and the
@@ -534,56 +595,48 @@ By `docs/DECISIONS.md` title:
   deleted, `wr261204-z`); "A fainted party whites out: a free heal, and a relocation only the tick
   applies"; "An empty zone does no work; no state depends on a tick having run"; "Rules are
   written once, in game-core".
-- **Ruling #947** is reworded by the operator, if accepted (§14 item 9).
+- **Ruling #947** reads "not continued once released" (§14 item 9).
 - ARCHITECTURE "Movement" and "Rendering" follow each slice.
 
-## 14. Open operator items
+## 14. Decided items and what stays provisional
 
-Each is a question for the operator, with a recommendation.
+The operator decided these on 2026-12-05 (ruling M7). Items 1–11 were put as questions with a
+recommendation; the recommendation was accepted except where a caveat is noted.
 
-1. **`HELD_TTL_MS`.** Is 2,000 ms the right trade? Longer tolerates a longer stall without a
-   withdrawal; it also keeps a crashed or lying client's phantom tile for as long. Recommend:
-   2,000 ms, re-read after `wr261204-y2`'s 1 s, 2.5 s and lost-release rows are measured.
-2. **Inherent recoil.** Is a small recoil on jittery links acceptable (model: a quarter tile or
-   more on 0.5–1.0 per 100 stops; none on even links)? It is the price of ruling M2's continuation.
-   Recommend: accept.
-3. **Catch-up speed.** Is 1.11× on late moves acceptable (model: 20–38% of moves on jittery links,
-   none on even links)? Recommend: accept.
-4. **Public commits.** Is a rise of 1.6–2.8× in public commits acceptable (estimate)? Recommend:
-   accept, on `wr261204-x`'s and `-y`'s measured reducer-thread and tick numbers.
-5. **Held direction public at once.** May a watcher learn a player's held direction and turns up
-   to a tick before they are drawn? Recommend: accept, under the small-leak rule of the earlier
-   record.
-6. **Effects up to 400 ms early after a stall** (§10). Accept this, or refuse a warp-tile or
-   encounter-tile step when its lead exceeds `STEP_MS`? The refusal slides the walker's own avatar
-   back once. Recommend: build without the refusal; `wr261204-x` measures the lead; add the
-   refusal if the operator prefers it.
-7. **`TURN_MS`.** Is 150 ms right for a turn in place? Recommend: 150 ms.
-8. **`ALLOW_MS`.** 50 ms or 0? Ruling M3 liked 100 ms; ruling M4 warns against a high value; the
-   models find little gain from any value. Recommend: 50 ms, with 0 as the fallback.
-9. **PR monster-realm#953 and ruling #947.** Close the PR when `wr261204-w` merges, and reword
-   #947 from "not continued once its published queue is empty" to "not continued once released"?
-   Recommend: yes to both.
-10. **Stops outside the event bucket.** Always publish a stop, accepting that a zone of
-    tap-walking bots exceeds 20 KB/s (estimate, §8)? Or bucket stops too, accepting a one-tile
-    withdrawal when one is skipped? A third option removes the hostile case: publish `held` as
-    true only once a hold-committed `Step` is accepted, so a tap is never continued and needs no
-    stop event. It costs one more event per held walk and is not modelled. Recommend: always
-    publish for now; the byte bot in `wr261204-y` measures the hostile case, and the third option
-    is modelled before `wr261204-y` is built if that measurement is over budget.
-11. **Where the encounter countdown sits.** `wr261204-l` and `-m` remove the own avatar's
-    slide-back when a wild battle starts under a second step, which this design leaves in place
-    (§10). They are ordered after `wr261204-y`, because `-l` rewrites the same tick code that
-    `wr261204-x` replaces and emits `Stop{Encounter}` through `-y`'s event. Build them first
-    instead, and pay for the rework in `-x`? Recommend: keep them after `-y`.
-12. **The countdown's blind bound.** The approved countdown hides the budget until it is within
-    M + 1 costed steps and holds a fire for M + 1 inputs, M being the inputs a client can have
-    sent without seeing the newest state (2). With publication on the tick, a client's newest row
-    is up to a tick plus a round trip old, so more than 2 inputs can be accepted past it (estimate:
-    3 at 150 ms each way). `wr261204-l` therefore uses `ENCOUNTER_HORIZON`, set from
-    `wr261204-x2`'s measurement and expected to be 4. Accept a reveal and a grace of 5 steps in
-    place of 3? Recommend: accept; the alternative, building `-l` and `-m` on the tick drain
-    first, is item 11.
+1. **`HELD_TTL_MS`: 2,000 ms.** Provisional: re-read after `wr261204-y2` measures the 1 s, 2.5 s
+   and lost-release rows.
+2. **Inherent recoil on jittery links: accepted** (model: a quarter tile or more on 0.5–1.0 per
+   100 stops; none on even links). It is the price of ruling M2's continuation.
+3. **Catch-up at 1.11×: accepted.**
+4. **Public commits 1.6–2.8× (estimate): accepted.** Provisional on the reducer-thread and tick
+   numbers `wr261204-x` and `-y` measure.
+5. **The held direction is public at once** (M7, stated outright).
+6. **Effects ahead of the slot: at most 150 ms** (M7's caveat). This replaces the question of
+   accepting 400 ms or refusing the step: §4 rule 12 defers the effect on the server, and §5
+   holds the effect step back on the client, where the encounter countdown's prediction helps as
+   the ruling asks. Provisional: `EFFECT_SEND_LEAD_MS` (100 ms) is raised if more than 2% of
+   honest effect steps are deferred (§16).
+7. **`TURN_MS`: 150 ms.**
+8. **`ALLOW_MS`: 50 ms** (M7, stated outright). 0 stays the fallback.
+9. **PR monster-realm#953 is closed when `wr261204-w` merges, and ruling #947 reads "not
+   continued once released".**
+10. **Stops are always published.** The byte bot in `wr261204-y` measures the hostile case
+    (estimate: 27.7 KB/s with 48 tap-walking bots, §8). The third option — publish `held` as true
+    only once a hold-committed `Step` is accepted, so a tap is never continued and needs no stop
+    event — is modelled only if that measurement is over budget.
+11. **`wr261204-l` and `-m` stay after `wr261204-y`.** `-l` rewrites the tick code `wr261204-x`
+    replaces and emits `Stop{Encounter}` through `-y`'s event.
+12. **The countdown's blind bound: `ENCOUNTER_HORIZON`, set from the rig. Provisional.** This item
+    was not among the eleven the operator was shown; it is decided here under "use your best
+    judgement". The approved countdown hides the budget until it is within M + 1 costed steps and
+    holds a fire for M + 1 inputs, M being the inputs a client can have sent without seeing the
+    newest state (2). With publication on the tick, a client's newest row is up to a tick plus a
+    round trip old. Model: the inputs accepted past the newest row a client has seen number 2 on
+    even links, 3 on 40–120 ms and 4 on 20–140 ms. The reveal and the grace are therefore 3 to 5
+    steps, depending on what the rig measures on the gated links (`wr261204-x2.6`). The 150 ms
+    effect-lead rule does not change this count: it is bounded by the unsettled cap and the tick.
+    If the rig gives a reveal and grace of more than 5 steps, the question comes back to the
+    operator before `wr261204-l` is built.
 
 ## 15. Attribution
 
@@ -600,9 +653,9 @@ operator ruled on the central fork.
 | Established-netcode research | a private server-side `held`; the stamp filter; the reduced-motion arm | a borrowed step; a 50 ms tick |
 | Watcher's-eye lens | the perception thresholds (3 px, a quarter tile, 50 ms); a named stop cause | server-walked runs |
 | Judge (synthesis drafts) | apply at accept; dating; the place rule; the change/steady split; the one-tile bound | per-step publication; no continuation; a 600 ms expiry; a lead cap; a 150 ms allowance; 0.85 compression |
-| Red team | write stamps only; `Idle` at slot end; the longer expiry; the `"too early"` bound; self-sufficient events; the same-direction allowance; 0.9; the stall and stall-then-turn rows; gates with margin | dropping the implied tile on a stale row (it brings back the stall withdrawal) |
+| Red team | the effect-lead model and its two-part rule; write stamps only; `Idle` at slot end; the longer expiry; the `"too early"` bound; self-sufficient events; the same-direction allowance; 0.9; the stall and stall-then-turn rows; gates with margin | dropping the implied tile on a stale row (it brings back the stall withdrawal) |
 | Intent review | a fixed mechanism baseline; trade-offs stated; falsifiers that can fail | — |
-| Operator | rulings M1–M6 | — |
+| Operator | rulings M1–M7 (M7: the 150 ms effect lead, `ALLOW_MS` 50, the public held direction) | — |
 
 Most valuable: the failure-and-abuse lens, then the investigation-grounded design. Most marginal:
 the watcher's-eye lens, whose thresholds alone survived. Calibration: all three server-walked
@@ -623,6 +676,9 @@ Each is measured on the rig and can fail there.
 | Events are self-sufficient | a turn drawn from a tile other than its `from`, or a watcher's end tile that differs from the walker's |
 | The allowance does not show as acceleration | a compressed share above 45% on a jittery link, or any compressed move on an even link |
 | A change reaches the watcher in one transit plus `Delta` | at 60 Hz, a mean keydown → first pixel over 30 ms local, 235 ms at 100 ms, 335 ms at 150 ms or 185 ms on the uneven links, or a p95 over 240 ms on 40–120 ms or 270 ms on 20–140 ms (20 ms more at 30 Hz) |
+| A door or an encounter acts at most 150 ms early | an effect lead outside −60 to 150 ms in any stall row, on any link, at 30 or 60 Hz, a walk that ends on a door tile included; or over 150 ms in a hostile burst of 8 steps 20 ms apart |
+| The client's hold keeps honest play clear of the server's deferral | any `"effect pending"` refusal in an honest row; or more than 2% of honest effect steps deferred, the second step sent before a stall excepted (model: 0–1%; if it fails the estimate is leaking lead, and the margin is raised) |
+| The hold costs one short pause and nothing in ordinary play | an own pause over 300 ms before an effect step after a stall; or any added own stand-still in ordinary walks on the 40–120 ms or 20–140 ms link |
 | `Delta` is downlink-only | the multi-walker test moves a local watcher's `Delta` by more than one frame |
 | Bytes | over 6.5 KB/s at 15 of 50, or over 19 KB/s at 48 of 50 |
 | The own avatar is no worse | any H4 number worse than §2's, or a tap-turn → tap wait over `TURN_MS` plus one frame |
@@ -659,20 +715,24 @@ kill criterion has a real way back.
    walk is gated on the row's `held`. Replaces `wr261204-s` and PR #953. Gate: overshoot 0 of 150
    on even links; the 100 ms-gap e2e 10 of 10, unrelaxed. Kill: master's renderer.
 3. **`wr261204-x` — the server applies a step at accept.** Server and game-core only; the client
-   keeps its ack-paced sender and `-w`'s renderer, and the tick drain stays behind a flag. Gate: 0
-   `"too early"`; the own avatar and the watcher no worse than `-w`. Kill: the flag.
-4. **`wr261204-x2` — the cadence sender.** Client only. Gate: every H4 number; R-tap;
-   R-turn-wait; 0 `"too early"`; the watcher no worse. Kill: the ack-paced sender, by its flag.
+   keeps its ack-paced sender and `-w`'s renderer, and the tick drain stays behind a flag. It
+   also defers a door that would act more than 150 ms early (§4 rule 12). Gate: 0 `"too early"`;
+   door lead at most 150 ms; the own avatar and the watcher no worse than `-w`. Kill: the flag.
+4. **`wr261204-x2` — the cadence sender.** Client only; it holds a door step back while the
+   estimated lead is over 100 ms (§5). Gate: every H4 number; R-tap; R-turn-wait; 0 `"too early"`
+   and 0 `"effect pending"`; the watcher no worse. Kill: the ack-paced sender, by its flag.
 5. **`wr261204-y` — `move_event`.** The table, the bucket and the per-zone subscription; nothing
    drawn changes. Replaces the server half of `wr261204-q`. Gate: bytes. Kill: park and re-plan.
 6. **`wr261204-y2` — the watcher of §6.** Client only; takes an injected stop bound. Replaces the
    client half of `wr261204-q`. Gate: §16. Kill: the watcher flag off.
 7. **`wr261204-l` — the encounter countdown,** rewritten under its id for apply-at-accept, its
    approved intent kept: the accepting reducer runs the countdown and is the only writer of the
-   budget; the tick writes the public hint; a fire emits `Stop{Encounter}` through `-y`'s event.
-   Built after `-y` (§14 items 11 and 12).
+   budget; the tick writes the public hint; a fire emits `Stop{Encounter}` through `-y`'s event;
+   an encounter that would act more than 150 ms early is deferred like a door. Built after `-y`
+   (§14 items 11 and 12).
 8. **`wr261204-m` — the predicted stop,** rewritten under its id: the cadence sender is the choke
-   point, and `predicted_stop` is supplied to the watcher as its stop bound. Built after `-l`,
+   point, it holds back a step onto the predicted stop tile as it does a door step, and
+   `predicted_stop` is supplied to the watcher as its stop bound. Built after `-l`,
    `-x2` and `-y2`. Gate: own slide-back 0 of 200 encounters; remote encounter recoil 0 of 100.
 9. **`wr261204-z` — deletion, and NPCs on dated publication.** Removes the drain, the queue,
    `set_move`, `clear_queue`, the old sender and the old renderer.

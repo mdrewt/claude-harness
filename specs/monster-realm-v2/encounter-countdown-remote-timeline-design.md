@@ -265,8 +265,9 @@ practice — `accept_challenge`, `server-module/src/pvp.rs:662`):
 
 ## 5. Fork (c): the remote timeline (R11, R17, R18)
 
-Superseded 2026-12-05 by `movement-design.md` (this directory; proposed, awaiting the operator's
-review; rulings on decision issue monster-realm#954). A0, A1 and A5 stand as built. A2 is amended:
+Superseded 2026-12-05 by `movement-design.md` (this directory; its open items were decided by the
+operator on 2026-12-05, rulings on decision issue monster-realm#954; PR claude-harness#336 is under
+review). A0, A1 and A5 stand as built. A2 is amended:
 the clock samples write stamps only. A3 and A4 are replaced by that record's change events and its
 one-tile continuation. The text below is kept as the reasoning the rulings R11, R17 and R18 were
 given on; where it and `movement-design.md` differ, that record is the design.
