@@ -22,6 +22,9 @@ rates as a declared consolidation, and two more encounter kinds).
 Added 2026-12-05 from decision issue monster-realm#947: `wr261204-s` (a remote walk is not
 continued past its tile once its published queue is empty), pulled forward ahead of `-q`; it closes
 the challenger's-screen half of `wr261204-j.2` that `-j` deferred.
+Added 2026-12-05 from decision issue monster-realm#951: `wr261204-t` (a security analysis of the
+SSH-forward route for a second player on another machine; the route stays only if the analysis
+finds it safe).
 
 ## Slices
 
@@ -602,6 +605,50 @@ after: [wr261204-j]
 - DoD: s.1–s.3 green; s.2 measured with the A0 rig and recorded in `docs/remote-timeline.md`; on a
   measured stand-still regression the slice does not merge: it parks with the numbers. `just ci`
   green.
+
+### wr261204-t — is the SSH-forward route for a second player safe? (security analysis)
+
+type: design · tier: hard
+category: security-privacy · severity: MED
+touches: docs/local-play-transport-security.md, docs/PLAYTEST.md, docs/local-play.md
+after: [wr261204-o]
+
+- Operator answer, decision issue monster-realm#951 (2026-12-05), on `wr261204-o.2`'s route (the
+  second player opens `ssh -L 3000 / -L 4173` to the host so the client only ever opens
+  `ws://127.0.0.1`, keeping DECISIONS "Private servers carry their own encryption…"): "Do a proper
+  security analysis of the SSH proposal and try to accurately determine whether or not this is a
+  risk. If [it] determines that allowing random clients to connect to a server through SSH is safe,
+  then I am ok with … keeping the SSH-tunnel route. But only if it is safe. If it is not safe, we
+  will have to find an alternative. What about encrypting and decrypting the messages before and
+  after sending them over the WS connection as plaintext? … Is that correct or do we need another
+  alternative?"
+- No verdict is assumed here. The analysis names its threat model (a stranger on the LAN, a
+  dishonest second player, a stolen invite) and works from what the documented commands actually
+  grant, not from what the route is meant to grant: an SSH login is a host account, not a port; what
+  `authorized_keys` options (`restrict`, `permitopen=`, `command=`) or a dedicated no-shell account
+  remove, and whether the docs can make that the only path a tester follows.
+- The operator's alternative is answered on its own terms: whether a websocket carries pre-encrypted
+  payloads unchanged; where the SpacetimeDB SDK and server sit between the game and the socket (who
+  could encrypt and decrypt, and with what keys); and what hand-built message encryption would have
+  to get right that TLS already does (key exchange, authentication of the server, replay). Other
+  alternatives are weighed beside it, including the `wss:` route DECISIONS already rules for.
+
+- **wr261204-t.1:** THE analysis (`docs/local-play-transport-security.md`) SHALL state, for the
+  SSH-forward route as `docs/PLAYTEST.md` and `docs/local-play.md` document it, what each party in
+  the threat model can do, each claim tied to a cited source (OpenSSH manual page, SpacetimeDB
+  docs, the repo's own code) or to a command run and its recorded output, and a verdict: `safe`,
+  `safe-with-restrictions` (naming them) or `unsafe`.
+
+- **wr261204-t.2:** THE analysis SHALL answer the operator's question on encrypting messages
+  before they enter the websocket (whether it works, what it would take in this stack, and its
+  risks) and compare it with at least the `wss:` route, recommending one.
+
+- **wr261204-t.3:** WHEN the verdict is not `safe`, THE docs (`docs/PLAYTEST.md`,
+  `docs/local-play.md`) SHALL carry the restrictions the analysis requires, or withdraw the route and
+  say so, and the slice SHALL raise the recommendation to the operator through `mr-ask-drew`
+  (a security disposition is the operator's).
+- DoD: t.1–t.3; the verdict and its reason recorded in `docs/DECISIONS.md` beside "Private
+  servers carry their own encryption…" (amended in place if the route changes). `just ci` green.
 
 ### wr261204-p — one server clock replaces the interpolation delay
 
