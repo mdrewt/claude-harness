@@ -24,7 +24,7 @@ continued past its tile once its published queue is empty), pulled forward ahead
 the challenger's-screen half of `wr261204-j.2` that `-j` deferred.
 Added 2026-12-05 from decision issue monster-realm#951: `wr261204-t` (a security analysis of the
 SSH-forward route for a second player on another machine; the route stays only if the analysis
-finds it safe).
+finds it safe). Decision issue monster-realm#958 answered: the route stays out until `wss:` exists.
 Added 2026-12-05 from decision issue monster-realm#955: `wr261204-u` (shallow water becomes
 enterable, so the `Water` kind `wr261204-r` wires reaches players with no content or schema change).
 Added 2026-12-05 from decision issue monster-realm#954: the movement design
@@ -726,6 +726,13 @@ after: [wr261204-o]
   could encrypt and decrypt, and with what keys); and what hand-built message encryption would have
   to get right that TLS already does (key exchange, authentication of the server, replay). Other
   alternatives are weighed beside it, including the `wss:` route DECISIONS already rules for.
+- Operator answer, decision issue monster-realm#958 (2026-12-05), on the slice's recommendation
+  (verdict: the route as documented is unsafe; a locked-down form is safe only with fragile host
+  setup): "Keep it out until `wss:` is built" — option A, the slice's default. The SSH-forward
+  route stays withdrawn from `docs/PLAYTEST.md` and `docs/local-play.md`; the locked-down steps are
+  not restored, and no follow-up slice is opened for them. A second player on another machine
+  waits for the `wss:` transport (DECISIONS, #821); until then two testers share the host's
+  machine. The DoD's DECISIONS.md record carries this answer.
 
 - **wr261204-t.1:** THE analysis (`docs/local-play-transport-security.md`) SHALL state, for the
   SSH-forward route as `docs/PLAYTEST.md` and `docs/local-play.md` document it, what each party in
