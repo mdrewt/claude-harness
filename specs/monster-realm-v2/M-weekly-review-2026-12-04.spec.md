@@ -18,6 +18,8 @@ check, inputs in flight, and the remote timeline). Their design, every ruling an
 `cad99234` are in `encounter-countdown-remote-timeline-design.md` (this directory), cited as
 "design §N". The schema slices (`-i`, `-j`, `-k`, `-l`, `-q`) are always-serial and chained by `after:`.
 
+## Slices
+
 ### wr261204-a — grant_bait rejects instead of clamping
 category: security-privacy · severity: LOW · size: S
 Residuals: R-weekly-review-2026-12-04-F1
