@@ -265,6 +265,13 @@ practice — `accept_challenge`, `server-module/src/pvp.rs:662`):
 
 ## 5. Fork (c): the remote timeline (R11, R17, R18)
 
+Superseded 2026-12-05 by `movement-design.md` (this directory; its open items were decided by the
+operator on 2026-12-05, rulings on decision issue monster-realm#954; PR claude-harness#336 is under
+review). A0, A1 and A5 stand as built. A2 is amended:
+the clock samples write stamps only. A3 and A4 are replaced by that record's change events and its
+one-tile continuation. The text below is kept as the reasoning the rulings R11, R17 and R18 were
+given on; where it and `movement-design.md` differ, that record is the design.
+
 Measured premise (from the code): on a local link one step is in flight, so the tick-published
 `move_queue` is empty at every tick of a held walk; neighbours never learn a step before the
 server runs it, and A's own avatar runs about one step ahead of the server. B therefore lags A by
@@ -425,8 +432,8 @@ is "cost 0" while active, so the owed rule keeps its value.
 ## 11. Recorded decisions to amend (each lands with the slice that builds it)
 
 - "Movement intent is private; the tick publishes it" (DECISIONS `docs/DECISIONS.md:312-336`):
-  amend for the public intent EVENT (A3) — its "Rules out … a second public table for the ack"
-  gets the event as the one exception, with the measured bandwidth as the reason.
+  amended as `movement-design.md` §13 states (a private walk state written at accept, and one
+  public event per input change), not for A3's per-input intent event.
 - "Battle lifecycle and PvP" (`:826-850`): "a battle start also empties each battler's private
   move queue … so a step queued before a battle never runs after it" and "movement is blocked
   twice" become the lock allowance (§3).
@@ -437,12 +444,13 @@ is "cost 0" while active, so the owed rule keeps its value.
 - "Table privacy: private tables plus owner-scoped views" (`docs/DECISIONS.md:216`): encounter
   content public through wasm (§2.1); `encounter_budget` joins its private-table list.
 - "Remote interpolation: adaptive delay; hold, except a bounded continued walk"
-  (`docs/DECISIONS.md:640`): replaced by one per-connection server clock and `Delta` (§5 A2) — its
-  "Rules out a single global interpolation delay" is reversed, with the reason.
+  (`docs/DECISIONS.md:672` @ `98bd43f2`): replaced as `movement-design.md` §13 states (the write-stamp clock and
+  `Delta`, the `held`-gated continuation, the dated schedule) — its "Rules out a single global
+  interpolation delay" is reversed, with the reason.
 - The client-surface privacy pin's annotation (`evals/client-surface-privacy.eval.mjs:62`) and the
   `EncounterRow` comment (`schema.rs:268-270`).
-- New entries: the encounter countdown (§2), whiteout (§6), the remote timeline (§5), and, if
-  measured, M = 3.
+- New entries: the encounter countdown (§2), whiteout (§6), the movement design
+  (`movement-design.md`, in place of §5's remote timeline), and, if measured, M = 3.
 
 ## 12. Still open (not owner decisions; for the builders)
 
@@ -464,6 +472,8 @@ Independent of it, in parallel: `-g` the two bug fixes and `-h` the content-vers
 serial over `server-module/src/movement.rs` and the schema: `-i` encounter kinds + the cost
 function and fold (game-core) → `-j` the lock allowance → `-k` whiteout → `-l` the server
 countdown → `-m` the client's predicted stop → `-n` three inputs in flight (only on `fork-a: go`).
-Fork (c), after `-f`: `-o` confirmed reads (only on a measured go) + hosting docs, `-p` one server
-clock, then `-q` the intent event and owner-timeline remotes (after `-m` and `-p`; only on
-`intent-event: go`).
+Fork (c), after `-f`: `-o` confirmed reads (only on a measured go) + hosting docs. The rest of
+fork (c) is built from `movement-design.md` §17: `-v` the rig rows, `-p` one server clock on write
+stamps (rewritten), `-w`, `-x`, `-x2`, `-y`, `-y2` and `-z`; `-q` (the intent event and
+owner-timeline remotes) is replaced by `-y` and `-y2` and not built. `-l` and `-m` are rewritten
+for a step applied at accept and build after `-y`, not straight after `-r` as the chain above says.
