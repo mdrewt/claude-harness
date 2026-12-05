@@ -16,7 +16,9 @@ Added 2026-12-04 from decision issue monster-realm#940 and the operator's design
 … `-q` (the wild-encounter countdown, the battle lock allowance, whiteout, the content-version
 check, inputs in flight, and the remote timeline). Their design, every ruling and the evidence at
 `cad99234` are in `encounter-countdown-remote-timeline-design.md` (this directory), cited as
-"design §N". The schema slices (`-i`, `-j`, `-k`, `-l`, `-q`) are always-serial and chained by `after:`.
+"design §N". The schema slices (`-i`, `-j`, `-k`, `-r`, `-l`, `-q`) are always-serial and chained by `after:`.
+Added 2026-12-05 from decision issue monster-realm#946: `wr261204-r` (the per-kind encounter
+rates as a declared consolidation, and two more encounter kinds).
 
 ## Slices
 
@@ -339,6 +341,50 @@ after: [wr261204-g, wr261204-h]
   random walks against a reference that drains them one tick at a time).
 - DoD: i.1–i.4 green; zone 0's quiet-at-9+ behaviour unchanged (an existing or new test); `just ci`.
 
+### wr261204-r — the encounter row's per-kind rates and two more encounter kinds (declared consolidation)
+
+type: feature · tier: hard
+category: data-integrity · severity: MED
+touches: game-core/src/world.rs, game-core/src/types.rs, game-core/src/taming/types.rs, game-core/src/taming/rules.rs, game-core/src/content.rs, game-core/src/grass_encounter_tests.rs, game-core/content/encounters/000-core.ron, game-core/content/zone_maps/000-core.ron, game-core/src/lib.rs, evals/baselines/content-hash.json, evals/baselines/spacetime-types.json, evals/spacetime-type-snapshot.eval.mjs, server-module/src/marshal.rs, server-module/src/content.rs, server-module/src/schema.rs, evals/client-surface-privacy.eval.mjs, client/src/module_bindings/**, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-k]
+
+- Operator decision monster-realm#946 (2026-12-05), overriding DECISIONS "Schema changes are
+  additive" for this change: no server runs in production, only engineers' local development
+  servers, and the engineers wipe and re-initialise their databases once this feature is complete.
+  So the change wr261204-i deferred (PR #945 kept one `encounter_rate` column, the Grass rate) ships
+  as written, and this spec DECLARES it a consolidation: the snapshot checks' declared list names
+  `wr261204-r`, and the declaration lasts this one schema change. The table is private, so the wire
+  contract and both protocol numbers stay as they are (the operator's override waives the clause
+  that raises the oldest served protocol); the bindings regenerate. The wipe is the existing wipe
+  runbook (`ARCHITECTURE.md` "Schema and privacy model"), nothing new.
+- Schema: the private `EncounterRow`'s `encounter_rate: u16` is replaced by one per-kind rate field
+  (a `Vec` of `(kind, rate)` pairs or an equivalent `SpacetimeType` struct; the builder picks the
+  shape that reads one kind's rate without a scan per step and records it as plan-delta). Adding a
+  later kind must cost a content line and an enum arm, not a column.
+- Two more encounter kinds (the operator asked for two, with room for more). Default, reversible
+  (`decision-defaulted:946-kinds=Water+Sand`): `Water` on `w` (`TileKind::ShallowWater`) and `Sand`
+  on `:` (`TileKind::Sand`); both glyphs already exist and are walkable, so no new art. If either is
+  not walkable at the base, the builder picks another walkable non-grass class and records it as
+  plan-delta. Zone 0's table stays FROZEN (Grass 200 and its entries unchanged); the new kinds reach
+  players through a shipped zone that already holds those tiles, or the builder places a few in a
+  non-frozen zone map — never in zone 0's Grass-budgeted path.
+- DECISIONS: amend "Schema changes are additive" in place — its "Rules out" sentence about
+  `encounter` holding one rate column per kind goes, and the record names #946 as the operator's
+  authority for this consolidation. `CONTENT_VERSION` bumped.
+
+- **wr261204-r.1:** WHEN the module is built, THE SYSTEM SHALL hold a zone's encounter rates in one
+  per-kind field of `EncounterRow` and no `encounter_rate` column, and the schema snapshot check
+  SHALL pass only because the declared list names `wr261204-r` (with the marker removed it refuses).
+- **wr261204-r.2:** WHEN a step lands on a `Water` or `Sand` tile of a zone whose table gives that
+  kind a rate above 0, THE SYSTEM SHALL cost it `C(r)` of that kind, exactly as wr261204-i.1 does
+  for `Grass`; a kind the table does not name has rate 0.
+- **wr261204-r.3:** WHEN the server marshals shipped content into `EncounterRow`, THE SYSTEM SHALL
+  store every kind's rate the content declares, and reading any kind back SHALL return the content's
+  rate (a test over every shipped zone and every kind).
+- **wr261204-r.4:** WHEN shipped content is loaded, THE SYSTEM SHALL give each of `Water` and `Sand`
+  a rate above 0 with entries in at least one zone, and zone 0's table SHALL equal its frozen value.
+- DoD: r.1–r.4 green; zone 0 quiet-at-9+ unchanged; `just ci` green; the PR body names the wipe.
+
 ### wr261204-j — the lock allowance: a battle start lets in-flight steps finish
 
 type: feature · tier: hard
@@ -412,7 +458,7 @@ after: [wr261204-j]
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/schema.rs, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, server-module/src/privacy.rs, server-module/src/lifecycle_tests.rs, game-core/src/lib.rs, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/module_bindings/**
-after: [wr261204-k]
+after: [wr261204-r]
 
 - Design §2.3–§2.8, §2.11. Schema: the private `encounter_budget` table and the public
   `character.encounter_hint` column — always-serial; the appended column is a wire-contract break
