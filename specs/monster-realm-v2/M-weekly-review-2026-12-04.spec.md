@@ -364,7 +364,7 @@ after: [wr261204-g, wr261204-h]
 
 type: feature · tier: hard
 category: data-integrity · severity: MED
-touches: game-core/src/world.rs, game-core/src/types.rs, game-core/src/taming/types.rs, game-core/src/taming/rules.rs, game-core/src/content.rs, game-core/src/grass_encounter_tests.rs, game-core/content/encounters/000-core.ron, game-core/content/zone_maps/000-core.ron, game-core/src/lib.rs, evals/baselines/content-hash.json, evals/baselines/spacetime-types.json, evals/spacetime-type-snapshot.eval.mjs, server-module/src/marshal.rs, server-module/src/content.rs, server-module/src/schema.rs, evals/client-surface-privacy.eval.mjs, client/src/module_bindings/**, docs/DECISIONS.md, ARCHITECTURE.md
+touches: game-core/src/world.rs, game-core/src/types.rs, game-core/src/taming/types.rs, game-core/src/taming/rules.rs, game-core/src/content.rs, game-core/src/grass_encounter_tests.rs, game-core/content/encounters/000-core.ron, game-core/content/zone_maps/000-core.ron, game-core/src/lib.rs, evals/baselines/content-hash.json, evals/baselines/spacetime-types.json, evals/spacetime-type-snapshot.eval.mjs, server-module/src/marshal.rs, server-module/src/content.rs, server-module/src/schema.rs, evals/client-surface-privacy.eval.mjs, evals/battle-schema-snapshot.eval.mjs, evals/baselines/table-schemas.json, client/src/module_bindings/**, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-k]
 
 - Operator decision monster-realm#946 (2026-12-05), overriding DECISIONS "Schema changes are
