@@ -21,10 +21,10 @@ supersede-in-place per `$HARNESS/standards/decisions.md`).
 scans or checks-of-checks; coverage/mutation are reports; a check protects a protected category
 or is not added.
 
-**Model routing** (rooted runs): routine = opus@high · hard = fable@xhigh (schema/reducers,
+**Model routing** (rooted runs): routine = opus@high · hard = fable@high (schema/reducers,
 netcode/predictor, security surfaces, resume after a no-progress park, prior failed attempt) ·
 content = opus@medium. Always ALIASES, never pinned ids; the wrapper escalates a failing opus
-run's final attempt to fable@xhigh (budget-guarded). Route Fable as usual even when its own window
+run's final attempt to fable@high (budget-guarded). Route Fable as usual even when its own window
 is out: a session refused on Fable's own limit continues on Opus by itself (`model_fallback`, the only
 downgrade; README "Fallback") — never pre-assign Opus for it. Launch-row `notes` MUST begin
 `tier=<...>; reason=<...>`.

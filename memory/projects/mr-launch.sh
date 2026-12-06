@@ -2,7 +2,7 @@
 # mr-launch.sh v2 <slice> [model] [effort] [repo] [resume-session] — detached rooted-run wrapper with bounded auto-resume.
 # v2 (2026-07-24): --effort pass-through (default high) · ATTEMPT markers · auth fast-fail ·
 # same-signature dead-stop · haiku triage for ambiguous failures · escalate-on-final-attempt
-# opus->fable@xhigh (MR_NO_ESCALATE=1 disables; skipped if fable 7d spend > guard) ·
+# opus->fable@high (MR_NO_ESCALATE=1 disables; skipped if fable 7d spend > guard) ·
 # done/crash event bridge -> pending-events + tick spawn (MR_NO_EVENT_BRIDGE=1 disables) ·
 # one-model-limit fallback: a session refused on its model's OWN limit continues once on the
 # model_fallback model (fable->opus), same effort/tier, unless a stop flag is up or the shared
@@ -293,12 +293,12 @@ while [ "$A" -lt "$MAX_ATTEMPTS" ] \
   fi
   PREV_SIG="$CUR_SIG"
   A=$((A+1))
-  # escalate-on-final-attempt: opus -> fable@xhigh (quality-first; budget-guarded)
+  # escalate-on-final-attempt: opus -> fable@high (quality-first; budget-guarded)
   if [ "$A" -eq "$MAX_ATTEMPTS" ] && [ "$RC" -ne 0 ] && [ "$MODEL" = "opus" ] && [ "${MR_NO_ESCALATE:-0}" != "1" ]; then
     # escalate only on REAL failure — an rc=0 premature stop is finishing, not failing (retro 2026-07-24: two $12 fable confirm-exits)
     if [ "$(fable_budget_ok)" = "OK" ]; then
-      MODEL=fable; EFFORT=xhigh
-      echo "ESCALATED final attempt to fable@xhigh TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+      MODEL=fable; EFFORT=high
+      echo "ESCALATED final attempt to fable@high TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
       /usr/bin/python3 -c "import json;print(json.load(open('$MEM/mr-budget-config.json')).get('escalation_headroom_usd',60))" > "/tmp/mr_cap_topup_$S" 2>/dev/null || true   # cost-watch cap top-up (review F12: rescue attempt gets headroom, not crumbs)
     else
       echo "ESCALATION-SKIPPED fable 7d spend over guard TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
