@@ -885,6 +885,47 @@ after: [wr261204-v]
   parks with the numbers and the decision returns to the operator; nothing drawn has changed. The
   true fallback is `master`'s clock, which the battle countdowns alone feed.
 
+Build note (wr261204-p): wr261204-p.2/spec body: the clock takes ONE sample per write stamp (an
+update whose written_at_ms is newer than the last sampled one); further rows of the same stamp are
+no sample. A zone tick writes every character with one stamp and its rows arrive together, so
+counting each row would let one late frame of a busy zone fill the 64-sample ring. Recorded in
+DECISIONS 'Remote interpolation: one server clock on write stamps; ...'.
+
+Build note (wr261204-p): Spec body 'placed at written_at_ms, read at serverNow - Delta': a row's
+step STARTS at its stamp (the tick writes the step at its start), so the snapshot ring is read at
+serverNow - Delta - STEP_MS: the remote reaches the row's tile a step after its stamp. Reading at
+serverNow - Delta would draw every step a step early against its own row and extrapolate. The
+interp-gap metric records Delta + STEP_MS under clock playback for the same reason.
+
+Build note (wr261204-p): wr261204-p.1 names server-module/src/movement_tests.rs; the content-sync
+writer (content.rs's apply loop) is tested in content_tests.rs mod nh_sync, and the dev placement in
+load_dev_tests.rs, both in the touches list.
+
+Build note (wr261204-p): The resume kept the DECISIONS entry's
+title 'Remote interpolation: adaptive delay; hold, except a bounded continued walk' (the render
+default stays adaptive until wr261204-y2), so the citations of that title in the specs of wr261204-w
+and wr261204-y2 stay valid. The one-sample-per-stamp rule of n1 is recorded in that entry under that
+title.
+
+Build note (wr261204-p): p.3 and p.9 (one frame at 60 Hz on the jittery links): the windowed-max
+estimator does not hold the bound reliably. Measured (docs/remote-timeline.md 'One server clock on
+write stamps', branch wr261204-p): delay on before join, the 20-140 ms cell at 60 Hz holds it in 1
+of 3 runs (least -14.9, -19.5, -17.8 ms vs +-16.7); after join, the clock returns within a frame
+15.5-16.3 s after the switch on every delayed cell, but at 60 Hz leaves the bound later on 40-120 ms
+(to -20.1 ms, 5 times in 200 walks) and on 20-140 ms in 3 of 3 runs (to -22.7, -17.7, -19.1 ms). 30
+Hz cells and the even links hold it. Cause: the estimate is the earliest arrival in a 15 s window;
+with one walker a window holds 42-66 samples, and on a link whose delay spreads over 80-120 ms
+(delivered in order) some windows hold none within a frame of the link's floor; other cells running
+at the same time stayed at their usual error. The bias is the same for every row in a window, so it
+shifts playback, not spacing. Whether the bound, the window, the sample source or the merge scope
+changes was the operator's decision (kill criterion): decided on monster-realm#964, the bound moves
+to wr261204-y2.20.
+
+Build note (wr261204-p): p.8's fixture: a rig trace has no own rows (the A0 rig's watcher stands
+still), so the fixture test asks for 64+ update rows, every branch and a 10% mid-step share instead;
+the replay skips own rows exactly as master's snapshot generator did. The doc CHECKs of p.3/p.4/p.9
+judge every run of a cell, not one per cell: the 20-140 ms cell at 60 Hz has three runs per arm.
+
 ### wr261204-q — the public intent event and remotes on their owner's timeline (only on a measured go)
 
 type: feature · tier: hard
