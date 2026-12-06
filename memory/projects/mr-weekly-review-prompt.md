@@ -78,7 +78,9 @@ exclusion set. Pick the 3 riskiest lenses this week from:
 - netcode determinism and smoothness (prediction, held keys, interpolation);
 - data integrity: economy bounds, additive schema, account deletion/export;
 - gameplay and content correctness against the spec's EARS criteria;
-- critical user flows through the real UI, including accessibility.
+- critical user flows through the real UI, including accessibility;
+- coherence: one concept implemented two ways, an established pattern applied
+  inconsistently, or three or more similar one-offs with no shared module (cite every site).
 
 Each finding: `path:line @ SHA`, evidence, category, severity, player/data impact, proposed fix.
 
@@ -93,7 +95,10 @@ player impact and keep **at most 5**; genuine contradictions between lenses go t
 **Recurring cause.** From the week's park causes, ci-fix causes, lens findings and recorded
 `plan-delta:` lines, name the single most frequent recurring cause and propose ONE rule change at
 the earliest pipeline step that could have prevented it (a spec-authoring rule, a tester rule, a
-tool check), as a finding like any other (category `loop-ops`, inside the five). If the
+tool check), as a finding like any other (category `loop-ops`, inside the five). The change may
+be a removal, and a removal is considered first: a doctrine line another line duplicates, a rule
+the week's evidence contradicts, or an `mr-*` check no park or merge log shows firing. An
+addition names any existing line it supersedes, and the same PR deletes that line. If the
 `plan-delta:` lines read as scope growth or dropped requirements rather than improvements, say so
 and propose tightening `standards/spec-driven.md` §Adapting the plan.
 
@@ -110,6 +115,10 @@ and propose tightening `standards/spec-driven.md` §Adapting the plan.
   is never absorbed that way: the supervisor promotes such a `backlog` row into its own slice
   and the loop cannot disposition it, so it is Scheduled. Never double-schedule an absorbed
   finding.
+- **Structural:** a coherence finding is not a residual. It becomes one section of
+  `$HARNESS/specs/monster-realm-v2/structure.spec.md` in that file's section shape (a
+  `type: refactor` move, or a `type: design` section when which way survives is an unrecorded
+  internal-design choice), at most one per run, shipped in the 3c PR; skip 3b for it.
 - **Scheduled:** every other finding goes into THIS run's milestone
   `M-weekly-review-<UTC-date>`, grouped into 1–4 slices `wr<YYMMDD>-a..d` by surface
   (pulled backlog rows included), with pairwise-disjoint `touches:` where possible so the
@@ -177,7 +186,8 @@ but still PR the "Absorbs" edits.
    rightly run first.
 2. Ship it the way the loop ships docs: branch `wr-sched-<UTC-date>` off `origin/main` of the
    HARNESS repo; commit with EXPLICIT paths only (the new spec, `PLAN.md`, any "Absorbs"
-   edits, any pulled-row `residuals.spec.md` section deletions — never `git add -A`); push;
+   edits, any pulled-row `residuals.spec.md` section deletions, any Structural section in
+   `structure.spec.md` — never `git add -A`); push;
    `gh pr create` (subject `docs(spec): weekly-review-<UTC-date> — schedule <k> findings +
    <m> pulled residuals as M-weekly-review-<UTC-date>`);
    `gh pr merge --squash --auto` (doc-only chore PRs auto-merge by loop convention). On a

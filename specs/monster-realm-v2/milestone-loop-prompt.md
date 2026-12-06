@@ -74,6 +74,13 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      bare directory, which hides what the slice needs.
    - Before a slice adds a test or e2e helper, grep for its name; if two definitions exist, the
      slice imports or extends the shared util (`client/test-util/`, `client/e2e/controls.ts`).
+   - For each mechanism a slice introduces (an overlay, a reducer guard, a converter, an error
+     path, a store), its section names the existing module or pattern it follows, found in the
+     code, or gives one line on why it diverges. A second way of doing something the code already
+     does is a structure finding, not a slice's private choice. When the milestone would add the
+     third similar one-off and no shared module exists (`standards/principles.md`, generalize on
+     the third copy), a `type: design` section that names the shared module comes first, and the
+     slice extends that module instead of adding a copy.
    - Structural work the read finds outside this milestone's scope goes to `structure.spec.md`:
      at most three `type: refactor` sections in this same PR, each anchored on exported symbols
      and naming the tests that already cover the moved behaviour. Never a residual row. When a plan
@@ -108,6 +115,17 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      reviewability, never to raise or lower the count.
 3. **Review lenses**: reviewer + red-team + `/simplify` on the draft, against `standards/` and
    the M{N}→M{N+1} boundary. Apply real findings; note what changed.
+   **Subtraction pass** — once, after step 3's findings are applied (earlier, the other lenses
+   add back what it cut). One opus agent argues only for removing or merging: slices, criteria,
+   tunables, contingent work, duplicated rules, sections no build reads. Each proposal names the
+   item, what removing it loses (the player-visible behaviour or the risk it reopens), what
+   still covers that loss, and its evidence labelled measured, cited or judgment. You may accept
+   any cut. A cut you reject goes, with your reason, to one fresh `judge`
+   (`.claude/agents/judge.md` bias protocol) in a single batched call; its verdict binds. A
+   criterion protecting security, privacy, data integrity or determinism is cut only with
+   evidence that another criterion covers it. List each accepted cut in the PR body as
+   `cut: <item> -> removed (loses: …)`. If the last three milestone spec PRs carry no `cut:` row
+   and this one adds none, say so in step 5's summary: the pass is then a candidate for removal.
 4. **Document.** A `docs/DECISIONS.md` entry in the game repo is the BUILD slice's job, not the
    spec's; the spec just names the fork it resolved. Update PLAN §9's one line. Reconcile any
    earlier live spec the design touched. Never mint numbered records.
@@ -128,6 +146,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
   `type: refactor` with its tier, pins and measured `touches:`.
 - Every open residual `mr-residual-history related` lists for the milestone's paths is a criterion
   or a named deferral; every flow that spans two or more slices has a journey criterion.
+- Every new mechanism names the existing pattern it follows or why it diverges; the subtraction
+  pass ran after the lenses, and its accepted cuts are `cut:` rows in the PR body.
 - Risks/decisions recorded; PLAN §9 line updated; no contradictions left in live files.
 - Every `blocked:` names its lifting event, who lifts it and a fallback; every follow-up is a
   tracked row: an edit this run cannot make (outside its `touches:`, or a loop-control file such

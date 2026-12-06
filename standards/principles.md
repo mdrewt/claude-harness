@@ -24,6 +24,12 @@
   *shapes* across a Rust↔TS or service boundary are often correct; coupling them is worse.
 - **YAGNI with named exceptions** — state the exceptions explicitly so they aren't
   "simplified" away later.
+- **Generalize on the third copy, not the second.** Two similar one-offs stay
+  one-offs: two cases are too few to show which parts vary. The third is the
+  signal to extract a shared module, through a `type: design` slice that reads
+  every copy and names the interface (`spec-driven.md` §Refactor slices); later
+  work extends that module instead of adding a copy. The DRY boundary exception
+  above still holds.
 - **The Boy Scout Rule — leave every file you touch better than you found it.** Make
   the opportunistic improvement *within the change's blast radius*: a clearer name, a
   deleted dead branch, a missing test for the behavior you changed, a small decoupling.
