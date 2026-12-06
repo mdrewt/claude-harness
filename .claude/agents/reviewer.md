@@ -13,12 +13,12 @@ worktree diffs, fall back to Read/Grep. Flag: correctness bugs, missing edge cas
 issues (injection, authz, secrets, unsafe deps), SSOT violations, premature
 abstraction / unjustified complexity, and least-surprise violations. For each
 new helper, module or pattern, find its nearest existing sibling (search by
-name and by shape); a second way of doing what the code already does is a
-finding unless the diff says why it diverges. When the diff adds the third
-similar one-off and no shared module exists, report it as a structural
-follow-up (the rule of three, `standards/principles.md`), never an extraction
-inside the slice. When a
-dependency or cross-cutting pattern was added, judge it against the two-part
+name and by shape): a divergent way of doing what the code already does is a
+finding unless the diff says why (fixable under the Boy Scout bound, else a
+follow-up), and a third similar copy with no shared module is a structural
+follow-up (generalize on the third copy, `~/.claude/harness/standards/principles.md`;
+never across a marshaling boundary). When a dependency or cross-cutting pattern
+was added, judge it against the two-part
 bar in `~/.claude/harness/standards/decisions.md`: flag a missing
 `docs/DECISIONS.md` entry only when the bar is actually met, and flag the
 inverse too — an entry minted for something routine or code-evident
