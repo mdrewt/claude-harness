@@ -10,7 +10,10 @@ in `wr261204-y2` (§6, §17); `Delta` is no longer claimed to be downlink-only (
 ends a held walk is never skipped by the bucket (§4 rule 7); disconnect and range checks are stated
 as the code needs them after `wr261204-x` (§4 rules 10, 11 and 13); a reconnect resets the
 sender, the own step onto a door is drawn before the swap (§5); render time never runs backward
-and a two-tile row is back-dated (§6); the count is 36 (§11).
+and a two-tile row is back-dated (§6); the count is 36 (§11). Amended again 2026-12-06 (operator, in
+session): the render target keeps monster-realm#967's 10 ms flat buffer, and `Delta`'s percentile
+(P75, P90 or P95) is chosen by a controlled experiment on deterministic link traces in
+`wr261204-y2` (§6, §7).
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -383,7 +386,10 @@ owed-inputs list.
   walker-second they would tie the 64-sample window to the zone's population (estimate).
   - `offset` = a windowed maximum of stamp − local time, as the earlier record's A2 defines it.
     `lateness` = arrival + `offset` − stamp. `Delta` = p95 of `lateness` over 64 samples; it rises
-    at once and falls slowly; floor one frame, cap `STEP_MS`.
+    at once and falls slowly; floor one frame, cap `STEP_MS`. The percentile is provisional:
+    `wr261204-y2` compares P75, P90 and P95 on deterministic link traces, weighing the delay against
+    overshoots, recoils and stand-stills (y2.22–y2.24), and keeps P95 unless a lower one is no
+    worse on every jittery profile.
   - The offset is a receive-only estimate. It reads behind the true offset by the link's smallest
     one-way delay; the bias is the same for every row and cancels in playback.
   - `Delta` is the shared delivery lateness of the zone's tick rows, not this watcher's downlink
@@ -400,8 +406,9 @@ owed-inputs list.
     smoothed state with the offset to speed this up; it is not adopted. y2.15 allows 35 s, looser
     than the synthesis's estimate of the clock's return (about 17 s), and the 100 and 150 ms links
     are the foreseeable miss. A miss returns to the operator (R3: stated, not hidden).
-  - Render time `t` targets `serverNow − Delta` for `wr261204-y2`'s slot-dated moves, and never
-    decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
+  - Render time `t` targets `serverNow − Delta − INTERP_FLAT_BUFFER_MS` (10 ms, the lead
+    monster-realm#967 added to the adaptive delay; y2.21) for `wr261204-y2`'s slot-dated moves, and
+    never decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
     then runs at 0.9 of wall time until it meets the target, and at 1/0.9 when it is behind it after
     a fall, never crossing it. A forward target step larger than `STEP_MS` (a long stall's end) is
     taken at once. A move that starts late is still drawn at `COMPRESS`, but the two never stack:
@@ -468,7 +475,8 @@ owed-inputs list.
 | `EFFECT_LEAD_MS` | 150 ms | ruling M7: a door or an encounter acts at most this long before its slot | effect lead on the stall rows and the hostile burst |
 | `EFFECT_SEND_LEAD_MS` | 100 ms | the client holds an effect step back before the server has to defer it; 50 ms of margin for the estimate's error (model) | deferral share; own pause |
 | `CONTINUE_TILES` | 1 | ruling M2 | recoil maximum |
-| `Delta` | p95 of 64, one frame … `STEP_MS` | the approved clock, on tick-row write stamps | `Delta` per link (`wr261204-p` records, `wr261204-y2` gates); the crowd row (§16) |
+| `Delta` | p95 of 64, one frame … `STEP_MS`; P75/P90/P95 compared in y2.23 | the approved clock, on tick-row write stamps | `Delta` per link (`wr261204-p` records, `wr261204-y2` gates); the crowd row (§16); the percentile by y2.24 |
+| `INTERP_FLAT_BUFFER_MS` | 10 ms | the operator's starting lead against a late final row (monster-realm#967), to be tuned | overshoots on the jittery profiles (y2.23) |
 | Unsettled cap | 2 `Step` calls | three in flight measured NO-GO (`wr261204-n`) | own-avatar numbers |
 
 ## 8. Bandwidth and commit rate

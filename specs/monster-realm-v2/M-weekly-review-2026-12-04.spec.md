@@ -1382,7 +1382,7 @@ after: [wr261204-x2]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-y]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
@@ -1400,6 +1400,15 @@ after: [wr261204-y]
   `__game().why(id)` gains the known moves, the implied tile, what set `held`, the stamps, `Delta`
   and each move's scheduled start and duration. Amend DECISIONS "Remote interpolation: adaptive
   delay; hold, except a bounded continued walk" (replaced) and ARCHITECTURE "Rendering".
+- Amended 2026-12-06 (operator, in session; movement design §6, §7): the playback keeps the flat
+  buffer `INTERP_FLAT_BUFFER_MS` that monster-realm#967 added to the adaptive delay (y2.21), and
+  `Delta`'s percentile is tuned before the rig gates run, as a controlled experiment that weighs
+  delay against glitches (y2.22–y2.24). The rig's delay schedules become deterministic: a
+  committed, seeded or recorded trace per link profile, read by time, the same traces replayed for
+  every variant (common random numbers), with a held-out set so the choice is not fitted to the
+  traces it was tuned on. Repeatable delays do not make a repeatable run (frame timing, timers, the
+  tick's phase and machine load still vary), so every difference is reported beside its
+  run-to-run spread.
 
 - **wr261204-y2.1:** WHEN the watcher schedules a known move, THE SYSTEM SHALL start it no earlier
   than the render time, draw a move that starts late over 0.9 of its duration and the next on-time
@@ -1510,7 +1519,53 @@ after: [wr261204-y]
   `client/src/net/serverClock.ts` may change to meet it (decision issue monster-realm#964: the
   60 Hz jittery-link miss of `wr261204-p` was accepted there only because no playback read the
   clock); y2.6's sample rule stands.
-- DoD: y2.1–y2.20 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
+- **wr261204-y2.21:** WHEN playback on the clock computes a remote's render target, THE SYSTEM
+  SHALL target `serverNow − Delta − INTERP_FLAT_BUFFER_MS`, the constant imported from
+  `client/src/render/config.ts` (never a copy), so the 10 ms lead of monster-realm#967 is kept when
+  this playback replaces `adaptiveInterpDelayMs` (unit test with an injected clock in
+  `client/src/render/remoteTimeline.test.ts`: the target with the constant at 10 is exactly 10 ms
+  behind the target computed with it at 0).
+
+- **wr261204-y2.22:** WHEN the rig delays a socket on a named link profile, THE SYSTEM SHALL take
+  each message's delay from that profile's committed trace (`client/e2e/net-profiles/`, one per
+  direction) by the time since the lane started, never by message count, and never let a message
+  pass the one ahead of it, AND regenerating each synthetic trace from the generator, parameters
+  and seed in its header SHALL reproduce the committed file byte for byte, AND every rig run log
+  SHALL record each trace's SHA-256 (node tests in `scripts/net-profiles.test.mjs`; the generator
+  and the in-order lane in `scripts/net-profiles.mjs`, the Playwright routing in
+  `client/e2e/netProfiles.ts`). The profiles, each with a tuning trace and a held-out trace of
+  different seeds: heavy-tailed (most messages near a base latency, rare large spikes, a lognormal
+  or Pareto tail), bursty (a two-state good/bad link whose bad periods last seconds), ramp (latency
+  climbing over seconds and draining back), loss stall (one direction held 200–400 ms, then
+  released in order, as a TCP retransmission does), step (the base latency jumping and staying),
+  and recorded (timing traces captured with consent from real home Wi-Fi and mobile links,
+  converted to the same format; recorded, not gated, if none can be gathered). The links of
+  `wr261204-v` (none, 100, 150 and 250 ms each way; 40–120 and 20–140 ms) keep their per-message
+  definition, with the seed in the run log, so the bounds of y2.8–y2.16 keep their meaning.
+
+- **wr261204-y2.23:** WHEN builds of this slice that differ only in `Delta`'s percentile (P75, P90
+  and P95 of the same 64 samples; `INTERP_FLAT_BUFFER_MS` held at 10 ms) run on the A0 rig
+  interleaved on one machine, on every link of y2.22 with its tuning traces, at 60 and 30 Hz,
+  about 200 walks per cell per variant, plus the fifteen-walker phase of y2.16, in at least two
+  passes with the order of the variants swapped, THE SYSTEM SHALL record in
+  `docs/remote-timeline.md` one table per variant and link of the delay's cost (keydown to first
+  pixel mean and p95, release to rest, `Delta` median and p95) against its glitches (overshoots past
+  the last tile on open ground, recoils at the stop of 3 px and of a quarter tile, excess
+  stand-stills per walk, settle-backs, slews), each difference against P95 paired and shown beside
+  the run-to-run spread between passes, with each pass's machine load and the trace hashes.
+  Expectation to confirm or refute: on the even links the three give the same `Delta` and figures
+  within that spread, and they differ only on the jittery profiles.
+
+- **wr261204-y2.24:** WHEN y2.23's table is complete, THE SYSTEM SHALL use the lowest percentile
+  whose glitch rates on every jittery profile are no higher than P95's plus the run-to-run spread
+  and whose first pixel is lower, confirmed by one more pass on the held-out traces, and P95 when
+  none qualifies; AND when a variant lowers the p95 first pixel on the jittery profiles by more than
+  the spread but raises a glitch rate by more than it, or the held-out pass reverses the choice, the
+  slice SHALL raise an `mr-ask-drew` decision with the table and a recommendation instead of
+  choosing; AND y2.8–y2.16 and y2.20 SHALL be measured on the chosen percentile, and §7 of the
+  movement design and `client/src/net/serverClock.ts` SHALL carry it.
+
+- DoD: y2.1–y2.24 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
