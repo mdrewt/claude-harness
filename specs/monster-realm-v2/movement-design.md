@@ -298,8 +298,10 @@ row's `held = false` is the watcher's signal, and the watcher never continues af
     range checks read the public `character` row (`characters_in_interact_range` in
     `server-module/src/guards.rs`); after `wr261204-x` that row can be up to `TOO_EARLY` (about 3
     tiles, estimate) ahead of the present. A range-gated action (NPC talk and its conversation
-    steps, the tick's live-conversation check, a PvP challenge, a trade, a shop or heal reach) reads
-    both parties' private positions through rule 10's helper. While either
+    steps, a PvP challenge, a trade, a shop or heal reach) reads both parties' private positions
+    through rule 10's helper. The tick's live-conversation check reads them too, and while either
+    party's latest slot starts more than `EFFECT_LEAD_MS` after now it keeps the conversation
+    and does not judge range. While either
     party's latest slot starts more than `EFFECT_LEAD_MS` after now it is refused `"moving"`
     through `log_reject`; otherwise it uses those positions. This is rule 12's timing applied to a check, so no action acts
     on a tile further ahead of the present than a door may. The cost: a walker who presses talk

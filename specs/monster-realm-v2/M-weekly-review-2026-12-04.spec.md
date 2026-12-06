@@ -872,7 +872,7 @@ after: [wr261204-v]
 - **wr261204-p.9:** WHEN a cell switches its link's delay on after both pages join (the original arm
   of p.3), THE SYSTEM SHALL bring the clock within one frame of the true offset less the link's fixed one-way delay by 20 s after the
   switch (the 15 s offset window plus one walk) and keep it there, AND SHALL record when `Delta`
-  returns within p.4's bound.
+  returns within y2.15's bounds.
 - DoD: p.1–p.4, p.6, p.8 and p.9 green; p.3, p.4, p.8 and p.9 measured with the A0 rig and recorded in
   `docs/remote-timeline.md`; `just ci` green. Kill criterion: p.3, p.8 or p.9 missed. The slice then
   parks with the numbers and the decision returns to the operator; nothing drawn has changed. The
@@ -1087,7 +1087,8 @@ after: [wr261204-w]
 - Contract, disconnect and range: movement design §4 rules 10 and 13 (amended 2026-12-06 on
   decision issue monster-realm#963). Range callers: `characters_in_interact_range` (`guards.rs`;
   its callers `pvp.rs` and `trading_session.rs` return the `"moving"` reason), NPC `talk` and its
-  conversation steps (`npc.rs`), the tick's `conversation_is_live` (`movement.rs`), and the reach
+  conversation steps (`npc.rs`), the tick's `conversation_is_live` (`movement.rs`, which keeps a
+  conversation while either party is moving, refusing nothing), and the reach
   checks of `economy.rs` and `raising.rs`.
 - Risk to measure, not assume: two steps accepted inside one tick publish as one two-tile row, which
   `wr261204-w`'s renderer places instead of sliding. x.12 gates it.
@@ -1166,7 +1167,9 @@ after: [wr261204-w]
   trade, a shop or heal reach) is called while either party's latest slot starts more than
   `EFFECT_LEAD_MS` after now, THE SYSTEM SHALL refuse it `"moving"`, AND SHALL never refuse it when
   both parties' latest slots have started, AND otherwise SHALL judge range on both parties' private
-  positions (native-host tests, injected time, one per caller of the range check), AND the A0 rig
+  positions (native-host tests, injected time, one per caller of the range check), AND the tick's
+  live-conversation check SHALL keep a conversation while either party is moving and judge range
+  on private positions otherwise, AND the A0 rig
   SHALL record honest `"moving"` refusals per walk.
 - DoD: x.1–x.16 green; the rig and bot numbers recorded in `docs/remote-timeline.md` and
   `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x.8, x.10–x.12 or x.14 worse
@@ -1178,7 +1181,7 @@ after: [wr261204-w]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/net/connection.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-x]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (ruling M6). Movement design §5, §17 slice
