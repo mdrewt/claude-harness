@@ -786,7 +786,7 @@ after: [wr261204-r]
 - DoD: u.1–u.4 green; zone 0 quiet-at-9+ unchanged; the zone 1 shop, zone-sync and movement e2e
   routes unchanged; `just ci` green.
 
-### wr261204-p — one server clock, fed by write stamps, replaces the interpolation delay
+### wr261204-p — one server clock, fed by write stamps (playback on it waits for wr261204-y2)
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
@@ -797,6 +797,24 @@ after: [wr261204-v]
   (the clock), §7 (`Delta`), §17 slice 1; rulings R11 and R17 of design §1 stand. The change from the
   earlier text: the clock samples write stamps only, never `move_started_at_ms`, which becomes a slot
   time in `wr261204-x` and can lead its write by up to 550 ms.
+- Amended 2026-12-06 from decision issue monster-realm#963 (movement design ruling M8, §6, §17
+  slice 1). The first run parked on the kill criterion (draft PR monster-realm#962, head
+  `ae7c494a`, numbers in its branch's `docs/remote-timeline.md`, "One server clock on write
+  stamps"). This slice now resumes on that branch. The clock merges with the renderer's default
+  left on the adaptive delay; playback on the clock turns on in `wr261204-y2`. What changed:
+  - drawing tick-era rows at their stamps stood still 2.80–3.50 times a walk on the uneven links
+    against 0.62–1.44 (measured), because the server stamps one step in five to seven 400 ms late
+    there; after `wr261204-x` a stamp no longer dates a step, so p.7 moves to `wr261204-y2`, whose
+    absolute gates (y2.8–y2.10) replace it;
+  - p.3 is read against the per-frame wall reference, on cells whose delay is on before the pages
+    join, with the original arm run and reported beside it; p.9 gates the transient after a delay
+    switch with a bound fixed here, before the rerun;
+  - `Delta` is not used for drawing until `wr261204-y2`, so p.4 is recorded here and gated there
+    (y2.15);
+  - p.5's claim ("one jittery walker cannot raise `Delta`") was falsified (measured: p95 17.5 →
+    43.7 ms) and is withdrawn; p.5 is recorded, and `wr261204-y2.16` gates the effect on the other
+    walkers;
+  - p.8 proves that the merge with the default flag changes nothing drawn.
 - Schema: the public column `character.written_at_ms` (the time of the write) — always-serial; the
   appended column is a wire-contract break (raise `PROTOCOL_VERSION` and the oldest served protocol;
   operator choice #873). Measured inventory @ `98bd43f2`: `Character {…}` literals in 22
@@ -804,22 +822,25 @@ after: [wr261204-v]
   your own base.
 - Contract, the clock (design §5 A2, with the sample source changed): one per-connection server-time
   estimate on `performance.now()`, generalising `client/src/net/serverClock.ts`. A sample is a
-  `character` row UPDATE whose `written_at_ms` is not older than the last one sampled; never a
-  subscription insert. `offset = windowed max(stamp − now)` over about 10–20 s, reset fast after N
-  consecutive samples beyond the bound (a clock step, a sleep). `lateness = arrival + offset − stamp`.
-  `Delta = p95(lateness)` over the last 64 samples, rising at once, falling slowly, floored at one
-  frame, capped at `STEP_MS`. The offset is a receive-only estimate, so it reads behind the true
-  offset by the link's fixed (smallest) one-way delay; that bias is the same for every row and
-  cancels in playback.
-- Contract, playback: a row is placed on the server timeline at its `written_at_ms` (today it is
-  placed at its local arrival time), and the renderer reads that timeline at `serverNow − Delta`.
+  tick-written `character` row UPDATE in the zone the watcher draws, whose `written_at_ms` is not
+  older than the last one sampled; never a subscription insert, a zone-changing update or a row of
+  a prefetched or lingering zone. `offset = windowed max(stamp − now)` over about 10–20 s, reset
+  fast after N consecutive samples beyond the bound (a clock step, a sleep).
+  `lateness = arrival + offset − stamp`. `Delta = p95(lateness)` over the last 64 samples, rising at
+  once, falling slowly, floored at one frame, capped at `STEP_MS`. The offset is a receive-only
+  estimate, so it reads behind the true offset by the link's fixed (smallest) one-way delay; that
+  bias is the same for every row and cancels in playback.
+- Contract, playback: the client flag `VITE_MR_REMOTE_PLAYBACK` selects the renderer, and its
+  default is `adaptive`: the per-character jitter EWMA and the 0.5–2.5-step adaptive delay, as on
+  `master`. Its value `clock` places a row on the server timeline at its `written_at_ms` and reads
+  that timeline at `serverNow − Delta − STEP_MS`, as the first run built it; no gate here needs it.
   From `wr261204-x` on, `move_started_at_ms` is a slot time; the renderer does not place rows by it
-  until `wr261204-y2`. The per-character jitter EWMA and the 0.5–2.5-step adaptive delay leave the
-  render path but stay in the tree behind a client flag until `wr261204-z`. The battle countdowns
-  keep working off the same estimate (`client/src/main.ts` and `client/src/shell/battleFrame.ts`
-  pass `performance.now()` instead of `Date.now()`). Amend ARCHITECTURE "Rendering" and DECISIONS
-  "Remote interpolation: adaptive delay; hold, except a bounded continued walk" (its "Rules out a
-  single global interpolation delay" is reversed, with the reason).
+  until `wr261204-y2`. The battle countdowns read the clock (`client/src/main.ts` and
+  `client/src/shell/battleFrame.ts` pass `performance.now()` instead of `Date.now()`). Amend
+  ARCHITECTURE "Rendering" and DECISIONS "Remote interpolation: adaptive delay; hold, except a
+  bounded continued walk": one server clock exists and feeds the countdowns; the render default
+  stays the adaptive delay until `wr261204-y2`, so its "Rules out a single global interpolation
+  delay" is reversed there, not here.
 
 - **wr261204-p.1:** WHEN any writer of a `character` row writes it (the zone tick for a player's
   step, a standing write or an NPC step; `join_game`; `arrive`; a dev placement), THE SYSTEM SHALL
@@ -827,35 +848,55 @@ after: [wr261204-v]
   `server-module/src/movement_tests.rs`).
 
 - **wr261204-p.2:** WHEN the clock is offered a subscription insert, a row whose `written_at_ms` is
-  older than the last sampled one, or a row whose `move_started_at_ms` is up to 550 ms ahead of its
-  `written_at_ms`, THE SYSTEM SHALL leave the offset and `Delta` as a clock fed the write stamps
-  alone would have them (unit tests in `client/src/net/serverClock.test.ts`, injected clock).
+  older than the last sampled one, a row whose `move_started_at_ms` is up to 550 ms ahead of its
+  `written_at_ms`, a zone-changing update, or a row of a zone the watcher does not draw, THE SYSTEM
+  SHALL leave the offset and `Delta` as a clock fed the drawn zone's update stamps alone would have
+  them (unit tests in `client/src/net/serverClock.test.ts`, injected clock).
 
 - **wr261204-p.3:** WHEN the A0 rig of `docs/remote-timeline.md` runs on the local, 100 ms, 150 ms,
-  40–120 ms and 20–140 ms links at 60 and 30 Hz, THE SYSTEM SHALL estimate, after 64 samples, the
-  server clock within one frame (16.7 ms at 60 Hz, 33.3 ms at 30 Hz) of the true offset less the
-  link's fixed one-way delay (0, 100, 150, 40 and 20 ms), the true offset being known because the
-  pages and the server share one machine clock.
+  40–120 ms and 20–140 ms links at 60 and 30 Hz, with each link's delay on before the pages join,
+  THE SYSTEM SHALL estimate, after 64 samples, the server clock within one frame (16.7 ms at 60 Hz,
+  33.3 ms at 30 Hz) of the true offset less the link's fixed one-way delay (0, 100, 150, 40 and
+  20 ms). The true offset is read in every frame as `Date.now() − performance.now()` (the pages and
+  the server share one machine clock; the page's time origin drifts against it on this host). The
+  original arm, with the delay switched on after both pages join, is run and reported beside it.
 
-- **wr261204-p.4:** WHEN the same runs settle, THE SYSTEM SHALL hold `Delta` at or under one frame
-  plus 5 ms on the local, 100 ms and 150 ms links, at or under 90 ms on the 40–120 ms link and at or
-  under 130 ms on the 20–140 ms link.
+- **wr261204-p.4:** WHEN the runs of p.3 settle (after 64 samples and at least 35 s after any delay
+  change, y2.15's return bound), THE SYSTEM SHALL record `Delta`'s median, p95 and largest per cell in
+  `docs/remote-timeline.md` against the bounds `wr261204-y2.15` gates (one frame plus 5 ms on the
+  local, 100 ms and 150 ms links, 90 ms on the 40–120 ms link, 130 ms on the 20–140 ms link).
 
 - **wr261204-p.5:** WHEN the multi-walker test of `wr261204-v.3` runs (15 walking bots, one with
-  40–120 ms of uplink jitter, one watcher on a local link), THE SYSTEM SHALL show the watcher's
-  `Delta` within one frame of its value in the same run without the jittery bot.
+  40–120 ms of uplink jitter, one watcher on a local link), THE SYSTEM SHALL record the watcher's
+  `Delta` with and without the jittery bot (recorded; `wr261204-y2.16` gates the effect).
 
 - **wr261204-p.6:** WHEN a late or bunched pair of rows arrives on a local link, THE SYSTEM SHALL
   return `Delta` to within 5 ms of its prior value within 64 samples and never exceed `STEP_MS`
   (unit test, injected clock).
 
-- **wr261204-p.7:** WHEN measured on every link of p.3, THE SYSTEM SHALL show an A keydown to B first
-  pixel and a held-walk gap no worse than `wr261204-v`'s baseline at the mean and at p95, and no more
-  stand-stills of 50 ms or overshoots per walk than that baseline.
-- DoD: p.1–p.7 green; p.3, p.4, p.5 and p.7 measured with the A0 rig and recorded in
-  `docs/remote-timeline.md`; `just ci` green. Kill criterion: p.3, p.4 or p.7 missed. The slice then
-  does not merge with the new clock on: it parks with the numbers. The true fallback is the adaptive
-  delay, which this slice keeps behind its flag.
+- **wr261204-p.7:** WHEN this slice records its runs, THE SYSTEM SHALL keep the first run's keydown →
+  first pixel, held-walk gap, stand-stills and overshoots with the flag at `clock` in
+  `docs/remote-timeline.md` (recorded, not gated; `wr261204-y2.8`–`y2.10` gate the watcher that
+  replaces this playback).
+
+- **wr261204-p.8:** WHEN the A0 rig runs the local and 40–120 ms links at 60 Hz, 200 walks a cell,
+  with `VITE_MR_REMOTE_PLAYBACK` at its default, THE SYSTEM SHALL show a mean and p95 keydown → B
+  first pixel within 20 ms of `wr261204-v`'s same cell, stand-stills of 50 ms or more per walk no
+  more than the most `wr261204-v` recorded on that link (1.04 local, 1.44 on 40–120 ms), and
+  overshoots per walk no more than `wr261204-v`'s, AND a config unit test SHALL pin the default to
+  `adaptive`. These are reproduction tolerances for an unchanged renderer, not new bounds: 20 ms is
+  `-y2.8`'s 30 Hz allowance, and the stand-still ceiling is the spread `-v` itself recorded between
+  its cells on one link (0.86–1.44 on 40–120 ms).
+
+- **wr261204-p.9:** WHEN a cell switches its link's delay on after both pages join (the original arm
+  of p.3), THE SYSTEM SHALL hold `Delta` at or under `STEP_MS` in every frame, AND SHALL bring the
+  clock within one frame of the true offset less the link's fixed one-way delay by 20 s after the
+  switch (the 15 s offset window plus one walk) and keep it there, AND SHALL record when `Delta`
+  returns within p.4's bound.
+- DoD: p.1–p.9 green; p.3–p.5, p.8 and p.9 measured with the A0 rig and recorded in
+  `docs/remote-timeline.md`; `just ci` green. Kill criterion: p.3, p.8 or p.9 missed. The slice then
+  parks with the numbers and the decision returns to the operator; nothing drawn has changed. The
+  true fallback is `master`'s clock, which the battle countdowns alone feed.
 
 ### wr261204-q — the public intent event and remotes on their owner's timeline (only on a measured go)
 
@@ -1030,7 +1071,7 @@ after: [wr261204-p]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: game-core/src/world.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/movement_tests.rs, server-module/src/tactics_tests.rs, server-module/src/guards.rs, evals/baselines/table-schemas.json, sim-harness/src/bin/movement_vectors.rs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: game-core/src/world.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/movement_tests.rs, server-module/src/tactics_tests.rs, server-module/src/guards.rs, server-module/src/lib.rs, server-module/src/economy.rs, server-module/src/economy_tests.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/npc.rs, server-module/src/npc_tests.rs, server-module/src/pvp_tests.rs, server-module/src/trading_session_tests.rs, evals/baselines/table-schemas.json, sim-harness/src/bin/movement_vectors.rs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-w]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M3, M4). Movement design §4 rules
@@ -1063,6 +1104,18 @@ after: [wr261204-w]
   clears it. The encounter half is `wr261204-l`'s: until then the per-step roll still runs at accept.
   On this slice's kept sender a refused client may resend; x.14 records those refusals and
   `wr261204-x2` gates them at 0.
+- Contract, disconnect and range (movement design §4 rules 10 and 13, amended 2026-12-06 on
+  decision issue monster-realm#963): one "authoritative position" helper returns `pos`, `zone_id`
+  and `facing` from `move_intent`, falling back to the `character` row when no intent row exists
+  or `MOVE_APPLY` is `tick`. `save_last_position` reads it, so a rejoin lands on the private tile;
+  a pending relocation still takes precedence, as today, and a deferred warp is dropped.
+  A disconnect deletes the rows only on the identity's last live connection, as `has_live_session`
+  does today. Every range check reads the helper for both parties: `characters_in_interact_range`
+  (`guards.rs`, used by PvP challenges and trades), NPC `talk` and its conversation steps
+  (`npc.rs`, `in_talk_range`) and the reach checks of `economy.rs` and `raising.rs`. While either
+  party's latest slot starts more than `EFFECT_LEAD_MS` after now, the action is refused
+  `"moving"` through `log_reject`. A cheaper design that meets the same bound is
+  a `plan-delta:`.
 - Risk to measure, not assume: two steps accepted inside one tick publish as one two-tile row, which
   `wr261204-w`'s renderer places instead of sliding. x.12 gates it.
 
@@ -1129,7 +1182,17 @@ after: [wr261204-w]
   the walk that ends on a door tile included, THE SYSTEM SHALL act on the door between 60 ms after
   and 150 ms before the step's slot start, AND in the hostile burst SHALL act no more than 150 ms
   before it, AND SHALL record the `"effect pending"` refusals per walk.
-- DoD: x.1–x.14 green; the rig and bot numbers recorded in `docs/remote-timeline.md` and
+- **wr261204-x.15:** WHEN the last live connection of an identity whose latest accepted step has not
+  yet been published by the tick disconnects, and it joins again, THE SYSTEM SHALL place it on the
+  private tile, not the published one, AND after a whiteout SHALL place it on the relocation's tile,
+  AND with a second connection still live SHALL delete no row (native-host tests in
+  `server-module/src/lifecycle_tests.rs`).
+
+- **wr261204-x.16:** WHEN a range-gated action (NPC talk or a conversation step, a PvP challenge, a
+  trade, a shop or heal reach) is called while either party's latest slot starts more than
+  `EFFECT_LEAD_MS` after now, THE SYSTEM SHALL refuse it `"moving"`, AND otherwise SHALL judge range on both parties' private positions
+  (native-host tests, injected time, one per caller of the range check).
+- DoD: x.1–x.16 green; the rig and bot numbers recorded in `docs/remote-timeline.md` and
   `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x.8, x.10–x.12 or x.14 worse
   than its bound. The slice then merges only with `MOVE_APPLY = tick`, or parks with the numbers. The true
   fallback is `wr261204-w`'s behaviour: the tick drain, with exact stops on even links only and
@@ -1225,21 +1288,27 @@ after: [wr261204-x2]
   private bucket fields on `move_intent` — always-serial; a new wire-contract entry raises
   `PROTOCOL_VERSION` but not the oldest served protocol.
 - Contract: `write_intent` inserts one event per input change as movement design §3 defines a change,
-  never for a steady step; a token bucket per character (3 a second, burst 4) skips an over-budget
-  event and never the input; a stop is always published and still spends a token. The client
+  never for a steady step or a steady bump; a token bucket per character (3 a second, burst 4) skips
+  an over-budget event and never the input; a stop, and the one change that ends a held run, are
+  always published and still spend a token (design §4 rule 7, amended 2026-12-06 on decision issue
+  monster-realm#963, with the run-open flag, `prev_kind`'s steady-bump test and
+  `stepped_since_press` defined there). The client
   subscribes the table per zone like `character` and keeps the newest events per remote in the store.
   Amend DECISIONS "Movement intent is private; the tick publishes it" (the event is the one public
   accept-time write besides a warp's `arrive`).
 
 - **wr261204-y.1:** WHEN an input is accepted, THE SYSTEM SHALL insert a `move_event` for the first
-  move after rest, a move whose kind or direction differs from the previous one, a turn, a bump, a
-  jump and a stop (`StopReleased` only if a step was accepted since the press), AND SHALL insert none
-  for a steady step, a refused input or a tap-turn followed by a release (native-host tests in
+  move after rest, a move whose kind or direction differs from the previous one, a turn, the first
+  bump of a run, a jump and a stop (`StopReleased` only while `stepped_since_press` is set, so a
+  facing-direction tap publishes its stop), AND SHALL insert none for a steady step, a steady bump,
+  a refused input or a tap-turn followed by a release (native-host tests in
   `server-module/src/movement_tests.rs`, one per case).
 
 - **wr261204-y.2:** WHEN a character causes more than 3 events a second beyond a burst of 4, THE
-  SYSTEM SHALL skip the over-budget events that are not stops, apply every input all the same, and
-  publish every stop (native-host test: 20 alternating taps inside one second).
+  SYSTEM SHALL skip the over-budget events that are not exempt, apply every input all the same, and
+  publish every stop and every change that ends a held run (native-host tests: 20 alternating taps
+  inside one second; 3 s held into a wall emits one `Bump`, and the `Turn` and the first `Move` away
+  after it are both published; Step → release → `Face(d′)` publishes one exempt event).
 
 - **wr261204-y.3:** WHEN an event is inserted, THE SYSTEM SHALL set `from` and `from_slot_ms` to the
   tile and slot time the change begins at, `prev_dir` to the direction of the run that reached
@@ -1254,7 +1323,10 @@ after: [wr261204-x2]
   6.5 KB/s per subscriber at 15 of 50 walking and at most 19 KB/s at 48 of 50, AND SHALL record the
   public commits per second and the bytes with 48 tap-walking bots (recorded for movement design §14
   item 10; not gated).
-- DoD: y.1–y.5 green; y.5 recorded in `docs/remote-timeline.md`; `just ci` green. Kill criterion:
+- **wr261204-y.6:** WHEN any sequence of inputs is accepted, THE SYSTEM SHALL publish no more exempt
+  events (stops and run-ending changes) in any window than `Step`s accepted in it (a native-host
+  property test, a rolling-key staircase among the cases).
+- DoD: y.1–y.6 green; y.5 recorded in `docs/remote-timeline.md`; `just ci` green. Kill criterion:
   y.5's byte bound missed. The slice then does not merge: it parks with the numbers, and the movement
   design is re-planned before `wr261204-y2`. The true fallback is `wr261204-x2`'s behaviour: no
   events, a watcher that learns every change from the tick row.
@@ -1273,7 +1345,10 @@ after: [wr261204-y]
   clock and an optional injected stop bound (a tile on the path; `wr261204-m` supplies it), and
   returns the drawn position at a render time. It holds the schedule, continuation, change-event,
   stop, expiry and withdrawal rules of movement design §6. A client render flag selects it; with the
-  flag off the renderer is `wr261204-w`'s. The clock also samples an event's `accepted_at_ms`.
+  flag off the renderer is `wr261204-w`'s. Playback on the server clock turns on here
+  (`wr261204-p` merged it with the adaptive delay drawing). The clock keeps sampling only the drawn
+  zone's tick-row `written_at_ms` (design §6, amended 2026-12-06 on decision issue
+  monster-realm#963); event stamps join only if y2.17's comparison shows them no later.
   `__game().why(id)` gains the known moves, the implied tile, what set `held`, the stamps, `Delta`
   and each move's scheduled start and duration. Amend DECISIONS "Remote interpolation: adaptive
   delay; hold, except a bounded continued walk" (replaced) and ARCHITECTURE "Rendering".
@@ -1304,9 +1379,11 @@ after: [wr261204-y]
   dropped SHALL never draw more than one tile past the newest row's tile and SHALL come to rest on it
   (unit tests in `client/src/render/remoteTimeline.test.ts`).
 
-- **wr261204-y2.6:** WHEN the clock is offered an event's `accepted_at_ms` or a row's
-  `written_at_ms`, THE SYSTEM SHALL sample it, AND SHALL never sample `from_slot_ms` or
-  `move_started_at_ms` (unit tests in `client/src/net/serverClock.test.ts`).
+- **wr261204-y2.6:** WHEN the clock is offered a drawn-zone row update's `written_at_ms`, THE SYSTEM
+  SHALL sample it, AND SHALL never sample `from_slot_ms`, `move_started_at_ms` or, unless y2.17
+  shows event stamps no later than the tick rows', an event's `accepted_at_ms` (unit tests in
+  `client/src/net/serverClock.test.ts`; the builder records which branch y2.17 decided and the
+  tests pin that branch).
 
 - **wr261204-y2.7:** WHEN `__game().why(id)` is called for a remote, THE SYSTEM SHALL report the
   known moves, the implied tile, what set `held`, the stamps, `Delta`, each move's scheduled start
@@ -1345,11 +1422,31 @@ after: [wr261204-y]
 - **wr261204-y2.14:** WHEN the A0 rig runs the 250 ms each way row, THE SYSTEM SHALL record its first
   pixel, stand-stills and recoils in `docs/remote-timeline.md` (movement design §10: links slower
   than 150 ms each way are reported, not gated).
-- DoD: y2.1–y2.14 green; y2.8–y2.14 measured with the A0 rig and recorded in
+- **wr261204-y2.15:** WHEN the runs of `wr261204-p.3` settle, THE SYSTEM SHALL hold `Delta` at or
+  under one frame plus 5 ms on the local, 100 ms and 150 ms links, 90 ms on the 40–120 ms link and
+  130 ms on the 20–140 ms link (the bounds `wr261204-p.4` recorded), AND after a delay switch
+  (`wr261204-p.9`'s arm) SHALL bring it back within them by 35 s after the switch (the clock's
+  20 s, plus 64 samples at 5 a second = 12.8 s, plus about two seconds for `Delta`'s slow fall;
+  a miss here is the finding that the fall is slower than that).
+
+- **wr261204-y2.16:** WHEN the fifteen-walker test runs on this build with 1 and then 3 walkers on
+  40–120 ms uplinks, and with 1 hostile walker on a 20–400 ms uplink sending at the seq-guard and
+  bucket limits, THE SYSTEM SHALL draw the undelayed walkers on the local watcher with no excess
+  stand-still and no recoil of 3 px or more (design §16; the 3-walker and hostile rows are the
+  crowd and hostile checks the 2026-12-06 synthesis attached to withdrawing the downlink-only
+  claim, accepted under ruling M8).
+
+- **wr261204-y2.17:** WHEN the A0 rig runs before the gates of this slice, THE SYSTEM SHALL record in
+  `docs/remote-timeline.md` the watcher's `Delta` with the jittery walker's delay on its uplink only,
+  on its downlink only, and with that walker in another zone; the lateness of event
+  `accepted_at_ms` stamps beside the tick rows' in one session; and the extra stand at each corner
+  of a rolling-key staircase (design §10) (recorded, not gated).
+- DoD: y2.1–y2.17 green; y2.8–y2.17 measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
-  criterion: any of y2.8–y2.13 missed, or the rig and the models differing by more than 2× on
+  criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
-  numbers, and the movement design is re-planned before `wr261204-z`. The true fallback is
+  numbers, and the movement design is re-planned before `wr261204-z`. A miss of y2.15 alone parks
+  the slice and returns the decision to the operator (design §17, slice 6). The true fallback is
   `wr261204-w`'s renderer on tick rows: exact stops on even links, the events unused, the response
   time of the tick rows.
 
