@@ -10,7 +10,10 @@ in `wr261204-y2` (§6, §17); `Delta` is no longer claimed to be downlink-only (
 ends a held walk is never skipped by the bucket (§4 rule 7); disconnect and range checks are stated
 as the code needs them after `wr261204-x` (§4 rules 10, 11 and 13); a reconnect resets the
 sender, the own step onto a door is drawn before the swap (§5); render time never runs backward
-and a two-tile row is back-dated (§6); the count is 36 (§11).
+and a two-tile row is back-dated (§6); the count is 36 (§11). Amended again 2026-12-06 (operator, in
+session): the render target keeps monster-realm#967's 10 ms flat buffer, which raises the first-pixel
+bounds by 10 ms (§16), and `Delta`'s percentile (P75, P90 or P95, P95 until then) is chosen by a
+controlled experiment on deterministic link traces in `wr261204-y3` (§6, §7, §17).
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -383,7 +386,8 @@ owed-inputs list.
   walker-second they would tie the 64-sample window to the zone's population (estimate).
   - `offset` = a windowed maximum of stamp − local time, as the earlier record's A2 defines it.
     `lateness` = arrival + `offset` − stamp. `Delta` = p95 of `lateness` over 64 samples; it rises
-    at once and falls slowly; floor one frame, cap `STEP_MS`.
+    at once and falls slowly; floor one frame, cap `STEP_MS`. The percentile is one constant, P95
+    until `wr261204-y3` chooses between P75, P90 and P95 by the rule of y3.3.
   - The offset is a receive-only estimate. It reads behind the true offset by the link's smallest
     one-way delay; the bias is the same for every row and cancels in playback.
   - `Delta` is the shared delivery lateness of the zone's tick rows, not this watcher's downlink
@@ -400,8 +404,9 @@ owed-inputs list.
     smoothed state with the offset to speed this up; it is not adopted. y2.15 allows 35 s, looser
     than the synthesis's estimate of the clock's return (about 17 s), and the 100 and 150 ms links
     are the foreseeable miss. A miss returns to the operator (R3: stated, not hidden).
-  - Render time `t` targets `serverNow − Delta` for `wr261204-y2`'s slot-dated moves, and never
-    decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
+  - Render time `t` targets `serverNow − Delta − INTERP_FLAT_BUFFER_MS` (10 ms, the lead
+    monster-realm#967 added to the adaptive delay; y2.21) for `wr261204-y2`'s slot-dated moves, and
+    never decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
     then runs at 0.9 of wall time until it meets the target, and at 1/0.9 when it is behind it after
     a fall, never crossing it. A forward target step larger than `STEP_MS` (a long stall's end) is
     taken at once. A move that starts late is still drawn at `COMPRESS`, but the two never stack:
@@ -468,7 +473,8 @@ owed-inputs list.
 | `EFFECT_LEAD_MS` | 150 ms | ruling M7: a door or an encounter acts at most this long before its slot | effect lead on the stall rows and the hostile burst |
 | `EFFECT_SEND_LEAD_MS` | 100 ms | the client holds an effect step back before the server has to defer it; 50 ms of margin for the estimate's error (model) | deferral share; own pause |
 | `CONTINUE_TILES` | 1 | ruling M2 | recoil maximum |
-| `Delta` | p95 of 64, one frame … `STEP_MS` | the approved clock, on tick-row write stamps | `Delta` per link (`wr261204-p` records, `wr261204-y2` gates); the crowd row (§16) |
+| `Delta` | p95 of 64 (`DELTA_PERCENTILE`), one frame … `STEP_MS` | the approved clock, on tick-row write stamps | `Delta` per link (`wr261204-p` records, `wr261204-y2` gates); the crowd row (§16); the percentile by y3.3 |
+| `INTERP_FLAT_BUFFER_MS` | 10 ms | the operator's lead for a late final row (monster-realm#967); fixed at 10 ms in `-y2` and `-y3`, its own tuning deferred | y2.8's first-pixel bounds (10 ms above the model) |
 | Unsettled cap | 2 `Step` calls | three in flight measured NO-GO (`wr261204-n`) | own-avatar numbers |
 
 ## 8. Bandwidth and commit rate
@@ -820,7 +826,7 @@ Each is measured on the rig and can fail there.
 | Honest play is never refused `"too early"` | any `"too early"` in an honest row, the "stall, then a turn" row included |
 | Events are self-sufficient | a turn drawn from a tile other than its `from`, or a watcher's end tile that differs from the walker's |
 | The allowance does not show as acceleration | a compressed share above 45% on a jittery link, or any compressed move on an even link |
-| A change reaches the watcher in one transit plus `Delta` | at 60 Hz, a mean keydown → first pixel over 30 ms local, 235 ms at 100 ms, 335 ms at 150 ms or 185 ms on the uneven links, or a p95 over 240 ms on 40–120 ms or 270 ms on 20–140 ms (20 ms more at 30 Hz) |
+| A change reaches the watcher in one transit plus `Delta` | at 60 Hz, a mean keydown → first pixel over 40 ms local, 245 ms at 100 ms, 345 ms at 150 ms or 195 ms on the uneven links, or a p95 over 250 ms on 40–120 ms or 280 ms on 20–140 ms (20 ms more at 30 Hz; each 10 ms above the model's margin for the flat buffer, §7) |
 | A door or an encounter acts at most 150 ms early | an effect lead outside −60 to 150 ms in any stall row, on any link, at 30 or 60 Hz, a walk that ends on a door tile included; or over 150 ms in a hostile burst of 8 steps 20 ms apart |
 | The client's hold keeps honest play clear of the server's deferral | any `"effect pending"` refusal in an honest row; or more than 2% of honest effect steps deferred, the second step sent before a stall excepted (model: 0–1%; if it fails the estimate is leaking lead, and the margin is raised) |
 | The hold costs one short pause and nothing in ordinary play | an own pause over 300 ms before an effect step after a stall; or any added own stand-still in ordinary walks on the 40–120 ms or 20–140 ms link |
@@ -876,6 +882,10 @@ kill criterion has a real way back.
    client half of `wr261204-q`. Playback on the clock turns on here, with render time that never
    runs backward and two-tile rows back-dated (§6). Gate: §16, y2.15 (`Delta`'s bounds) and y2.16
    (the crowd). Kill: the watcher flag off; a miss of y2.15 alone returns to the operator.
+   Before it, independent of the chain: **`wr261204-y1` — recorded link traces** (tooling: a
+   capture client, the trace format, seeded transforms). After it: **`wr261204-y3` — `Delta`'s
+   percentile** chosen by a paired experiment on deterministic traces (y3.3's rule); no kill of
+   its own, a re-gated miss reverts to P95.
 7. **`wr261204-l` — the encounter countdown,** rewritten under its id for apply-at-accept, its
    approved intent kept: the accepting reducer runs the countdown and is the only writer of the
    budget; the tick writes the public hint; a fire emits `Stop{Encounter}` through `-y`'s event;
