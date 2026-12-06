@@ -1388,66 +1388,91 @@ after: []
 
 - Added 2026-12-06 (operator, in session). Tooling only: no client, server or schema change. It
   gives `wr261204-y2`'s percentile experiment (y2.22–y2.24) recorded link behaviour from real
-  connections, captured on the operator's machine, plus seeded transforms for variety. Rig delays
-  stay deterministic: a recording is captured once, committed, and replayed by time.
-- Contract: a trace file (JSON) holds a header (label, network kind, the side it was taken on,
-  time-of-day bucket, route label such as "near", "cross-continent" or "overseas", send rate,
-  duration, tool version, the machine's load, and for a derived trace its source's SHA-256, the
-  transform, its parameters and seed) and rows of (ms since start, delay in ms), one file per
-  direction. It holds no IP address, host name or wall-clock time. The format, the
+  connections, captured on the operator's machine against public endpoints (no server of ours to
+  host), plus seeded transforms for variety. Rig delays stay deterministic: a recording is
+  captured once, committed, and replayed by time.
+- Contract, the trace: a JSON file with a header (label, network kind, the side it was taken on,
+  time-of-day bucket, route label such as "near", "cross-continent" or "overseas", capture mode,
+  send rate, duration, tool version, the machine's load, the counts of skipped sends and of
+  reconnects, optionally a speed test's idle latency, jitter and loaded latency as numbers, and for
+  a derived trace its source's SHA-256, the transform, its parameters and seed) and rows of (ms
+  since start, delay in ms), one file per direction. It holds no IP address, host name, URL or
+  wall-clock time: the endpoint is given on the command line and never written.
+- Contract, the code: plain Node 24 with no dependencies (built-in `https` keep-alive agents and
+  the global `WebSocket`), so the same files run on Windows and inside WSL. The format, the
   round-trip-to-one-way conversion, the in-order lane and the transforms live in
-  `scripts/net-profiles.mjs`; the capture client in `scripts/net-capture.mjs`; a minimal echo
-  server, for the operator to run in chosen regions, in `scripts/net-echo.mjs`. All are plain
-  Node with no dependencies, so the same files run on Windows and inside WSL.
+  `scripts/net-profiles.mjs`; the capture client in `scripts/net-capture.mjs`; a local echo server
+  (HTTP and WebSocket) in `scripts/net-echo.mjs`, which the tests use and the operator may run if
+  no public endpoint suits.
+- Capture modes. HTTP (the default): a small request timed from its write to the response's first
+  byte over connections kept open, a pool of several so that at the set rate a slow round trip
+  (300 ms overseas at 10 a second) never holds back the next send; one request in flight per
+  connection; connections opened and warmed before timing starts. Its endpoints are public
+  regional ones (cloud providers' per-region ping or health URLs, such as the ones latency
+  comparison sites time), chosen at capture time for the three routes. WebSocket: messages to a
+  public echo service, used only if one is up and documented on the day. Request handling at the
+  far end adds about a millisecond, far below the jitter measured. Either mode keeps to about 10
+  requests a second, one session at a time, stops on a refusal or rate-limit response, and is used
+  within the endpoint's published terms, which the operator checks before recording.
 - Recording is the operator's, after this slice merges, by the runbook `docs/net-capture.md`, and
   its traces are committed under `client/e2e/net-profiles/recorded/` by a later doc-and-data PR.
   The matrix: the router's Wi-Fi and a mobile hotspot; peak hours and after midnight; one session
   per network with a large download or upload running (a filled queue is the main real cause of
   a latency ramp); three routes (near the game host, cross-continent, overseas); the Windows side
   and the WSL side. Every session is recorded on its own, one after another (sequentially), at
-  about 10 messages a second for about 5 minutes (about 3,000 round trips, enough for a p95), so a
+  about 10 requests a second for about 5 minutes (about 3,000 round trips, enough for a p95), so a
   time window of 2 networks × 3 routes × 2 sides takes about an hour; within a window the order
   alternates (Windows then WSL, then the reverse) so a drift in conditions does not line up with
-  one side. The same matrix repeated on a second day is the held-out set.
+  one side. A speed test (Speedtest or Cloudflare's, in the browser) at the start of each window
+  labels its conditions; its numbers go in the header, and it is never the recording. The same
+  matrix repeated on a second day is the held-out set.
 - What counts as independent (the runbook and y2.22 state it): each sequential session is its own
   sample, but sessions of one network × time-of-day cell share their conditions, so the matrix
   covers four conditions sampled several times each, not twenty-four conditions; a WSL-side trace
   includes WSL's own network overhead, which a player's browser does not have, so it is kept as a
   labelled, slightly pessimistic sample, and that overhead is estimated by comparing the two
   sides' distributions (sequential sessions cannot measure it exactly); a transform of a tuning
-  trace is never a held-out trace. Echo endpoints: the operator's own small server in
-  each region (preferred, `scripts/net-echo.mjs`), or public WebSocket echo services checked at
-  capture time and used within their terms, at the rate above and one session at a time.
+  trace is never a held-out trace.
 
-- **wr261204-y1.1:** WHEN the capture client runs against an echo endpoint at a set rate, THE SYSTEM
-  SHALL send small WebSocket messages at that rate, time each round trip on a monotonic clock,
-  and write a trace whose header and rows match the contract and contain no IP address, host name
-  or wall-clock time (node test against a local `scripts/net-echo.mjs`).
+- **wr261204-y1.1:** WHEN the capture client runs in HTTP mode at a set rate, THE SYSTEM SHALL send
+  one request per period over a pool of kept-open, pre-warmed connections, never more than one in
+  flight on a connection, time each from its write to the response's first byte on a monotonic
+  clock, and count as skipped (never delay) a send that finds no free connection, AND SHALL stop
+  on a refusal or rate-limit response (node tests against `scripts/net-echo.mjs`, including one
+  whose responses are held longer than the period and one that answers 429).
 
-- **wr261204-y1.2:** WHEN a round-trip trace is converted to one-way delays, THE SYSTEM SHALL take
+- **wr261204-y1.2:** WHEN the capture client runs in WebSocket mode against an echo endpoint, THE
+  SYSTEM SHALL send small messages at the set rate and time each round trip on a monotonic clock,
+  AND in either mode SHALL write a trace whose header and rows match the contract, with the
+  endpoint, every address and every wall-clock time absent (node test against
+  `scripts/net-echo.mjs`).
+
+- **wr261204-y1.3:** WHEN a round-trip trace is converted to one-way delays, THE SYSTEM SHALL take
   each round trip less the session's minimum as the variation, split it between the directions by
   a named rule (half each, all on the uplink, or all on the downlink) recorded in the header, and
   give byte-identical output for the same input and rule (node tests).
 
-- **wr261204-y1.3:** WHEN a transform (scale the variation, shift the base, stretch or compress time,
+- **wr261204-y1.4:** WHEN a transform (scale the variation, shift the base, stretch or compress time,
   splice segments of two traces, inject a stall or a step at a given time) is applied with a seed,
   THE SYSTEM SHALL write a trace whose header names the source's SHA-256, the transform, its
   parameters and seed, AND the same source, transform, parameters and seed SHALL give a
   byte-identical file (node tests).
 
-- **wr261204-y1.4:** WHEN the lane replays a trace, THE SYSTEM SHALL take each message's delay by
+- **wr261204-y1.5:** WHEN the lane replays a trace, THE SYSTEM SHALL take each message's delay by
   the time since the lane started, never by message count, and never let a message pass the one
   ahead of it (node tests with an injected clock).
 
-- **wr261204-y1.5:** WHEN the node suite runs, THE SYSTEM SHALL fail on any committed file under
-  `client/e2e/net-profiles/` that holds an IPv4 or IPv6 address, a host name or an ISO date-time,
-  or whose header lacks a field of the contract (node test over the directory).
+- **wr261204-y1.6:** WHEN the node suite runs, THE SYSTEM SHALL fail on any committed file under
+  `client/e2e/net-profiles/` that holds an IPv4 or IPv6 address, a host name, a URL or an ISO
+  date-time, or whose header lacks a required field of the contract (node test over the
+  directory).
 
-- **wr261204-y1.6:** WHEN `docs/net-capture.md` is read, THE SYSTEM SHALL give the session matrix,
-  its sequential order and the alternation of sides within a window, the echo-server setup, the rate and duration, the
-  independence rules above and the commands that turn a session into committed traces (MANUAL:
-  the operator follows it once on one network and confirms).
-- DoD: y1.1–y1.5 green; y1.6 confirmed; `just ci` green.
+- **wr261204-y1.7:** WHEN `docs/net-capture.md` is read, THE SYSTEM SHALL give the session matrix,
+  its sequential order and the alternation of sides within a window, installing Node 24 on Windows,
+  how to choose and check the three regional endpoints and their terms, the speed-test label, the
+  rate and duration, the independence rules above and the commands that turn a session into
+  committed traces (MANUAL: the operator follows it once on one network and confirms).
+- DoD: y1.1–y1.6 green; y1.7 confirmed; `just ci` green.
 
 ### wr261204-y2 — a watcher draws dated moves with a one-tile continuation
 
