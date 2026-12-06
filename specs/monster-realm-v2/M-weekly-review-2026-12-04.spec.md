@@ -1403,14 +1403,19 @@ after: []
   its traces are committed under `client/e2e/net-profiles/recorded/` by a later doc-and-data PR.
   The matrix: the router's Wi-Fi and a mobile hotspot; peak hours and after midnight; one session
   per network with a large download or upload running (a filled queue is the main real cause of
-  a latency ramp); three routes at once per session (near the game host, cross-continent,
-  overseas); about 10 messages a second for about 10 minutes; the same matrix repeated on a second
-  day for the held-out set. Every session runs on the Windows side and inside WSL at the same
-  time.
-- What counts as independent (the runbook and y2.22 state it): the two WSL sides of one session
-  are one network sample, and the WSL side is a calibration of the jitter WSL adds, not a sample;
-  routes in one session share the access link, so they are variants of one session; a transform
-  of a tuning trace is never a held-out trace. Echo endpoints: the operator's own small server in
+  a latency ramp); three routes (near the game host, cross-continent, overseas); the Windows side
+  and the WSL side. Every session is recorded on its own, one after another (sequentially), at
+  about 10 messages a second for about 5 minutes (about 3,000 round trips, enough for a p95), so a
+  time window of 2 networks × 3 routes × 2 sides takes about an hour; within a window the order
+  alternates (Windows then WSL, then the reverse) so a drift in conditions does not line up with
+  one side. The same matrix repeated on a second day is the held-out set.
+- What counts as independent (the runbook and y2.22 state it): each sequential session is its own
+  sample, but sessions of one network × time-of-day cell share their conditions, so the matrix
+  covers four conditions sampled several times each, not twenty-four conditions; a WSL-side trace
+  includes WSL's own network overhead, which a player's browser does not have, so it is kept as a
+  labelled, slightly pessimistic sample, and that overhead is estimated by comparing the two
+  sides' distributions (sequential sessions cannot measure it exactly); a transform of a tuning
+  trace is never a held-out trace. Echo endpoints: the operator's own small server in
   each region (preferred, `scripts/net-echo.mjs`), or public WebSocket echo services checked at
   capture time and used within their terms, at the rate above and one session at a time.
 
@@ -1439,7 +1444,7 @@ after: []
   or whose header lacks a field of the contract (node test over the directory).
 
 - **wr261204-y1.6:** WHEN `docs/net-capture.md` is read, THE SYSTEM SHALL give the session matrix,
-  the run on both sides of WSL at once, the echo-server setup, the rate and duration, the
+  its sequential order and the alternation of sides within a window, the echo-server setup, the rate and duration, the
   independence rules above and the commands that turn a session into committed traces (MANUAL:
   the operator follows it once on one network and confirms).
 - DoD: y1.1–y1.5 green; y1.6 confirmed; `just ci` green.
@@ -1605,12 +1610,12 @@ after: [wr261204-y, wr261204-y1]
   or Pareto tail), bursty (a two-state good/bad link whose bad periods last seconds), ramp (latency
   climbing over seconds and draining back), loss stall (one direction held 200–400 ms, then
   released in order, as a TCP retransmission does), step (the base latency jumping and staying),
-  and recorded (the operator's sessions by `wr261204-y1`'s runbook under
-  `client/e2e/net-profiles/recorded/`, Windows-side traces only, the WSL side kept as a
-  calibration, plus seeded transforms of them; reported, not gated, if none are committed when this
-  slice runs). Held-out traces come from sessions the tuning never used (the second recording
-  day; if there is none, one route held out, stated as the weaker split), and a transform of a
-  tuning trace is never held out. The links of
+  and recorded (the operator's sequential sessions by `wr261204-y1`'s runbook under
+  `client/e2e/net-profiles/recorded/`, Windows-side and WSL-side traces both, labelled, plus
+  seeded transforms of them; reported, not gated, if none are committed when this slice runs).
+  Held-out traces come from sessions the tuning never used: the second recording day, or, if there
+  is none, whole sessions chosen before tuning starts (one or two from each network × time-of-day
+  cell), stated as the weaker split; a transform of a tuning trace is never held out. The links of
   `wr261204-v` (none, 100, 150 and 250 ms each way; 40–120 and 20–140 ms) keep their per-message
   definition, with the seed in the run log, so the bounds of y2.8–y2.16 keep their meaning.
 
