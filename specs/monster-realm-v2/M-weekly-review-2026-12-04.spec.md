@@ -804,6 +804,13 @@ after: [wr261204-v]
   on the adaptive delay; playback on the clock, and the gates on `Delta` and on what the watcher
   draws, move to `wr261204-y2`. The first run's p.5 (falsified, design §6) and p.7 numbers stay
   recorded on that branch; both ids are retired.
+- Ruled 2026-12-06 on decision issue monster-realm#964: the resume (draft PR monster-realm#962,
+  head `38f8365d`) parked again on the kill criterion. p.3 and p.9 missed the one-frame bound only
+  at 60 Hz on the 40–120 ms and 20–140 ms links (worst −23 ms against ±16.7 ms; numbers in
+  `docs/remote-timeline.md`, "One server clock on write stamps"). The operator accepted them as
+  met for this slice: only the battle countdowns read the clock, nothing drawn changes (p.8), and
+  the slice merges as built. The one-frame bound on every link moves to `wr261204-y2.20`, where
+  playback first depends on the clock.
 - Schema: the public column `character.written_at_ms` (the time of the write) — always-serial; the
   appended column is a wire-contract break (raise `PROTOCOL_VERSION` and the oldest served protocol;
   operator choice #873). Measured inventory @ `98bd43f2`: `Character {…}` literals in 22
@@ -874,7 +881,7 @@ after: [wr261204-v]
   switch (the 15 s offset window plus one walk) and keep it there, AND SHALL record when `Delta`
   returns within y2.15's bounds.
 - DoD: p.1–p.4, p.6, p.8 and p.9 green; p.3, p.4, p.8 and p.9 measured with the A0 rig and recorded in
-  `docs/remote-timeline.md`; `just ci` green. Kill criterion: p.3, p.8 or p.9 missed. The slice then
+  `docs/remote-timeline.md`; `just ci` green (p.3 and p.9 as ruled on monster-realm#964 above). Kill criterion: p.3, p.8 or p.9 missed. The slice then
   parks with the numbers and the decision returns to the operator; nothing drawn has changed. The
   true fallback is `master`'s clock, which the battle countdowns alone feed.
 
@@ -1453,11 +1460,20 @@ after: [wr261204-y]
   tiles from the drawn position after back-dating (unit tests in
   `client/src/render/remoteTimeline.test.ts`), AND the A0 rig SHALL record placed steps per walk on
   every link.
-- DoD: y2.1–y2.19 green; y2.8–y2.17 and y2.19's rig record measured with the A0 rig and recorded in
+
+- **wr261204-y2.20:** WHEN the A0 rig runs the cells of `wr261204-p.3` and `wr261204-p.9` with
+  playback on the clock, THE SYSTEM SHALL hold the clock within one frame (16.7 ms at 60 Hz,
+  33.3 ms at 30 Hz) of the true offset less the link's fixed one-way delay on every cell and in
+  every run, after 64 samples (delay on before join) and from 20 s after the switch (delay on
+  after join), and record the numbers beside `wr261204-p`'s. The estimator in
+  `client/src/net/serverClock.ts` may change to meet it (decision issue monster-realm#964: the
+  60 Hz jittery-link miss of `wr261204-p` was accepted there only because no playback read the
+  clock); y2.6's sample rule stands.
+- DoD: y2.1–y2.20 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
-  numbers, and the movement design is re-planned before `wr261204-z`. A miss of y2.15 alone parks
+  numbers, and the movement design is re-planned before `wr261204-z`. A miss of y2.15 or y2.20 alone parks
   the slice and returns the decision to the operator (design §17, slice 6). The true fallback is
   `wr261204-w`'s renderer on tick rows: exact stops on even links, the events unused, the response
   time of the tick rows.
