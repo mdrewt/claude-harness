@@ -1202,7 +1202,7 @@ after: [wr261204-w]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-x]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (ruling M6). Movement design §5, §17 slice
@@ -1218,7 +1218,12 @@ after: [wr261204-x]
   is `wr261204-m`'s. The own chain dates its predicted moves with
   the wasm `next_slot`, `ALLOW_MS` and `TURN_MS` included. A client flag selects this sender; the
   ack-paced sender, its slow-link step, the owed inputs and the divergence re-issue stay in the tree
-  behind it until `wr261204-z`. Amend DECISIONS "Held keys: commit threshold and warp continuity"
+  behind it until `wr261204-z`. Added 2026-12-06 (decision issue monster-realm#963, movement
+  design §5): a new connection clears the unsettled count and the effect-lead estimate's samples,
+  and sends one `release_move` after a rejoin that found its rows alive unless a press has gone
+  out; the own zone swap (`switchZone` from `onOwnWarp`) and an encounter's battle intro wait for
+  the predicted slide onto that tile to end plus one frame, capped at `STEP_MS` + `TURN_MS` + two
+  frames after the row arrives, and a press made meanwhile is replayed once at release. Amend DECISIONS "Held keys: commit threshold and warp continuity"
   (the cadence sender replaces one in flight plus the slow-link step; `TURN_MS`).
 
 - **wr261204-x2.1:** WHEN the own predicted slide ends while a direction has been held for
@@ -1266,9 +1271,20 @@ after: [wr261204-x]
 - **wr261204-x2.10:** WHEN a door step follows a 1 s stall, THE SYSTEM SHALL pause the own avatar
   before it for at most 300 ms, AND in ordinary walks with no stall on the 40–120 ms and 20–140 ms
   links SHALL show no more own stand-stills of 50 ms per walk than `wr261204-x` recorded.
-- DoD: x2.1–x2.10 green; the rig numbers recorded in `docs/remote-timeline.md` and
-  `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x2.2–x2.5, x2.7, x2.9 or
-  x2.10 worse than its bound. The slice then merges only with the sender flag on the ack-paced sender, or parks with
+- **wr261204-x2.11:** WHEN the connection drops with one or two `Step` calls unsettled and a new
+  connection joins, THE CLIENT SHALL send the next held step on the first frame its slide rule
+  allows, AND when the rejoin finds the old session's rows alive with no press sent yet SHALL call
+  `release_move` exactly once (vitests in `client/src/shell/movement.test.ts` and
+  `client/src/main.reconnectStack.test.ts`, injected connection).
+
+- **wr261204-x2.12:** WHEN the own step lands on a warp tile or rolls an encounter, THE SYSTEM SHALL
+  draw the own slide onto that tile to its end before the map swaps or the battle intro starts,
+  never holding longer than the cap, AND a press made during the hold SHALL be replayed once
+  (vitest with an injected clock; A0 rig door rows on the local and 150 ms links at 30 and 60 Hz:
+  the fraction of the slide drawn before the swap recorded, at least 0.9 in every walk).
+- DoD: x2.1–x2.12 green; the rig numbers recorded in `docs/remote-timeline.md` and
+  `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x2.2–x2.5, x2.7, x2.9,
+  x2.10 or x2.12 worse than its bound. The slice then merges only with the sender flag on the ack-paced sender, or parks with
   the numbers. The true fallback is `wr261204-x`'s behaviour: steps applied at accept, sent one at a
   time on the own row's ack.
 
@@ -1348,7 +1364,11 @@ after: [wr261204-y]
   flag off the renderer is `wr261204-w`'s. Playback on the server clock turns on here
   (`wr261204-p` merged it with the adaptive delay drawing). The clock keeps sampling only the drawn
   zone's tick-row `written_at_ms` (design §6, amended 2026-12-06 on decision issue
-  monster-realm#963); event stamps join only if y2.17's comparison shows them no later.
+  monster-realm#963); event stamps join only if y2.17's comparison shows them no later. Render time
+  targets `serverNow − Delta` and never decreases: it runs at 0.9 or 1/0.9 of wall time toward the
+  target without crossing it, takes a forward step over `STEP_MS` at once, and never stacks with
+  `COMPRESS`. A straight row k tiles ahead makes the k − 1 moves before it known, dated back by
+  `STEP_MS` each (design §6).
   `__game().why(id)` gains the known moves, the implied tile, what set `held`, the stamps, `Delta`
   and each move's scheduled start and duration. Amend DECISIONS "Remote interpolation: adaptive
   delay; hold, except a bounded continued walk" (replaced) and ARCHITECTURE "Rendering".
@@ -1441,7 +1461,19 @@ after: [wr261204-y]
   on its downlink only, and with that walker in another zone; the lateness of event
   `accepted_at_ms` stamps beside the tick rows' in one session; and the extra stand at each corner
   of a rolling-key staircase (design §10) (recorded, not gated).
-- DoD: y2.1–y2.17 green; y2.8–y2.17 measured with the A0 rig and recorded in
+- **wr261204-y2.18:** WHEN `Delta` rises or falls by any amount up to `STEP_MS` in one frame, at 30
+  or 60 Hz frame schedules, THE SYSTEM SHALL never decrease render time, never cross its target,
+  draw every remote at a wall-clock speed within [0.9, 1/0.9] of walking speed outside a forward
+  jump over `STEP_MS`, and never draw a remote backward because of a clock change (fast-check
+  properties in `client/src/render/remoteTimeline.test.ts`).
+
+- **wr261204-y2.19:** WHEN a row arrives k tiles ahead of the known tile along a straight walk, with
+  no event between, THE SYSTEM SHALL draw the k − 1 moves before it at cadence, dated back from its
+  slot by `STEP_MS` each, and place the character only when the row is off that walk or two or more
+  tiles from the drawn position after back-dating (unit tests in
+  `client/src/render/remoteTimeline.test.ts`), AND the A0 rig SHALL record placed steps per walk on
+  every link.
+- DoD: y2.1–y2.19 green; y2.8–y2.17 measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the

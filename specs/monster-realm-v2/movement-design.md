@@ -8,7 +8,9 @@ Amended 2026-12-06 on decision issue mdrewt/monster-realm#963 (ruling M8, §1), 
 `wr261204-p` parked on its kill criterion: the clock merges with playback off and playback turns on
 in `wr261204-y2` (§6, §17); `Delta` is no longer claimed to be downlink-only (§6, §16); the run that
 ends a held walk is never skipped by the bucket (§4 rule 7); disconnect and range checks are stated
-as the code needs them after `wr261204-x` (§4 rules 10, 11 and 13); the count is 34 (§11).
+as the code needs them after `wr261204-x` (§4 rules 10, 11 and 13); a reconnect resets the
+sender, the own step onto a door is drawn before the swap (§5); render time never runs backward
+and a two-tile row is back-dated (§6); the count is 36 (§11).
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -97,7 +99,7 @@ All from the operator (Drew): M1–M7 on 2026-12-05, decision issue mdrewt/monst
 | M5 | "I want 'every input change' to be published immediately, not 'every step'." | what counts as a change (§3); steady steps ride the tick row |
 | M6 | "A short tap should mean 'turn' only if the direction is different fron the direction the sprite is currently facing. If the directions match, the sprite should be able to start moving immediately." | R-tap and R-turn-wait (§5) |
 | M7 | "I accept your recommended solutions for the 11 open items the record puts as questions with the following caveats: Have the allowence be 50 ms, and decrease the time encounters and doors act early after a stall from 400 ms to 150 ms. The client side encounter predictions/countdown should be able to help as well. The held direction can also be public. Use your best judgement." | §14; `ALLOW_MS` 50; the effect-lead rule (§4 rule 12, §5); the held direction is public |
-| M8 | 2026-12-06, decision issue mdrewt/monster-realm#963, after a synthesis and red-team pass over this record: "I am willing to accept the firm and recommended decision changes but would like to keep the weak decisions as-is until further evidence indicates one way or another. The weak decisions may also be overturned if they end up blocking a slice." | the amendments of 2026-12-06 (§3, §4 rules 7, 10, 11, 13, §6, §11, §16, §17); the weak items kept (§14 item 13) |
+| M8 | 2026-12-06, decision issue mdrewt/monster-realm#963, after a synthesis and red-team pass over this record: "I am willing to accept the firm and recommended decision changes but would like to keep the weak decisions as-is until further evidence indicates one way or another. The weak decisions may also be overturned if they end up blocking a slice." Then, in session, of four further items from the synthesis (the reconnect reset, a render time that never runs backward, row back-dating, the own effect hold): "Add all four" | the amendments of 2026-12-06 (§3, §4 rules 7, 10, 11, 13, §5, §6, §11, §16, §17); the weak items kept (§14 item 13) |
 
 Earlier rulings that still bind: a held walk "must not slide back or stall at a stop the server
 makes", and a remote is drawn "at, or minimally behind, the server's present" (the earlier record,
@@ -339,6 +341,20 @@ Send rule:
   sent as before, so ordinary walking is not slowed.
 - Nothing is sent from reconcile. The warp-tile send guard is kept
   (`client/src/shell/movement.ts:106-128`).
+- **A reconnect resets the sender** (added 2026-12-06). Reducer promises never settle after a
+  connection drop (ADR-0085), so a count of unsettled `Step` calls carried across a drop would stay
+  at 2 and the player could not walk again. A new connection clears that count and the effect-lead
+  estimate's samples. When the rejoin finds the old session's rows still alive (§4 rule 10), the
+  server may still hold `held`; the client sends one `release_move` once the rejoin settles,
+  unless a press has already gone out on the new connection.
+- **The own step onto a door or an encounter is drawn before its effect** (added 2026-12-06).
+  Today the door acts at the next tick, so the own slide onto it is drawn first. After
+  `wr261204-x` it acts at accept, and the own row with the new zone can arrive within a round trip:
+  on a local link under 5% of the slide would be drawn before the map swaps (estimate). The client
+  therefore holds the zone swap, and the battle intro of an encounter rolled on that step, until
+  the predicted slide ends plus one frame, capped at `STEP_MS` + `TURN_MS` + two frames after the
+  row arrives. A press made during the hold is replayed once at release. Lands with
+  `wr261204-x2`; between `-x` and `-x2` the early swap is a known interval.
 
 Unchanged: prediction through wasm `apply_move`; `SlideClock`; the replay reconcile on the own row
 (`client/src/prediction/predictor.ts:265`); named refusals (drop the seq, rebase). The own chain
@@ -372,7 +388,12 @@ owed-inputs list.
     branch). The median rose under one frame; the p95 by 26 ms. The cause is unknown, and a rig
     cause is not excluded: every page's socket passes through the one test-runner process.
     `wr261204-y2` gates the effect on the other walkers (§16), not the cause.
-  - Render time `t = serverNow − Delta` for `wr261204-y2`'s slot-dated moves. The tick-era
+  - Render time targets `serverNow − Delta` for `wr261204-y2`'s slot-dated moves, and never
+    decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
+    then runs at 0.9 of wall time until it meets the target, and at 1/0.9 when it is behind it after
+    a fall, never crossing it. A forward target step larger than `STEP_MS` (a long stall's end) is
+    taken at once. A move that starts late is still drawn at `COMPRESS`, but the two never stack:
+    the drawn speed against the wall clock stays within [0.9, 1/0.9]. The tick-era
     playback `wr261204-p` keeps behind its flag reads at `serverNow − Delta − STEP_MS`, because a
     tick row's stamp is when its step starts, not when it reaches the tile.
   - Playback on this clock turns on in `wr261204-y2`, never earlier. `wr261204-p` merges the clock
@@ -404,6 +425,12 @@ owed-inputs list.
 - **Held expiry** (`held` false with no stop event): withdraw the implied tile.
 - **Withdrawal** slides back along the path at walking speed. Two tiles or more, or a zone change,
   places the character.
+- **A row more than one tile ahead** (added 2026-12-06). After `wr261204-x`, two steps accepted
+  inside one tick publish as one row two tiles ahead, and steady steps carry no event. A straight
+  row k tiles ahead along the facing makes the k − 1 moves before it known, dated back from its
+  slot by `STEP_MS` each, and they are drawn by the schedule rule. Only a row that no straight
+  walk reaches, or one two or more tiles from where the remote is drawn after back-dating, places
+  the character.
 - **Zone entry and reconnect.** Rows are level-triggered (tile, slot, `held`), so the watcher
   continues from its first row. A disconnected remote vanishes, as today.
 - **No clock sample yet:** draw on tiles.
@@ -606,14 +633,17 @@ This design as first written: **32** by the same counting (34 as amended, below)
   change-path resolution, the stop clamp, the withdrawal slide, arrival-order `held`, the
   no-sample fallback.
 
-Amended 2026-12-06: **34**. Two server mechanisms are added: the run-ending exemption with the
+Amended 2026-12-06: **36**. Two server mechanisms are added: the run-ending exemption with the
 steady-bump rule (§4 rule 7; one classification on `prev_kind` and a run-open flag), and the
-`"moving"` range rule with its position helper (§4 rule 13). The disconnect save reading the
-private position (rule 10) and the clock's sample filter (§6) change existing paths and add none.
+`"moving"` range rule with its position helper (§4 rule 13). Two client mechanisms are added: the
+render clock that never decreases (§6) and the own effect hold (§5). Four change existing paths
+and add none: the disconnect save reading the private position (rule 10), the clock's sample
+filter (§6), the reconnect reset of the sender (§5) and row back-dating, which reuses the event
+back-dating rule (§6).
 Not counted, because none survives `wr261204-z`: the flags that keep each previous behaviour as a
 way back (§17), the adaptive delay among them.
 
-**No reduction: three more than today.** 34 against 31, and the independent review counted 32–34
+**No reduction: five more than today.** 36 against 31, and the independent review counted 32–34
 before the effect-lead rule added two. What the rewrite buys is behaviour, not fewer parts:
 - a release signal and exact stops (case 4);
 - a one-tile continuation that needs no timing guess (case 1);
@@ -830,12 +860,14 @@ kill criterion has a real way back.
    position on disconnect (rule 10) and dates range checks (rule 13). Gate: 0 `"too early"`;
    door lead at most 150 ms; the own avatar and the watcher no worse than `-w`. Kill: the flag.
 4. **`wr261204-x2` — the cadence sender.** Client only; it holds a door step back while the
-   estimated lead is over 100 ms (§5). Gate: every H4 number; R-tap; R-turn-wait; 0 `"too early"`
+   estimated lead is over 100 ms, resets on a reconnect, and draws the own step onto a door or an
+   encounter before its effect (§5). Gate: every H4 number; R-tap; R-turn-wait; 0 `"too early"`
    and 0 `"effect pending"`; the watcher no worse. Kill: the ack-paced sender, by its flag.
 5. **`wr261204-y` — `move_event`.** The table, the bucket (with rule 7's run-ending exemption and
    steady bumps) and the per-zone subscription; nothing drawn changes. Replaces the server half of `wr261204-q`. Gate: bytes. Kill: park and re-plan.
 6. **`wr261204-y2` — the watcher of §6.** Client only; takes an injected stop bound. Replaces the
-   client half of `wr261204-q`. Playback on the clock turns on here. Gate: §16, and `Delta`'s
+   client half of `wr261204-q`. Playback on the clock turns on here, with render time that never
+   runs backward and two-tile rows back-dated (§6). Gate: §16, and `Delta`'s
    bounds from `-p` (now gated, not recorded) with its return after a delay switch within 35 s. Recorded before
    the gates: where one jittery walker's lateness enters (its delay on the uplink only, on the
    downlink only, and the walker in another zone), and event-stamp lateness beside tick-row
