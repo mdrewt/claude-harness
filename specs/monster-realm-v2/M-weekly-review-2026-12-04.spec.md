@@ -35,7 +35,8 @@ claude-harness#336 under review), cited as
 is no second clock slice), `wr261204-w` (a release is sent; `held` on tick rows), `wr261204-x` (the
 server applies a step at accept), `wr261204-x2` (the cadence sender), `wr261204-y` (change events),
 `wr261204-y1` (recorded link traces: capture and transform tools, added 2026-12-06),
-`wr261204-y2` (the new watcher), then `wr261204-l` and `wr261204-m` (rewritten under their ids for
+`wr261204-y2` (the new watcher), `wr261204-y3` (`Delta`'s percentile tuned on deterministic link
+traces, added 2026-12-06), then `wr261204-l` and `wr261204-m` (rewritten under their ids for
 apply-at-accept, their approved intent kept) and `wr261204-z` (deletion; NPCs on dated publication).
 `wr261204-q` and `wr261204-s` are replaced and carry `blocked: wontfix`. This chain's schema slices
 (`-p`, `-w`, `-x`, `-y`, `-l`, `-z`) are always-serial and chained by `after:`.
@@ -1383,11 +1384,11 @@ after: [wr261204-x2]
 
 type: feature · tier: routine
 category: netcode-determinism · severity: LOW
-touches: scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, scripts/net-capture.mjs, scripts/net-capture.test.mjs, scripts/net-echo.mjs, client/e2e/net-profiles/**, docs/net-capture.md
+touches: scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, scripts/net-capture.mjs, scripts/net-capture.test.mjs, scripts/net-echo.mjs, client/e2e/net-profiles/**, docs/net-capture.md, justfile
 after: []
 
 - Added 2026-12-06 (operator, in session). Tooling only: no client, server or schema change. It
-  gives `wr261204-y2`'s percentile experiment (y2.22–y2.24) recorded link behaviour from real
+  gives `wr261204-y3`'s percentile experiment recorded link behaviour from real
   connections, captured on the operator's machine against public endpoints (no server of ours to
   host), plus seeded transforms for variety. Rig delays stay deterministic: a recording is
   captured once, committed, and replayed by time.
@@ -1402,18 +1403,23 @@ after: []
   the global `WebSocket`), so the same files run on Windows and inside WSL. The format, the
   round-trip-to-one-way conversion, the in-order lane and the transforms live in
   `scripts/net-profiles.mjs`; the capture client in `scripts/net-capture.mjs`; a local echo server
-  (HTTP and WebSocket) in `scripts/net-echo.mjs`, which the tests use and the operator may run if
-  no public endpoint suits.
+  (HTTP, and WebSocket for small unfragmented text frames only, hand-written to RFC 6455 because
+  Node has no WebSocket server built in) in `scripts/net-echo.mjs`, which the tests use and the
+  operator may run if no public endpoint suits. The two new test files raise the `justfile` door
+  "scripts node suites" from 7 to 9 files, its test floor re-derived from the new count.
 - Capture modes. HTTP (the default): a small request timed from its write to the response's first
   byte over connections kept open, a pool of several so that at the set rate a slow round trip
   (300 ms overseas at 10 a second) never holds back the next send; one request in flight per
   connection; connections opened and warmed before timing starts. Its endpoints are public
   regional ones (cloud providers' per-region ping or health URLs, such as the ones latency
-  comparison sites time), chosen at capture time for the three routes. WebSocket: messages to a
+  comparison sites time), chosen at capture time for the three routes; the runbook checks each
+  endpoint's minimum round trip against its geography first, because an endpoint behind an
+  anycast CDN answers from the nearest edge and an "overseas" route can turn out near. WebSocket: messages to a
   public echo service, used only if one is up and documented on the day. Request handling at the
   far end adds about a millisecond, far below the jitter measured. Either mode keeps to about 10
   requests a second, one session at a time, stops on a refusal or rate-limit response, and is used
-  within the endpoint's published terms, which the operator checks before recording.
+  within the endpoint's published terms, which the operator checks before recording. A refusal is
+  a 403, 429 or 503 response, or three connection failures in a row.
 - Recording is the operator's, after this slice merges, by the runbook `docs/net-capture.md`, and
   its traces are committed under `client/e2e/net-profiles/recorded/` by a later doc-and-data PR.
   The matrix: the router's Wi-Fi and a mobile hotspot; peak hours and after midnight; one session
@@ -1423,12 +1429,14 @@ after: []
   about 10 requests a second for about 5 minutes (about 3,000 round trips, enough for a p95), so a
   time window of 2 networks × 3 routes × 2 sides takes about an hour; within a window the order
   alternates (Windows then WSL, then the reverse) so a drift in conditions does not line up with
-  one side. A speed test (Speedtest or Cloudflare's, in the browser) at the start of each window
-  labels its conditions; its numbers go in the header, and it is never the recording. The same
+  one side. A speed test (Speedtest or Cloudflare's, in the browser) on each network at the start
+  of each window labels its conditions; its numbers go in the header, and it is never the recording. The same
   matrix repeated on a second day is the held-out set.
 - What counts as independent (the runbook and y2.22 state it): each sequential session is its own
-  sample, but sessions of one network × time-of-day cell share their conditions, so the matrix
-  covers four conditions sampled several times each, not twenty-four conditions; a WSL-side trace
+  sample, but sessions of one network × time-of-day cell share their access-network conditions
+  (routes differ in path beyond the access link), so the matrix covers four such conditions
+  sampled several times each, plus the two loaded sessions as a condition of their own, not
+  twenty-four conditions; a WSL-side trace
   includes WSL's own network overhead, which a player's browser does not have, so it is kept as a
   labelled, slightly pessimistic sample, and that overhead is estimated by comparing the two
   sides' distributions (sequential sessions cannot measure it exactly); a transform of a tuning
@@ -1448,9 +1456,10 @@ after: []
   `scripts/net-echo.mjs`).
 
 - **wr261204-y1.3:** WHEN a round-trip trace is converted to one-way delays, THE SYSTEM SHALL take
-  each round trip less the session's minimum as the variation, split it between the directions by
-  a named rule (half each, all on the uplink, or all on the downlink) recorded in the header, and
-  give byte-identical output for the same input and rule (node tests).
+  each round trip less the session's minimum as the variation and half that minimum as each
+  direction's base delay (both recorded in the header), split the variation between the directions
+  by a named rule (half each, all on the uplink, or all on the downlink) recorded in the header,
+  and give byte-identical output for the same input and rule (node tests).
 
 - **wr261204-y1.4:** WHEN a transform (scale the variation, shift the base, stretch or compress time,
   splice segments of two traces, inject a stall or a step at a given time) is applied with a seed,
@@ -1458,18 +1467,23 @@ after: []
   parameters and seed, AND the same source, transform, parameters and seed SHALL give a
   byte-identical file (node tests).
 
-- **wr261204-y1.5:** WHEN the lane replays a trace, THE SYSTEM SHALL take each message's delay by
-  the time since the lane started, never by message count, and never let a message pass the one
-  ahead of it (node tests with an injected clock).
+- **wr261204-y1.5:** WHEN the lane replays a trace from a given start instant and trace offset, THE
+  SYSTEM SHALL take each message's delay from the trace at (offset + time since the start) modulo
+  the trace's duration, never by message count, holding the previous row between samples, and
+  never let a message pass the one ahead of it (node tests with an injected clock, including the
+  wrap at the trace's end).
 
-- **wr261204-y1.6:** WHEN the node suite runs, THE SYSTEM SHALL fail on any committed file under
-  `client/e2e/net-profiles/` that holds an IPv4 or IPv6 address, a host name, a URL or an ISO
-  date-time, or whose header lacks a required field of the contract (node test over the
-  directory).
+- **wr261204-y1.6:** WHEN the node suite runs, THE SYSTEM SHALL check every committed file under
+  `client/e2e/net-profiles/` against an allow-list of header keys with typed values (numbers,
+  enumerated labels) and fail on an unknown key, a missing required key, or a free-text field
+  holding an IPv4 or IPv6 address, a host name, a URL or an ISO date-time, AND the same check SHALL
+  fail on planted bad fixtures (one per kind) written to a temporary directory, so it is not
+  vacuously green on an empty directory (node tests).
 
 - **wr261204-y1.7:** WHEN `docs/net-capture.md` is read, THE SYSTEM SHALL give the session matrix,
   its sequential order and the alternation of sides within a window, installing Node 24 on Windows,
-  how to choose and check the three regional endpoints and their terms, the speed-test label, the
+  how to choose the three regional endpoints, check their terms and check each one's minimum round
+  trip against its geography, the speed-test label per network, the
   rate and duration, the independence rules above and the commands that turn a session into
   committed traces (MANUAL: the operator follows it once on one network and confirms).
 - DoD: y1.1–y1.6 green; y1.7 confirmed; `just ci` green.
@@ -1478,8 +1492,8 @@ after: []
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [wr261204-y, wr261204-y1]
+touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
@@ -1496,15 +1510,12 @@ after: [wr261204-y, wr261204-y1]
   `__game().why(id)` gains the known moves, the implied tile, what set `held`, the stamps, `Delta`
   and each move's scheduled start and duration. Amend DECISIONS "Remote interpolation: adaptive
   delay; hold, except a bounded continued walk" (replaced) and ARCHITECTURE "Rendering".
-- Amended 2026-12-06 (operator, in session; movement design §6, §7): the playback keeps the flat
-  buffer `INTERP_FLAT_BUFFER_MS` that monster-realm#967 added to the adaptive delay (y2.21), and
-  `Delta`'s percentile is tuned before the rig gates run, as a controlled experiment that weighs
-  delay against glitches (y2.22–y2.24). The rig's delay schedules become deterministic: a
-  committed, seeded or recorded trace per link profile, read by time, the same traces replayed for
-  every variant (common random numbers), with a held-out set so the choice is not fitted to the
-  traces it was tuned on. Repeatable delays do not make a repeatable run (frame timing, timers, the
-  tick's phase and machine load still vary), so every difference is reported beside its
-  run-to-run spread.
+- Amended 2026-12-06 (operator, in session; movement design §6, §7, §16): the playback keeps the
+  flat buffer `INTERP_FLAT_BUFFER_MS` (10 ms) that monster-realm#967 added to the adaptive delay
+  (y2.21), so y2.8's first-pixel bounds rise by those 10 ms; and `Delta`'s percentile becomes a
+  named constant, P95 by default (y2.22), which `wr261204-y3` tunes in a controlled experiment.
+  Precondition: built only after monster-realm#967 merges (`INTERP_FLAT_BUFFER_MS` exists only on
+  its branch until then); if it has not merged, the slice parks with `blocked:`.
 
 - **wr261204-y2.1:** WHEN the watcher schedules a known move, THE SYSTEM SHALL start it no earlier
   than the render time, draw a move that starts late over 0.9 of its duration and the next on-time
@@ -1545,9 +1556,11 @@ after: [wr261204-y, wr261204-y1]
   `client/src/shell/devHooks.test.ts`).
 
 - **wr261204-y2.8:** WHEN the A0 rig measures A keydown to B first pixel at 60 Hz, THE SYSTEM SHALL
-  show a mean of at most 30 ms on the local link, 235 ms at 100 ms, 335 ms at 150 ms, and 185 ms on
-  the 40–120 ms and 20–140 ms links with a p95 of at most 240 ms and 270 ms, each bound 20 ms higher
-  at 30 Hz.
+  show a mean of at most 40 ms on the local link, 245 ms at 100 ms, 345 ms at 150 ms, and 195 ms on
+  the 40–120 ms and 20–140 ms links with a p95 of at most 250 ms and 280 ms, each bound 20 ms higher
+  at 30 Hz (each 10 ms above the bound of 2026-12-05 for the flat buffer of y2.21, which the
+  operator accepted as too small to notice; without it the local model figure, 21 ms + 10 ms,
+  would exceed the old 30 ms bound).
 
 - **wr261204-y2.9:** WHEN the A0 rig counts excess stand-stills per walk, THE SYSTEM SHALL show 0 on
   the local, 100 ms and 150 ms links, at most 0.2 on the 40–120 ms link, at most 0.5 on the 20–140 ms
@@ -1615,58 +1628,19 @@ after: [wr261204-y, wr261204-y1]
   `client/src/net/serverClock.ts` may change to meet it (decision issue monster-realm#964: the
   60 Hz jittery-link miss of `wr261204-p` was accepted there only because no playback read the
   clock); y2.6's sample rule stands.
-- **wr261204-y2.21:** WHEN playback on the clock computes a remote's render target, THE SYSTEM
-  SHALL target `serverNow − Delta − INTERP_FLAT_BUFFER_MS`, the constant imported from
-  `client/src/render/config.ts` (never a copy), so the 10 ms lead of monster-realm#967 is kept when
-  this playback replaces `adaptiveInterpDelayMs` (unit test with an injected clock in
-  `client/src/render/remoteTimeline.test.ts`: the target with the constant at 10 is exactly 10 ms
-  behind the target computed with it at 0).
+- **wr261204-y2.21:** WHEN playback on the clock is on and computes a remote's render target, THE
+  SYSTEM SHALL target `serverNow − Delta − bufferMs`, where `bufferMs` is a parameter of the pure
+  module defaulting to `INTERP_FLAT_BUFFER_MS` imported from `client/src/render/config.ts` (unit
+  tests in `client/src/render/remoteTimeline.test.ts` with an injected clock: the default equals
+  `INTERP_FLAT_BUFFER_MS`, and the target with `bufferMs` 10 is exactly 10 ms behind the target with
+  `bufferMs` 0).
 
-- **wr261204-y2.22:** WHEN the rig delays a socket on a named link profile, THE SYSTEM SHALL take
-  each message's delay from that profile's committed trace (`client/e2e/net-profiles/`, one per
-  direction) by the time since the lane started, never by message count, and never let a message
-  pass the one ahead of it, AND regenerating each synthetic trace from the generator, parameters
-  and seed in its header SHALL reproduce the committed file byte for byte, AND every rig run log
-  SHALL record each trace's SHA-256 (node tests in `scripts/net-profiles.test.mjs`; the trace
-  format, the in-order lane and the transforms are `wr261204-y1`'s, this slice adds the synthetic
-  generators to `scripts/net-profiles.mjs` and the Playwright routing in
-  `client/e2e/netProfiles.ts`). The profiles, each with a tuning trace and a held-out trace of
-  different seeds: heavy-tailed (most messages near a base latency, rare large spikes, a lognormal
-  or Pareto tail), bursty (a two-state good/bad link whose bad periods last seconds), ramp (latency
-  climbing over seconds and draining back), loss stall (one direction held 200–400 ms, then
-  released in order, as a TCP retransmission does), step (the base latency jumping and staying),
-  and recorded (the operator's sequential sessions by `wr261204-y1`'s runbook under
-  `client/e2e/net-profiles/recorded/`, Windows-side and WSL-side traces both, labelled, plus
-  seeded transforms of them; reported, not gated, if none are committed when this slice runs).
-  Held-out traces come from sessions the tuning never used: the second recording day, or, if there
-  is none, whole sessions chosen before tuning starts (one or two from each network × time-of-day
-  cell), stated as the weaker split; a transform of a tuning trace is never held out. The links of
-  `wr261204-v` (none, 100, 150 and 250 ms each way; 40–120 and 20–140 ms) keep their per-message
-  definition, with the seed in the run log, so the bounds of y2.8–y2.16 keep their meaning.
+- **wr261204-y2.22:** WHEN `Delta` is computed, THE SYSTEM SHALL take the nearest-rank percentile
+  named by one constant, `DELTA_PERCENTILE` in `client/src/net/serverClock.ts`, 95 in this slice,
+  AND changing that constant alone SHALL change `Delta` and nothing else of the estimator (unit
+  tests in `client/src/net/serverClock.test.ts` at 75, 90 and 95 over one fixed sample ring).
 
-- **wr261204-y2.23:** WHEN builds of this slice that differ only in `Delta`'s percentile (P75, P90
-  and P95 of the same 64 samples; `INTERP_FLAT_BUFFER_MS` held at 10 ms) run on the A0 rig
-  interleaved on one machine, on every link of y2.22 with its tuning traces, at 60 and 30 Hz,
-  about 200 walks per cell per variant, plus the fifteen-walker phase of y2.16, in at least two
-  passes with the order of the variants swapped, THE SYSTEM SHALL record in
-  `docs/remote-timeline.md` one table per variant and link of the delay's cost (keydown to first
-  pixel mean and p95, release to rest, `Delta` median and p95) against its glitches (overshoots past
-  the last tile on open ground, recoils at the stop of 3 px and of a quarter tile, excess
-  stand-stills per walk, settle-backs, slews), each difference against P95 paired and shown beside
-  the run-to-run spread between passes, with each pass's machine load and the trace hashes.
-  Expectation to confirm or refute: on the even links the three give the same `Delta` and figures
-  within that spread, and they differ only on the jittery profiles.
-
-- **wr261204-y2.24:** WHEN y2.23's table is complete, THE SYSTEM SHALL use the lowest percentile
-  whose glitch rates on every jittery profile are no higher than P95's plus the run-to-run spread
-  and whose first pixel is lower, confirmed by one more pass on the held-out traces, and P95 when
-  none qualifies; AND when a variant lowers the p95 first pixel on the jittery profiles by more than
-  the spread but raises a glitch rate by more than it, or the held-out pass reverses the choice, the
-  slice SHALL raise an `mr-ask-drew` decision with the table and a recommendation instead of
-  choosing; AND y2.8–y2.16 and y2.20 SHALL be measured on the chosen percentile, and §7 of the
-  movement design and `client/src/net/serverClock.ts` SHALL carry it.
-
-- DoD: y2.1–y2.24 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
+- DoD: y2.1–y2.22 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
@@ -1674,6 +1648,81 @@ after: [wr261204-y, wr261204-y1]
   the slice and returns the decision to the operator (design §17, slice 6). The true fallback is
   `wr261204-w`'s renderer on tick rows: exact stops on even links, the events unused, the response
   time of the tick rows.
+
+### wr261204-y3 — `Delta`'s percentile chosen by a paired experiment on deterministic link traces
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y2, wr261204-y1]
+
+- Added 2026-12-06 (operator, in session; movement design §6, §7). A tuning problem: a higher
+  percentile draws every remote later on a jittery link, a lower one risks more overshoots,
+  recoils and stand-stills. This slice weighs the two in a controlled experiment and sets
+  `DELTA_PERCENTILE` (y2.22). It was split out of `wr261204-y2` so the watcher lands on P95 first
+  and the experiment cannot turn a tuning question into y2's kill. `INTERP_FLAT_BUFFER_MS` is held
+  at 10 ms throughout, so the two knobs are not confounded; its own tuning is deferred (operator).
+- Contract: the link profiles are committed traces in `wr261204-y1`'s format under
+  `client/e2e/net-profiles/`. This slice adds the seeded generators of the synthetic profiles to
+  `scripts/net-profiles.mjs` (y1's tests stand), a type declaration `scripts/net-profiles.d.mts` so
+  the strict client typecheck accepts the import, and `client/e2e/netProfiles.ts`, which routes a
+  page's WebSocket through y1's lane; every timer stays in the `.mjs` lane (`scripts/e2e-lint.mjs`
+  scans `client/e2e/*.ts`). The rig itself is scratch code, as in `docs/remote-timeline.md` "How to
+  repeat"; its run logs record each trace's SHA-256 (recorded, not tested). The chosen percentile
+  is recorded in this repository (`docs/remote-timeline.md`, DECISIONS); movement design §7 in the
+  harness is updated by a follow-up doc PR, as y1's recordings are committed by one.
+- Order: y3.1, then y3.2's runs, then y3.3's choice, then y3.4.
+
+- **wr261204-y3.1:** WHEN the rig replays a profile, THE SYSTEM SHALL start the walker's and the
+  watcher's lanes together at each walk's start (one instant the rig chooses), read walk k's
+  delays from trace time (k × W) mod D onward (W the profile's fixed walk window, D the trace's
+  duration), hold the previous row between samples and wrap at the trace's end, so walk k of every
+  variant meets the same delays, AND regenerating each synthetic trace from its header's
+  generator, parameters and seed SHALL reproduce the committed file byte for byte (node tests in
+  `scripts/net-profiles.test.mjs`). The profiles, each with a tuning trace and a held-out trace of
+  different seeds: heavy-tailed (most messages near a base latency, rare large spikes, a lognormal
+  or Pareto tail), bursty (a two-state good/bad link whose bad periods last seconds), ramp (latency
+  climbing over seconds and draining back), loss stall (one direction held 200–400 ms, then
+  released in order, as a TCP retransmission does), step (the base latency jumping and staying),
+  and recorded (the operator's sessions by y1's runbook, Windows-side and WSL-side traces both,
+  labelled, plus seeded transforms of them; reported, not gated, if none are committed). Held-out
+  traces come from sessions the tuning never used: the second recording day, or else whole
+  sessions chosen before tuning starts (one or two from each network × time-of-day cell), stated
+  as the weaker split; a transform of a tuning trace is never held out.
+
+- **wr261204-y3.2:** WHEN builds that differ only in `DELTA_PERCENTILE` (75, 90 and 95) run on the A0
+  rig, THE SYSTEM SHALL run the jittery set J (`wr261204-v`'s 40–120 ms and 20–140 ms links, which
+  keep their per-message definition with the seed logged, and the heavy-tailed, bursty, ramp, loss
+  stall and recorded profiles on their tuning traces) at 60 and 30 Hz, about 200 walks per cell
+  per variant, in two passes with the order of the variants swapped, one cell at a time with the
+  variants alternating cell by cell (never side by side in one test runner), plus the
+  fifteen-walker phase of y2.16; run the local, 100 ms and 150 ms links once at 60 Hz as a check
+  that the three agree there; report the step profile without judging on it; AND SHALL record in
+  `docs/remote-timeline.md` one table per variant and link of the delay's cost (keydown to first
+  pixel mean and p95, release to rest, `Delta` median and p95) against its glitches (overshoots past
+  the last tile on open ground and recoils of 3 px at the stop, per 100 stops; excess stand-stills
+  per walk; settle-backs; slews), the passes pooled, each variant's difference from P95 with its
+  interval (y3.3), each pass's machine load and the trace hashes.
+
+- **wr261204-y3.3:** WHEN y3.2's table is complete, THE SYSTEM SHALL call a variant a candidate when,
+  on every profile of J, (a) the upper end of the exact 95 % interval of its pooled difference from
+  P95 is at most 0.5 per 100 stops for overshoots and for recoils of 3 px, and at most 0.05 per
+  walk for excess stand-stills; (b) its p95 first pixel is at least 10 ms below P95's; and (c) it
+  meets every bound of y2.8–y2.16 that P95 meets in the same runs; AND SHALL choose the lowest
+  candidate, then run it and P95 on J's held-out traces and keep it only if (a) and (c) hold there
+  too; AND SHALL keep P95 when there is no candidate; AND only when there is no candidate and some
+  variant meets (b) but not (a), or the held-out run rejects the chosen one, SHALL raise an
+  `mr-ask-drew` decision with the table and a recommendation, and park until it is answered. The
+  rule accepts the error of keeping P95 when a lower percentile was in fact as good: across this
+  many comparisons joined by "every", it is deliberately conservative.
+
+- **wr261204-y3.4:** WHEN a percentile other than 95 is chosen, THE SYSTEM SHALL set
+  `DELTA_PERCENTILE` to it (y2.22's tests at the new value), re-measure y2.8–y2.16's rig rows on
+  that build and record them beside y2's, AND in every case SHALL record the choice and the table's
+  summary in DECISIONS "Remote interpolation" and ARCHITECTURE "Rendering".
+- DoD: y3.1–y3.4 green, or parked on y3.3's decision; y3.2's table and y3.4's records in
+  `docs/remote-timeline.md`; `just ci` green. Kill criterion: none of its own; a re-measured
+  y2.8–y2.16 miss reverts `DELTA_PERCENTILE` to 95 and records why.
 
 ### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
 
