@@ -34,6 +34,7 @@ claude-harness#336 under review), cited as
 `why()`), `wr261204-p` (one server clock on write stamps; rewritten in place under its id, so there
 is no second clock slice), `wr261204-w` (a release is sent; `held` on tick rows), `wr261204-x` (the
 server applies a step at accept), `wr261204-x2` (the cadence sender), `wr261204-y` (change events),
+`wr261204-y1` (recorded link traces: capture and transform tools, added 2026-12-06),
 `wr261204-y2` (the new watcher), then `wr261204-l` and `wr261204-m` (rewritten under their ids for
 apply-at-accept, their approved intent kept) and `wr261204-z` (deletion; NPCs on dated publication).
 `wr261204-q` and `wr261204-s` are replaced and carry `blocked: wontfix`. This chain's schema slices
@@ -1378,12 +1379,77 @@ after: [wr261204-x2]
   design is re-planned before `wr261204-y2`. The true fallback is `wr261204-x2`'s behaviour: no
   events, a watcher that learns every change from the tick row.
 
+### wr261204-y1 — recorded link traces: a capture client, the trace format and seeded transforms
+
+type: feature · tier: routine
+category: netcode-determinism · severity: LOW
+touches: scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, scripts/net-capture.mjs, scripts/net-capture.test.mjs, scripts/net-echo.mjs, client/e2e/net-profiles/**, docs/net-capture.md
+after: []
+
+- Added 2026-12-06 (operator, in session). Tooling only: no client, server or schema change. It
+  gives `wr261204-y2`'s percentile experiment (y2.22–y2.24) recorded link behaviour from real
+  connections, captured on the operator's machine, plus seeded transforms for variety. Rig delays
+  stay deterministic: a recording is captured once, committed, and replayed by time.
+- Contract: a trace file (JSON) holds a header (label, network kind, the side it was taken on,
+  time-of-day bucket, route label such as "near", "cross-continent" or "overseas", send rate,
+  duration, tool version, the machine's load, and for a derived trace its source's SHA-256, the
+  transform, its parameters and seed) and rows of (ms since start, delay in ms), one file per
+  direction. It holds no IP address, host name or wall-clock time. The format, the
+  round-trip-to-one-way conversion, the in-order lane and the transforms live in
+  `scripts/net-profiles.mjs`; the capture client in `scripts/net-capture.mjs`; a minimal echo
+  server, for the operator to run in chosen regions, in `scripts/net-echo.mjs`. All are plain
+  Node with no dependencies, so the same files run on Windows and inside WSL.
+- Recording is the operator's, after this slice merges, by the runbook `docs/net-capture.md`, and
+  its traces are committed under `client/e2e/net-profiles/recorded/` by a later doc-and-data PR.
+  The matrix: the router's Wi-Fi and a mobile hotspot; peak hours and after midnight; one session
+  per network with a large download or upload running (a filled queue is the main real cause of
+  a latency ramp); three routes at once per session (near the game host, cross-continent,
+  overseas); about 10 messages a second for about 10 minutes; the same matrix repeated on a second
+  day for the held-out set. Every session runs on the Windows side and inside WSL at the same
+  time.
+- What counts as independent (the runbook and y2.22 state it): the two WSL sides of one session
+  are one network sample, and the WSL side is a calibration of the jitter WSL adds, not a sample;
+  routes in one session share the access link, so they are variants of one session; a transform
+  of a tuning trace is never a held-out trace. Echo endpoints: the operator's own small server in
+  each region (preferred, `scripts/net-echo.mjs`), or public WebSocket echo services checked at
+  capture time and used within their terms, at the rate above and one session at a time.
+
+- **wr261204-y1.1:** WHEN the capture client runs against an echo endpoint at a set rate, THE SYSTEM
+  SHALL send small WebSocket messages at that rate, time each round trip on a monotonic clock,
+  and write a trace whose header and rows match the contract and contain no IP address, host name
+  or wall-clock time (node test against a local `scripts/net-echo.mjs`).
+
+- **wr261204-y1.2:** WHEN a round-trip trace is converted to one-way delays, THE SYSTEM SHALL take
+  each round trip less the session's minimum as the variation, split it between the directions by
+  a named rule (half each, all on the uplink, or all on the downlink) recorded in the header, and
+  give byte-identical output for the same input and rule (node tests).
+
+- **wr261204-y1.3:** WHEN a transform (scale the variation, shift the base, stretch or compress time,
+  splice segments of two traces, inject a stall or a step at a given time) is applied with a seed,
+  THE SYSTEM SHALL write a trace whose header names the source's SHA-256, the transform, its
+  parameters and seed, AND the same source, transform, parameters and seed SHALL give a
+  byte-identical file (node tests).
+
+- **wr261204-y1.4:** WHEN the lane replays a trace, THE SYSTEM SHALL take each message's delay by
+  the time since the lane started, never by message count, and never let a message pass the one
+  ahead of it (node tests with an injected clock).
+
+- **wr261204-y1.5:** WHEN the node suite runs, THE SYSTEM SHALL fail on any committed file under
+  `client/e2e/net-profiles/` that holds an IPv4 or IPv6 address, a host name or an ISO date-time,
+  or whose header lacks a field of the contract (node test over the directory).
+
+- **wr261204-y1.6:** WHEN `docs/net-capture.md` is read, THE SYSTEM SHALL give the session matrix,
+  the run on both sides of WSL at once, the echo-server setup, the rate and duration, the
+  independence rules above and the commands that turn a session into committed traces (MANUAL:
+  the operator follows it once on one network and confirms).
+- DoD: y1.1–y1.5 green; y1.6 confirmed; `just ci` green.
+
 ### wr261204-y2 — a watcher draws dated moves with a one-tile continuation
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.test.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [wr261204-y]
+after: [wr261204-y, wr261204-y1]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
@@ -1531,15 +1597,20 @@ after: [wr261204-y]
   direction) by the time since the lane started, never by message count, and never let a message
   pass the one ahead of it, AND regenerating each synthetic trace from the generator, parameters
   and seed in its header SHALL reproduce the committed file byte for byte, AND every rig run log
-  SHALL record each trace's SHA-256 (node tests in `scripts/net-profiles.test.mjs`; the generator
-  and the in-order lane in `scripts/net-profiles.mjs`, the Playwright routing in
+  SHALL record each trace's SHA-256 (node tests in `scripts/net-profiles.test.mjs`; the trace
+  format, the in-order lane and the transforms are `wr261204-y1`'s, this slice adds the synthetic
+  generators to `scripts/net-profiles.mjs` and the Playwright routing in
   `client/e2e/netProfiles.ts`). The profiles, each with a tuning trace and a held-out trace of
   different seeds: heavy-tailed (most messages near a base latency, rare large spikes, a lognormal
   or Pareto tail), bursty (a two-state good/bad link whose bad periods last seconds), ramp (latency
   climbing over seconds and draining back), loss stall (one direction held 200–400 ms, then
   released in order, as a TCP retransmission does), step (the base latency jumping and staying),
-  and recorded (timing traces captured with consent from real home Wi-Fi and mobile links,
-  converted to the same format; recorded, not gated, if none can be gathered). The links of
+  and recorded (the operator's sessions by `wr261204-y1`'s runbook under
+  `client/e2e/net-profiles/recorded/`, Windows-side traces only, the WSL side kept as a
+  calibration, plus seeded transforms of them; reported, not gated, if none are committed when this
+  slice runs). Held-out traces come from sessions the tuning never used (the second recording
+  day; if there is none, one route held out, stated as the weaker split), and a transform of a
+  tuning trace is never held out. The links of
   `wr261204-v` (none, 100, 150 and 250 ms each way; 40–120 and 20–140 ms) keep their per-message
   definition, with the seed in the run log, so the bounds of y2.8–y2.16 keep their meaning.
 
