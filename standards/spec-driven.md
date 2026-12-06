@@ -179,7 +179,9 @@ is one line in that slice's spec section.
 A design slice is marked `type: design · tier: hard`. It changes no code, so it
 has no red run, no tester and `moved-tests: none`. Its `touches:` are
 `docs/DECISIONS.md` and one plan file, `docs/refactors/<topic>.md`. It reads
-the affected code in full and has a `judge` score at least two alternatives.
+the affected code in full and has a `judge` score at least two alternatives,
+one of them the smallest design that answers the question (often: keep what
+exists).
 It records the choice and what it rules out in `DECISIONS.md`, and in the plan
 file the target module map, who owns what, and the extraction slices still to
 make, in order, each named by the symbols it moves. Its PR title is

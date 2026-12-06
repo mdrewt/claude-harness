@@ -93,7 +93,13 @@ player impact and keep **at most 5**; genuine contradictions between lenses go t
 **Recurring cause.** From the week's park causes, ci-fix causes, lens findings and recorded
 `plan-delta:` lines, name the single most frequent recurring cause and propose ONE rule change at
 the earliest pipeline step that could have prevented it (a spec-authoring rule, a tester rule, a
-tool check), as a finding like any other (category `loop-ops`, inside the five). If the
+tool check), as a finding like any other (category `loop-ops`, inside the five). Prefer a
+change that removes or rewrites a line over one that adds, as long as it still addresses the
+named cause: a doctrine line another line duplicates, a rule the week's evidence contradicts,
+or an `mr-*` check no park or merge log shows firing that does not guard an irreversible action,
+a security or privacy boundary, or the operator hold (the finding names what covers the risk
+once it is gone). An addition names any line it supersedes, for the PR that implements it to
+delete. If the
 `plan-delta:` lines read as scope growth or dropped requirements rather than improvements, say so
 and propose tightening `standards/spec-driven.md` §Adapting the plan.
 

@@ -11,8 +11,14 @@ skill) — a caller list from one graph alone is not evidence of completeness.
 Graphs answer from the canonical checkout's last index — for review clones or
 worktree diffs, fall back to Read/Grep. Flag: correctness bugs, missing edge cases, security
 issues (injection, authz, secrets, unsafe deps), SSOT violations, premature
-abstraction / unjustified complexity, and least-surprise violations. When a
-dependency or cross-cutting pattern was added, judge it against the two-part
+abstraction / unjustified complexity, and least-surprise violations. For each
+new helper, module or pattern, find its nearest existing sibling (search by
+name and by shape): a divergent way of doing what the code already does is a
+finding unless the diff says why (fixable under the Boy Scout bound, else a
+follow-up), and a third similar copy with no shared module is a structural
+follow-up (generalize on the third copy, `~/.claude/harness/standards/principles.md`;
+never across a marshaling boundary). When a dependency or cross-cutting pattern
+was added, judge it against the two-part
 bar in `~/.claude/harness/standards/decisions.md`: flag a missing
 `docs/DECISIONS.md` entry only when the bar is actually met, and flag the
 inverse too — an entry minted for something routine or code-evident

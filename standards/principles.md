@@ -37,6 +37,10 @@
   rule applied per slice.
 
 ## Tier 2 — apply with judgment
+- **Generalize on the third copy, not the second.** Two similar-shaped one-offs are
+  too few to show what varies; extract a shared module at the third, and later work
+  extends it. Duplicated *knowledge* (a rule, a constant) is unified at the second
+  copy (SSOT). Never across a marshaling boundary (Tier 1 DRY).
 - **SOLID where it fits** (evolving services/libraries); skip for thin scripts. Note
   OCP can fight exhaustive enums — sometimes you *want* the compiler to flag every
   match site instead of an open extension point.
