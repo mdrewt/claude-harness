@@ -1097,6 +1097,39 @@ after: [wr261204-p]
   `docs/remote-timeline.md`). Closing PR monster-realm#953 is the operator's (movement design §14
   item 9).
 
+Build note (wr261204-w): Contract reading: an input enqueue_move admits under a battle start's lock
+allowance (allowance_left is Some) holds nothing; held is set only on an accepted Face or Step
+outside that allowance. Reason: grant_lock_allowance clears held when the battle starts, and an
+input admitted under the allowance is drained into the battle, not a held walk. set_move (the
+single-input reducer) holds as enqueue_move does. A Jump leaves held unchanged
+(server-module/src/movement.rs, hold_input).
+
+Build note (wr261204-w): Contract 'The client calls release_move() when no direction is held any
+more (keyup, blur, a frame push, the battle gate)': the client owes a release after any Face or Step
+it sends and pays it from releaseIfLetGo(), called on the keyup that leaves no direction held
+(client/src/shell/input.ts) and on every world frame (client/src/shell/movement.ts stepWorldFrame).
+A blur or a hidden tab calls releaseOnFocusLoss (client/src/main.ts, the operator's review commit
+on PR monster-realm#966), which releases all input and sends the release at once, with no frame
+after it; HELD_TTL_MS (2 s) on the server covers only a release that never arrives.
+
+Build note (wr261204-w): w.5 'draw that remote no farther than its tile along its walk' is
+implemented as a one-frame correction: when the newest row has held false and the drawn position is
+past the newest tile along the walk direction, the resolver places it on the tile in that frame
+(client/src/render/renderResolver.ts). A slew back was not built; the A0 rig counts no recoil from
+it (docs/remote-timeline.md, 'A release is sent').
+
+Build note (wr261204-w): Correction to n3's last sentence: the A0 rig at the slice head counts no
+recoil at the stop on the local, 100, 150 and 250 ms links (0 of 200 walks per cell, both rates), 0
+at 40 to 120 ms, and one stop in about 200 on the 20 to 140 ms link (1 of 197 at 30 Hz, 0.40 tile; 1
+of 196 at 60 Hz, 0.26 tile), against a recoil in every stop of wr261204-v's baseline
+(docs/remote-timeline.md, 'A release is sent').
+
+Build note (wr261204-w): w.6 stand-still clause: the operator ruled on monster-realm#965
+(2026-12-06) for the paired reading — the slice's stand-stills per walk are compared with the base
+build run on the same rig at the same time (pooled over the paired cells), not with wr261204-v's
+recorded figures, which the base build itself misses. Ledger EXPECT now requires pooled=NOT-OVER;
+the overshoot clause is unchanged.
+
 ### wr261204-x — the server applies a step when it accepts it
 
 type: feature · tier: hard
