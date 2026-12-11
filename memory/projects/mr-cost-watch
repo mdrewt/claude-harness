@@ -112,7 +112,13 @@ def rate(model):
     for k in ("fable","opus","sonnet","haiku"):
         if k in (model or "") and k in P: return P[k]
     return P.get("opus",DEF)
-tot=0.0
+# ONE API message is billed once, but stream-json repeats its assistant event (and the same
+# `usage`) once per content block. Summing every event overcounted 2-3x (measured 2026-12-10 on 8
+# finished runs: 262 of 363 message ids repeated, usage identical on every repeat; deduplicated
+# sums came within 0-29% over the CLI's own total_cost_usd), so the WARN flag fired at about a
+# third of a slice's real cap. Each message id is priced once at its largest usage; an event with
+# no id is still counted, so any residual error stays on the overcount side.
+per_id={}; tot=0.0
 try:
     for ln in open(log,encoding="utf-8",errors="replace"):
         if '"usage"' not in ln: continue
@@ -122,10 +128,14 @@ try:
         u=m.get("usage") or {}
         if not u.get("output_tokens"): continue
         r=rate(m.get("model",""))
-        tot+=(u.get("input_tokens",0)*r["in"]+u.get("output_tokens",0)*r["out"]
-              +u.get("cache_read_input_tokens",0)*r["cache_read"]
-              +u.get("cache_creation_input_tokens",0)*r["cache_write_5m"])/1e6
+        c=(u.get("input_tokens",0)*r["in"]+u.get("output_tokens",0)*r["out"]
+           +u.get("cache_read_input_tokens",0)*r["cache_read"]
+           +u.get("cache_creation_input_tokens",0)*r["cache_write_5m"])/1e6
+        mid=m.get("id")
+        if mid: per_id[mid]=max(per_id.get(mid,0.0),c)
+        else: tot+=c
 except Exception: pass  # any read/parse failure -> partial total, never a traceback (F-B)
+tot+=sum(per_id.values())
 print(f"{tot:.4f}" if RAW else f"{tot*F:.4f}")
 PY
 }
@@ -573,14 +583,20 @@ with tempfile.TemporaryDirectory(prefix="mr-cost-watch-selftest-") as T:
         + json.dumps({"message": {"model": "claude-haiku-x", "usage": {"output_tokens": 1000000,
                                                                         "input_tokens": 1000000}}}) + "\n"
         + json.dumps({"message": {"model": "claude-opus-x", "usage": {"input_tokens": 5000000}}}) + "\n"
-        + "not json \"usage\"\n")
+        + "not json \"usage\"\n"
+        # one message streamed as two content-block events: billed once
+        + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
+                                  "usage": {"output_tokens": 1000000}}}) + "\n"
+        + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
+                                  "usage": {"output_tokens": 1000000}}}) + "\n")
     r = subprocess.run(["bash", me, "price", plog, "raw"], capture_output=True, text=True, timeout=30)
     try:
         cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(me)), "mr-budget-config.json")))
         P = cfg["pricing_per_mtok"]
-        exp = P["opus"]["out"] + P["haiku"]["out"] + P["haiku"]["in"]
+        exp = P["opus"]["out"] + P["haiku"]["out"] + P["haiku"]["in"] + P["sonnet"]["out"]
         check(abs(float(r.stdout.strip()) - exp) < 1e-3, "cap/price-raw",
-              "want %.4f (opus out + haiku out+in; zero-output event and junk ignored) got %r"
+              "want %.4f (opus out + haiku out+in + ONE sonnet out for a message id streamed "
+              "twice; id-less events each count; zero-output event and junk ignored) got %r"
               % (exp, r.stdout.strip()))
     except Exception as e:
         check(False, "cap/price-raw", "%s: %s stdout=%r" % (type(e).__name__, e, r.stdout))
@@ -642,7 +658,7 @@ while :; do
   if [ "$SZ" = "$PREV_SZ" ]; then STALL=$((STALL+1)); else STALL=0; fi
   PREV_SZ="$SZ"
   [ "$STALL" -eq 6 ] && log "LOG-STALL log not growing for 2min while pass live — enforcement suspended (blind watcher, review F-A)"
-  COST=$(price_log "$L" raw)   # threshold on RAW (overcount fires early = safe direction); factor is for reporting/calibration only
+  COST=$(price_log "$L" raw)   # deduplicated per message id (see price_log); factor is for reporting/calibration only
   case "$COST" in ''|*[!0-9.]*) log "PRICE-ERR '$COST'"; sleep 20; continue;; esac
   OVER=$(over_level "$COST" "$CAP")
   case "$OVER" in

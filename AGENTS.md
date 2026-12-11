@@ -74,7 +74,8 @@ the full rationale and `standards/` for the engineering rules.
   keeps a worktree with uncommitted or unmerged work — a `SKIP`/`REFUSED` line is the answer,
   not a prompt to find another way to delete.
 - Subagents must not spawn subagents (orchestration depth = 1).
-- Respect per-run budget caps for multi-agent work (cap N at 2–3).
+- Cap the best-of-N patterns (`/compete`, `/debate`, `/brainstorm`) at N = 2–3 and respect
+  per-run budget caps; the build loop's lens batch and the supervisor's fan-out set their own limits.
 
 ## Working style
 - Keep diffs minimal and focused; match the style of the file you're editing;
