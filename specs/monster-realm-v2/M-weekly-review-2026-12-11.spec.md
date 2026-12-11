@@ -5,8 +5,8 @@ Status: authored by the weekly review, pinned @ 77c00ad5357270c9b37b0a3ab2d76b41
 still needed.
 Depends on: nothing queued. `wr261211-b` and `wr261211-c` touch `server-module/src/schema.rs`
 or the binding module beside the always-serial `wr261204-*` schema chain; the supervisor's
-overlap rule serializes them, no `after:` is needed. `wr261211-a` is harness-only and waits on
-its approval (below).
+overlap rule serializes them, no `after:` is needed. `wr261211-a` is harness-only; its approval
+landed 2026-12-11 (below).
 
 Problem/intent: the 2026-12-11 review's three lenses (server authority and privacy, data
 integrity, gameplay and content against the built `wr261204-g..u` EARS lines) found no new
@@ -24,8 +24,10 @@ Residuals: R-weekly-review-2026-12-11-F1
 touches: standards/testing-tdd.md
 Gate: `mr-selfcheck` (SELFCHECK-OK) plus a reviewer read of the rewritten line against the
 EARS line; no project `just ci`. **Waits on operator approval** (the anti-reaccretion
-`standards/` touch; decision issue `DECISION(rev-2026-12-11-e2e-ms-bounds)`, claude-harness#347, on
-mdrewt/claude-harness). Until it is answered "yes", this slice is not launched.
+`standards/` touch; decision issue `DECISION(rev-2026-12-11-e2e-ms-bounds)`, claude-harness#347).
+**Approved 2026-12-11** (claude-harness#347, read with monster-realm#972): the operator permits
+turning e2e cases that rely on timings into simpler tests on injected clocks, with reasonable
+changes. Launchable.
 
 **F1 (loop-ops, MED — the week's recurring cause).** EARS: WHEN a criterion bounds drawn motion
 or a frame gap in milliseconds, THE TESTER SHALL prove the bound where the clock is injected
@@ -48,8 +50,8 @@ Fix: REWRITE that one doctrine line (no line added) so it names the case: a mill
 on drawn motion is proved on an injected clock, and an e2e asserts the flow. The game-side
 consequence (np-a.9 and np-c2.6 asserting the flow, their ms bounds carried by the A0 rig and
 `wr261204-y1`'s traces) lands in `wr261204-y2`, which already `touches:` both spec files and
-replaces the renderer they measure. Its "Absorbs residuals" line records this, and the
-decision issue asks whether x.12 and y2.13 drop their e2e clause. Existing related rows (not
+replaces the renderer they measure. Its "Absorbs residuals" line records this; per
+claude-harness#347, x.12 and y2.13 drop their e2e clause and keep their rig clauses. Existing related rows (not
 re-filed): `R-np-c2-tap-turn-flake`, `R-wr261204-u-HITHUNTFLAKE`.
 
 ### wr261211-b — a PvP roster stays hidden when the battle closes during Deploying (pulled)
