@@ -52,6 +52,12 @@ STATE
   mr-residuals.jsonl (follow-ups) and the spec corpus for a slice's `type:`.
 
 COMMANDS (always rc 0 except --selftest failures; `assign` prints `off` on any error)
+  conclude          once every tier's stop rule is DUE: append a `concluded` row (each tier's
+                    pre-registered reading) and a `disabled` switch row, exactly once; otherwise
+                    print the COLLECTING states. mr-native-tick.sh runs it each tick. It reads the
+                    ledger whatever the runtime switch says (a hand-disabled run still concludes
+                    once DUE). Adopting or reverting medium stays the operator's edit of
+                    docs/routing.md.
   assign --slice S --tier T [--type Y] --resume 0|1 [--repo R]  -> medium | high | off
          (flock; --type empty or absent: read from the slice's spec section)
   report [--json] [--accept-unmeasured]
@@ -427,6 +433,30 @@ def render(rep):
     return "\n".join(lines)
 
 
+def cmd_conclude(ctx):
+    """Once every tier's stop rule is DUE: record each tier's pre-registered reading and switch the
+    experiment off (a `concluded` row, then a `disabled` row), exactly once. mr-native-tick.sh runs
+    it each tick; the operator adopts or reverts by hand from the readings (routing is not edited)."""
+    lk = ctx.lock()
+    try:
+        rows = ctx.rows()
+        done = [r for r in rows if r.get("kind") == "concluded"]
+        if done:
+            return "EFFORT-AB-CONCLUDED (already, %s)" % done[-1].get("ts", "?")
+        if not ctx.cfg().get("enabled"):
+            return "EFFORT-AB-OFF (config disabled; nothing to conclude)"
+        rep = report(ctx)
+        states = {t: v["state"] for t, v in rep["tiers"].items()}
+        if not all(st.startswith("DUE") for st in states.values()):
+            return "EFFORT-AB-COLLECTING " + "; ".join("%s: %s" % kv for kv in sorted(states.items()))
+        readings = {t: v["reading"] for t, v in rep["tiers"].items()}
+        ctx.append({"kind": "concluded", "readings": readings, "states": states})
+        ctx.append({"kind": "disabled", "reason": "stop rule reached (mr-effort-ab conclude)"})
+        return "EFFORT-AB-CONCLUDED " + "; ".join("%s: %s" % kv for kv in sorted(readings.items()))
+    finally:
+        lk.close()
+
+
 def _arg(argv, name):
     return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
 
@@ -440,6 +470,8 @@ def main(argv, ctx=None):
     elif cmd == "report":
         rep = report(ctx, accept_unmeasured="--accept-unmeasured" in argv)
         print(json.dumps(rep, indent=1, sort_keys=True) if "--json" in argv else render(rep))
+    elif cmd == "conclude":
+        print(cmd_conclude(ctx))
     elif cmd in ("disable", "enable"):
         lk = ctx.lock()
         try:
@@ -449,7 +481,7 @@ def main(argv, ctx=None):
             lk.close()
     else:
         print("usage: mr-effort-ab assign --slice S --tier T [--type Y] --resume 0|1 [--repo R] | "
-              "report [--json] [--accept-unmeasured] | disable [--reason T] | enable | --selftest")
+              "report [--json] [--accept-unmeasured] | conclude | disable [--reason T] | enable | --selftest")
     return 0
 
 
@@ -596,8 +628,15 @@ def selftest():
         # a slice still in flight holds the reading until the window closes
         json.dump(dict(cfg, per_arm_target=3), open(os.path.join(mem, "mr-effort-ab.json"), "w"))
         check("not-full-collecting", report(ctx)["tiers"]["hard"]["state"].startswith("COLLECTING"))
+        check("conclude-collecting", run(ctx, "conclude").startswith("EFFORT-AB-COLLECTING"))
+        check("still-on-while-collecting", ctx.enabled())
         os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 22 * 86400)
         check("timeout-due", report(ctx)["tiers"]["hard"]["state"].startswith("DUE (window closed"))
+        c1 = run(ctx, "conclude")
+        check("conclude-due", c1.startswith("EFFORT-AB-CONCLUDED ") and "hard: " in c1 and "routine: " in c1)
+        check("conclude-switches-off", not ctx.enabled())
+        check("conclude-once", run(ctx, "conclude").startswith("EFFORT-AB-CONCLUDED (already"))
+        check("conclude-rows", sum(1 for r in ctx.rows() if r.get("kind") == "concluded") == 1)
         check("render", "stop-rule:" in run(ctx, "report") and json.loads(run(ctx, "report", "--json"))["tiers"])
         check("usage", run(ctx).startswith("usage:"))
         os.environ.pop("MR_EFFORT_AB_NOW", None)

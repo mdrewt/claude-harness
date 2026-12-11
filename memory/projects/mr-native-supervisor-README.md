@@ -38,13 +38,15 @@ exempt from that floor only).
 ## After-merge sweep (`mr-wt-clean`)
 The tick wrapper runs `mr-wt-clean --apply` after every supervisor session (one `WT-CLEAN ...`
 log line). It removes a slice worktree `<repo>/.claude/worktrees/<slice>` only when the slice has a
-MERGED ledger row, no runner lock, is not in-flight, has no live process inside, is clean and
+MERGED ledger row (or never merged and its PR closed unmerged at least 3 days ago: ABANDONED), no runner lock, is not in-flight, has no live process inside, is clean and
 unlocked, holds no ignored path outside the regenerable set (`target`, `node_modules`, `dist`, `pkg`,
 test reports, `__pycache__`, the index dirs — a `.env` or local notes keep it) and no
 assume-unchanged/skip-worktree entry, and a merged PR's head contains its HEAD; at most 3 per run,
 unforced `git worktree remove` + `prune`. Each detail line is logged as it happens
 (`mr-wt-clean.log`); an index refresh that would not fit the tick's 900 s timeout waits a run. Worktrees with no ledger row (interactive/operator work) are never touched. The
-worktree's own `.codegraph/` and `.codebase-memory/` indexes are gitignored and go with it. When a
+worktree's own `.codegraph/` index is gitignored and goes with it; its cbm index
+(`~/.cache/mr-cbm-wt/<hash>/`, runtime `/tmp/cbm-wt-<hash>`) is removed with it, and such dirs whose
+worktree is gone are swept once 6 h old (`WT-CLEAN-CBM-ORPHAN-REMOVED`). When a
 main checkout's HEAD moved, its CodeGraph index is synced and its cbm index rebuilt. Stray
 unregistered directories and cbm projects whose root is gone are only listed (`WT-CLEAN-STRAY`,
 `WT-CLEAN-ORPHAN-CBM`) for a human. Run it without `--apply` to see what it would do.

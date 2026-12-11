@@ -142,7 +142,9 @@ export function defaultProjectsDir(harness) {
 // realpath: the loop runs this through the ~/.claude/harness symlink, and import.meta.url is resolved.
 const isMain = (() => {
   try {
-    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+    return (
+      Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+    );
   } catch {
     return false; // argv[1] is not a path (imported from `node -e` with arguments)
   }

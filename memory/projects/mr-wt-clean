@@ -10,28 +10,34 @@ USAGE = """mr-wt-clean — the after-merge sweep: remove merged loop worktrees, 
 
 WHY (efficiency audit 2026-12-11). The supervisor's merge step said "remove merged worktrees" in
 prose, and a model step is not a mechanism: 28 game-repo worktrees held 145 GB. Each worktree now
-also carries its own code-intel indexes (.codegraph/, .codebase-memory/ — mr-cg-index), so stale
-worktrees cost disk twice. This step is code, run by the tick wrapper, not by a model.
+also carries its own code-intel indexes (.codegraph/ inside it; its cbm index in
+~/.cache/mr-cbm-wt/<h> — mr-cg-index), so stale worktrees cost disk twice. This step is code, run by the tick wrapper, not by a model.
 
 WHAT IS REMOVED. Only a LOOP-OWNED worktree: <repo>/.claude/worktrees/<slice> of the harness or the
-game repo, where <slice> has a MERGED row in the run ledger. Interactive and operator worktrees
-(no ledger row) are never touched, never listed. A loop worktree is KEPT, and listed, when:
+game repo, where <slice> has a row in the run ledger. Interactive and operator worktrees (no
+ledger row) are never touched, never listed. A slice with a MERGED row goes once a merged PR
+contains its HEAD; one that never merged goes as ABANDONED once its branch has no open or merged
+PR and a PR closed unmerged at least ABANDON_DAYS ago contains HEAD (the work stays reachable on
+GitHub as that PR's head). A loop worktree is KEPT, and listed, when:
     a runner lock (.harness-runner.<slice>.lock) exists, or mr-state lists it in-flight/awaiting
     a live process has its cwd inside it
     it is locked, has modified or untracked-unignored files, or its HEAD is not kept
         (mr-clean-scratch's wt_blocker: the same rule as every other worktree removal)
     its branch has no MERGED pull request whose head contains HEAD (always asked, even when the
-        HEAD is on a remote-tracking branch: a pushed slice is not a merged one)
+        HEAD is on a remote-tracking branch: a pushed slice is not a merged one) — or, for a
+        never-merged slice, no closed-unmerged PR old enough (above)
     it is detached (no branch to ask about)
     it holds an ignored path that is not regenerable (anything outside REGENERABLE: a .env, local
-        notes, mutants.out, a settings.local.json — git's own remove would delete it silently)
+        notes, a settings.local.json — git's own remove would delete it silently)
     it has index entries flagged assume-unchanged or skip-worktree (status hides edits there)
 Removal is `git worktree remove` WITHOUT --force, then `git worktree prune`. Regenerable ignored
-paths — build output, node_modules, the worktree's own .codegraph/ and .codebase-memory/ indexes —
-go with it; that is what frees the disk, and why the per-worktree cbm index lives inside the
-worktree: nothing here ever calls cbm's delete_project. A check that raises keeps that worktree
+paths — build output, node_modules, the worktree's own .codegraph/ index (and a .codebase-memory/
+left by the pre-2026-12-11 layout) — go with it; that is what frees the disk. Its cbm index lives
+outside it (~/.cache/mr-cbm-wt/<h>, runtime dir /tmp/cbm-wt-<h>:
+mr-cg-index) and is removed with it, unless a socket shows that worktree's cbm daemon still
+running; nothing here ever calls cbm's delete_project. A check that raises keeps that worktree
 and the sweep goes on. KNOWN LIMIT: ledger rows carry no repo, so a harness worktree whose name
-equals a merged game slice is judged as loop-owned; every other guard still applies to it.
+equals a game slice is judged as loop-owned; every other guard still applies to it.
 
 CANONICAL REFRESH. When a main checkout's HEAD differs from the one recorded at the last refresh
 (.mr-wt-clean-state.json), its CodeGraph index is synced (rebuilt when `codegraph status` reports
@@ -45,20 +51,30 @@ interrupted removal leaves one, sometimes with gigabytes of build output) is LIS
 
 ORPHANS. cbm projects in the shared store whose root directory is gone are LISTED
 (WT-CLEAN-ORPHAN-CBM) for a human to delete; this tool never deletes from the shared store.
+Per-worktree cbm dirs (~/.cache/mr-cbm-wt/<h>, /tmp/cbm-wt-<h>; mr-cg-index) whose recorded worktree
+is gone — ANY worktree: abandoned, experimental, scratch — are removed with --apply
+(WT-CLEAN-CBM-ORPHAN-REMOVED; listed as WT-CLEAN-CBM-ORPHAN in a report), unless a socket shows
+that worktree's cbm daemon still running.
 
 OUTPUT. Detail lines WT-CLEAN-{REMOVED,WOULD-REMOVE,KEEP,FAILED,REFRESH,REFRESH-FAILED,STRAY,
-ORPHAN-CBM},
+ORPHAN-CBM,CBM-ORPHAN,CBM-ORPHAN-REMOVED},
 then one summary line beginning WT-CLEAN, which the tick logs. With --apply each detail line is
 appended to mr-wt-clean.log beside the tool as it happens (a killed run still leaves its trail).
 The run keeps inside BUDGET_S (the tick's `timeout 900` minus a margin): an index refresh that
 would not fit is deferred to the next run, never started and killed. Exit 0 unless the
 environment is unusable (2).
 """
+import calendar
 import contextlib
 import fcntl
+import hashlib
 import io
 import json
 import os
+import re
+import shutil
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -66,9 +82,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUDGET_S = 840          # mr-native-tick.sh runs this under `timeout 900`
+ABANDON_DAYS = 3        # a loop worktree whose PR closed unmerged this long ago is removed
 # Ignored paths that are rebuilt by the build itself; any OTHER ignored path keeps the worktree.
 REGENERABLE = {"target", "node_modules", "dist", "pkg", "test-results", "playwright-report",
-               "__pycache__", ".codegraph", ".codebase-memory"}
+               "__pycache__", ".codegraph", ".codebase-memory",
+               "mutants.out", "mutants.out.old"}      # cargo-mutants output (a mutation run)
 
 
 def _lib():
@@ -100,6 +118,11 @@ class Env:
         self.run = lambda argv, timeout: subprocess.run(argv, capture_output=True, text=True,
                                                         timeout=timeout)
         self.clock = time.monotonic
+        self.cbm_rt_base = os.environ.get("MR_CBM_RT_BASE") or "/tmp"  # mr-cg-index's ${..:-/tmp}
+        self.cbm_wt_base = os.environ.get("MR_CBM_WT_BASE") or os.path.expanduser(
+            "~/.cache/mr-cbm-wt")
+        self.pr_abandoned = gh_pr_abandoned
+        self.mcp_cfg_fmt = "/tmp/mr_mcp_%s.json"                      # mr-launch.sh's per-slice config
 
 
 def strays(env, wts, out):
@@ -121,20 +144,64 @@ def strays(env, wts, out):
     return n
 
 
-def merged_slices(ledger):
-    """mr-record's rule (_merged_slices): any row whose outcome starts with MERGED."""
-    out = set()
+def ledger_slices(ledger):
+    """(merged, seen): mr-record's rule (_merged_slices) — any row whose outcome starts with
+    MERGED — and every slice with any row at all (a loop-launched slice)."""
+    merged, seen = set(), set()
     try:
         for line in open(ledger, errors="replace"):
             try:
                 d = json.loads(line)
             except ValueError:
                 continue
-            if str(d.get("outcome") or "").upper().startswith("MERGED") and d.get("slice"):
-                out.add(d["slice"])
+            if not isinstance(d, dict) or not d.get("slice"):
+                continue
+            seen.add(d["slice"])
+            if str(d.get("outcome") or "").upper().startswith("MERGED"):
+                merged.add(d["slice"])
     except OSError:
         pass
-    return out
+    return merged, seen
+
+
+def abandoned_from(prs, sha, covers, now):
+    """The ABANDONED rule over `gh pr list --json number,state,headRefOid,closedAt` rows:
+    (number, days since closed) of the most recently closed CLOSED-unmerged PR whose head contains
+    <sha> (covers(sha, headRefOid)), when no row is OPEN or MERGED; else None."""
+    if not isinstance(prs, list) or any(isinstance(p, dict) and p.get("state") in ("OPEN", "MERGED")
+                                        for p in prs):
+        return None
+    best = None
+    for p in prs:
+        if not isinstance(p, dict) or p.get("state") != "CLOSED" or not p.get("closedAt"):
+            continue
+        if not LIB.pr_covers([p], sha, covers):
+            continue
+        try:
+            closed = calendar.timegm(time.strptime(p["closedAt"], "%Y-%m-%dT%H:%M:%SZ"))
+        except (ValueError, TypeError):
+            continue
+        days = (now - closed) / 86400.0
+        if best is None or days < best[1]:
+            best = (p.get("number"), days)
+    return best
+
+
+def gh_pr_abandoned(repo, branch, sha):
+    """abandoned_from over the branch's PRs on its origin repo. Any failure answers None (kept)."""
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$",
+                  LIB.git(repo, "remote", "get-url", "origin").stdout)
+    if not m:
+        return None
+    try:
+        r = subprocess.run(("gh", "pr", "list", "-R", m.group(1), "--head", branch, "--state", "all",
+                            "-L", "20", "--json", "number,state,headRefOid,closedAt"),
+                           capture_output=True, text=True, timeout=60)
+        prs = json.loads(r.stdout or "[]") if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return abandoned_from(prs, sha, lambda a, b: bool(b) and LIB.git(
+        repo, "merge-base", "--is-ancestor", a, b).returncode == 0, time.time())
 
 
 def busy_slices(env):
@@ -180,8 +247,10 @@ def ignored_blocker(path):
     return None
 
 
-def verdict(w, slice_, busy, env):
-    """None when removable, else why it is kept."""
+def verdict(w, slice_, busy, env, merged=True):
+    """None when removable, else why it is kept. merged=False: the slice never merged, so the
+    worktree goes only as ABANDONED — its PR closed unmerged >= ABANDON_DAYS ago (the work stays
+    reachable on GitHub as that PR's head) and no open or merged PR on the branch."""
     if "*" in busy:
         return "mr-state.json unreadable — nothing is removed this run"
     if slice_ in busy:
@@ -195,24 +264,31 @@ def verdict(w, slice_, busy, env):
     if not w.get("branch"):
         return "detached HEAD"
     sha = LIB.git(w["path"], "rev-parse", "--verify", "HEAD").stdout.strip()
-    if not env.cfg.pr_merged(w["repo"], w["branch"], sha):
-        return "no merged PR contains HEAD %s" % sha[:8]
+    if merged:
+        if not env.cfg.pr_merged(w["repo"], w["branch"], sha):
+            return "no merged PR contains HEAD %s" % sha[:8]
+        return None
+    ab = env.pr_abandoned(w["repo"], w["branch"], sha)
+    if ab is None:
+        return "not merged, and no closed-unmerged PR alone contains HEAD %s" % sha[:8]
+    if ab[1] < ABANDON_DAYS:
+        return "PR #%s closed unmerged %.1f d ago (removed after %d d)" % (ab[0], ab[1], ABANDON_DAYS)
     return None
 
 
 def sweep(env, apply, max_n, out):
-    merged, busy = merged_slices(env.ledger), busy_slices(env)
+    (merged, seen), busy = ledger_slices(env.ledger), busy_slices(env)
     counts = {"removed": 0, "kept": 0, "failed": 0, "would": 0}
     wts = LIB.worktrees(env.cfg)
     for w in wts:
         if w["main"]:
             continue
         parent, slice_ = os.path.split(w["path"])
-        if slice_ not in merged or parent != os.path.realpath(os.path.join(w["repo"], ".claude",
-                                                                          "worktrees")):
+        if slice_ not in seen or parent != os.path.realpath(os.path.join(w["repo"], ".claude",
+                                                                        "worktrees")):
             continue                                   # not loop-owned: never touched
         try:
-            why = verdict(w, slice_, busy, env)
+            why = verdict(w, slice_, busy, env, merged=slice_ in merged)
         except Exception as e:                    # one odd answer must not starve the others
             why = "check raised %s: %s" % (type(e).__name__, str(e)[:120])
         if why:
@@ -235,13 +311,170 @@ def sweep(env, apply, max_n, out):
                                             "next run)" % type(e).__name__)
         if r.returncode == 0 and not os.path.exists(w["path"]):
             counts["removed"] += 1
-            out.append("WT-CLEAN-REMOVED %s (%s)" % (w["path"], w["branch"]))
+            try:
+                dropped = drop_cbm(env, w["path"])
+            except Exception:                      # the worktree is gone; the sweep retries its dirs
+                dropped = False
+            out.append("WT-CLEAN-REMOVED %s (%s)%s%s" % (
+                w["path"], w["branch"], "" if slice_ in merged else " abandoned",
+                " +cbm" if dropped else ""))
         else:
             counts["failed"] += 1
             out.append("WT-CLEAN-FAILED %s rc=%d %s" % (w["path"], r.returncode,
                                                          (r.stderr or "").strip()[:160]))
     counts["stray"] = strays(env, LIB.worktrees(env.cfg), out)
     return counts
+
+
+def _cbm_hash(path):
+    return hashlib.sha256(path.encode()).hexdigest()[:12]
+
+
+def _own_dir(d):
+    try:
+        st = os.lstat(d)                       # lstat: a symlink is never S_ISDIR
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+
+
+def _cbm_live(d):
+    """Is a cbm daemon running in runtime dir <d>? Measured on cbm 0.13 (2026-12-11): a live daemon
+    holds an flock on cbm-daemon-<uid>/cbm-version-cohort-daemon-v1.lock and has a real unix
+    socket cbm-<hash>.sock beside it; both go when it stops. Either one counts as live. A socket
+    nothing listens on (a crash leftover: connect is refused) does not; any other doubt is live."""
+    for root, _dirs, files in os.walk(d):
+        for f in files:
+            full = os.path.join(root, f)
+            try:
+                if f.endswith(".sock") and stat.S_ISSOCK(os.lstat(full).st_mode) \
+                        and _sock_listening(full):
+                    return True
+            except OSError:
+                continue
+            if f.startswith("cbm-version-cohort-daemon") and f.endswith(".lock"):
+                try:
+                    fd = os.open(full, os.O_RDONLY)
+                except OSError:
+                    continue
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)   # fails for ANY holder
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    return True
+                finally:
+                    os.close(fd)
+    return False
+
+
+def _sock_listening(path):
+    """False only when a connect is refused or the socket is gone (no daemon behind it)."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(path)
+        return True
+    except (ConnectionRefusedError, FileNotFoundError):
+        return False
+    except OSError:
+        return True                                # e.g. a path past the socket limit: keep
+    finally:
+        s.close()
+
+
+def drop_cbm(env, path, h=None):
+    """Remove a worktree's cbm dirs (mr-cg-index cbm_env): <cbm_wt_base>/<h> (cache, root,
+    project) and <cbm_rt_base>/cbm-wt-<h> (daemon locks/socket). Kept while a socket shows that
+    worktree's daemon running. True when anything was removed."""
+    h = h or _cbm_hash(path)
+    rt = os.path.join(env.cbm_rt_base, "cbm-wt-" + h)
+    home = os.path.join(env.cbm_wt_base, h)
+    if _own_dir(rt) and _cbm_live(rt):
+        return False
+    done = False
+    cfg = env.mcp_cfg_fmt % os.path.basename(path) if path else ""
+    if cfg and os.path.isfile(cfg) and not os.path.islink(cfg):
+        try:
+            with open(cfg, errors="replace") as f:
+                mine = home in f.read()            # only the config mr-launch.sh wrote for <path>
+            if mine:
+                os.unlink(cfg)
+        except (OSError, ValueError):
+            pass
+    for d in (home, rt):
+        if _own_dir(d):
+            try:
+                shutil.rmtree(d)
+                done = True
+            except OSError:
+                pass
+    return done
+
+
+ORPHAN_MIN_AGE_S = 6 * 3600   # a home younger than this may belong to a launch whose worktree is not added yet
+HASH_NAME = re.compile(r"^[0-9a-f]{12}$")
+
+
+def cbm_wt_orphans(env, apply, out, busy=frozenset()):
+    """Per-worktree cbm dirs whose recorded worktree is gone: any worktree, loop-owned or not
+    (abandoned, experimental, scratch). Removed with --apply, listed otherwise. Kept: a home named
+    unlike mr-cg-index's 12-hex hash, one younger than ORPHAN_MIN_AGE_S (mr-launch.sh creates it
+    BEFORE the builder runs `git worktree add`, so a missing root is normal at first), one whose
+    worktree name is a busy slice (runner lock or mr-state in flight), and one whose daemon is
+    live. A cbm-wt runtime dir with no home is swept once it is a day old and idle."""
+    n = 0
+    now = time.time()
+    try:
+        homes = sorted(os.listdir(env.cbm_wt_base))
+    except OSError:
+        homes = []
+    for h in homes:
+        home = os.path.join(env.cbm_wt_base, h)
+        if not HASH_NAME.match(h) or not _own_dir(home):
+            continue
+        try:
+            root = open(os.path.join(home, "root"), errors="replace").read().strip()
+            age = now - os.lstat(os.path.join(home, "root")).st_mtime
+        except OSError:
+            try:
+                root, age = "", now - os.lstat(home).st_mtime
+            except OSError:
+                continue                           # removed under us
+        if root and os.path.isdir(root):
+            continue
+        rt = os.path.join(env.cbm_rt_base, "cbm-wt-" + h)
+        if age < ORPHAN_MIN_AGE_S or "*" in busy or (root and os.path.basename(root) in busy) \
+                or (_own_dir(rt) and _cbm_live(rt)):
+            continue
+        if apply:
+            if drop_cbm(env, root, h):
+                n += 1
+                out.append("WT-CLEAN-CBM-ORPHAN-REMOVED %s (%s gone)" % (home, root or "no root"))
+        else:
+            n += 1
+            out.append("WT-CLEAN-CBM-ORPHAN %s (%s gone)" % (home, root or "no root"))
+    try:
+        rts = sorted(x for x in os.listdir(env.cbm_rt_base) if x.startswith("cbm-wt-"))
+    except OSError:
+        rts = []
+    for x in rts:
+        h, rt = x[len("cbm-wt-"):], os.path.join(env.cbm_rt_base, x)
+        if not HASH_NAME.match(h) or os.path.isdir(os.path.join(env.cbm_wt_base, h)) \
+                or not _own_dir(rt) or _cbm_live(rt):
+            continue
+        try:
+            age = now - os.lstat(rt).st_mtime
+        except OSError:
+            continue
+        if age <= 86400:
+            continue
+        if not apply:
+            n += 1
+            out.append("WT-CLEAN-CBM-ORPHAN %s (no cache home)" % rt)
+        elif drop_cbm(env, "", h):
+            n += 1
+            out.append("WT-CLEAN-CBM-ORPHAN-REMOVED %s (no cache home)" % rt)
+    return n
 
 
 def cbm_slug(path):
@@ -355,9 +588,11 @@ def run(argv, env):
         return 2
     refreshed = refresh(env, apply, out, deadline)
     orph = orphans(env, out)
+    wto = cbm_wt_orphans(env, apply, out, busy_slices(env))
     summary = ("WT-CLEAN %s removed=%d would-remove=%d kept=%d failed=%d stray=%d refreshed=%d "
-               "orphan-cbm=%d" % ("apply" if apply else "report", c["removed"], c["would"],
-                                  c["kept"], c["failed"], c["stray"], refreshed, orph))
+               "orphan-cbm=%d cbm-wt-orphans=%d" % (
+                   "apply" if apply else "report", c["removed"], c["would"], c["kept"],
+                   c["failed"], c["stray"], refreshed, orph, wto))
     out.append(summary)
     print("\n".join(out))
     return 0
@@ -383,7 +618,7 @@ def selftest():
     g(repo, "add", ".gitignore")
     g(repo, "commit", "-q", "-m", "init")
     wtroot = repo + "/.claude/worktrees"
-    names = ["a", "b", "c", "d", "e", "f", "h", "i", "j", "k", "o", "p", "q", "r"]
+    names = ["a", "b", "c", "d", "e", "f", "h", "i", "j", "k", "o", "p", "q", "r", "y", "z", "op"]
     for s in names:
         g(repo, "worktree", "add", "-q", "-b", s, wtroot + "/" + s)
     g(repo, "worktree", "add", "-q", "-b", "g", T + "/elsewhere/g")
@@ -394,6 +629,49 @@ def selftest():
     g(repo, "worktree", "lock", wtroot + "/f")                             # f: locked
     os.makedirs(wtroot + "/j/.codebase-memory/cache")                      # j: ignored index
     open(wtroot + "/j/.codebase-memory/cache/slug.db", "w").close()
+
+    import socket
+    held = []                                              # sockets/lock fds kept open to the end
+
+    def cbm_dirs(root, live=None, old=False):          # mr-cg-index cbm_env's layout for <root>
+        h = hashlib.sha256(root.encode()).hexdigest()[:12]
+        home, rt = T + "/cbmwt/" + h, T + "/rt/cbm-wt-" + h
+        os.makedirs(home + "/cache")
+        with open(home + "/root", "w") as f:
+            f.write(root + "\n")
+        if old:
+            os.utime(home + "/root", (1, 1))
+        os.makedirs(rt + "/cbm-daemon-1")
+        open(rt + "/cbm-daemon-1/cbm-x.lock", "w").close()
+        if live in ("sock", "stalesock"):               # a real unix socket, as cbm 0.13 binds
+            sk = socket.socket(socket.AF_UNIX)
+            sk.bind(rt + "/cbm-daemon-1/cbm-x.sock")
+            if live == "sock":
+                sk.listen(1)                             # a daemon accepts; a crash leftover does not
+                held.append(sk)
+            else:
+                sk.close()                               # the socket file stays, nothing listens
+        elif live in ("flock", "flock-sh"):              # the daemon's cohort lock, held
+            fd = os.open(rt + "/cbm-daemon-1/cbm-version-cohort-daemon-v1.lock", os.O_CREAT | os.O_RDWR)
+            fcntl.flock(fd, fcntl.LOCK_EX if live == "flock" else fcntl.LOCK_SH)
+            held.append(fd)
+        elif live == "plainfile":                        # a regular file merely NAMED .sock: not live
+            open(rt + "/cbm-daemon-1/cbm-x.sock", "w").close()
+        return home, rt
+    homej, rtj = cbm_dirs(wtroot + "/j")                                    # j: its cbm dirs
+    open(T + "/mr_mcp_j.json", "w").write('{"env": "%s/cache"}' % homej)   # j: its launch config
+    open(T + "/mr_mcp_a.json", "w").write('{"env": "elsewhere"}')          # a: not its config
+    homek, rtk = cbm_dirs(wtroot + "/k", live="sock")                       # k: its daemon still up
+    homedead, rtdead = cbm_dirs(T + "/scratch-gone", live="plainfile", old=True)   # orphan
+    homelive, rtlive = cbm_dirs(wtroot + "/op")                             # root still there
+    homeyoung, rtyoung = cbm_dirs(wtroot + "/not-added-yet")               # a launch in progress
+    homebusy, rtbusy = cbm_dirs(T + "/gone-parent/i", old=True)             # i is in flight
+    homeflk, rtflk = cbm_dirs(T + "/gone-flk", live="flock", old=True)      # daemon holds its lock
+    homesh, rtsh = cbm_dirs(T + "/gone-flk-sh", live="flock-sh", old=True)  # ... in shared mode
+    homestale, rtstale = cbm_dirs(T + "/gone-stale", live="stalesock", old=True)   # crash leftover
+    os.makedirs(T + "/cbmwt/not-a-hash")                                   # never ours to judge
+    os.makedirs(T + "/rt/cbm-wt-000000000000")                             # bare runtime, old
+    os.utime(T + "/rt/cbm-wt-000000000000", (1, 1))
     with open(wtroot + "/o/notes.local", "w") as f:                        # o: ignored, precious
         f.write("notes")
     with open(wtroot + "/p/.gitignore", "a") as f:                         # p: hidden edit
@@ -404,6 +682,8 @@ def selftest():
             f.write(json.dumps({"slice": s, "outcome": "MERGED"}) + "\n")
         f.write("not json\n")
         f.write(json.dumps({"slice": "d", "outcome": "PARKED"}) + "\n")
+        for s in ("y", "z"):                                               # y, z: never merged
+            f.write(json.dumps({"slice": s, "outcome": "LAUNCHED"}) + "\n")
     with open(mem + "/state.json", "w") as f:
         json.dump({"inflight": [{"slice": "i"}], "awaiting_merge": [{"slice": "q"}]}, f)
 
@@ -437,6 +717,9 @@ def selftest():
         e.clock = lambda: clock[0]
         e.live_cwd = lambda p: 4242 if p.endswith("/h") else None        # h: live process
         e.run = fake_run
+        e.cbm_rt_base, e.cbm_wt_base = T + "/rt", T + "/cbmwt"
+        e.pr_abandoned = lambda r, branch, sha: {"z": (7, 5.0), "y": (8, 1.0)}.get(branch)
+        e.mcp_cfg_fmt = T + "/mr_mcp_%s.json"
         return e
 
     def go(*argv):
@@ -457,12 +740,16 @@ def selftest():
     ck("report-no-refresh-state", os.path.exists(mem + "/refresh.json"), False)
     ck("report-writes-no-log", os.path.exists(mem + "/wt-clean.log"), False)
     ck("report-summary", lines[-1].split()[:2], ["WT-CLEAN", "report"])
+    ck("report-lists-what-apply-removes", sorted(l.split()[1] for l in lines
+                                                if l.startswith("WT-CLEAN-CBM-ORPHAN ")),
+       sorted([homedead, homestale, T + "/rt/cbm-wt-000000000000"]))
 
     # apply, capped at 2 removals
     rc, lines = go("--apply", "--max", "2")
+    capped = lines
     removed = sorted(l.split()[1].rsplit("/", 1)[1] for l in lines if l.startswith("WT-CLEAN-REMOVED"))
     ck("cap-respected", len(removed), 2)
-    ck("cap-reported", sum("per-run cap" in l for l in lines), 1)
+    ck("cap-reported", sum("per-run cap" in l for l in lines), 2)
 
     real_git, removes = LIB.git, []
 
@@ -478,20 +765,42 @@ def selftest():
     ck("remove-never-forced", [a for a in removes if "--force" in a or "-f" in a], [])
     every = sorted(set(removed) | {l.split()[1].rsplit("/", 1)[1] for l in lines
                                    if l.startswith("WT-CLEAN-REMOVED")})
-    ck("removed-exactly", every, ["a", "j", "k"])
-    for s in ["a", "j", "k"]:
+    ck("removed-exactly", every, ["a", "j", "k", "z"])
+    ck("abandoned-labelled", [l.split(" ", 2)[2] for l in capped + lines
+                              if l.startswith("WT-CLEAN-REMOVED %s/z " % wtroot)], ["(z) abandoned"])
+    for s in ["a", "j", "k", "z"]:
         ck("gone-%s" % s, os.path.exists(wtroot + "/" + s), False)
     ck("ignored-index-went-with-j", os.path.exists(wtroot + "/j/.codebase-memory"), False)
+    ck("cbm-dirs-went-with-j", [os.path.exists(homej), os.path.exists(rtj)], [False, False])
+    # the same constant is pinned in mr-cg-index's selftest: the two hash implementations must agree
+    ck("cbm-hash-pinned", _cbm_hash("/repo/.claude/worktrees/rb-1"), "4f9d187fd1bb")
+    ck("j-removal-path-dropped-cbm", [l.endswith(" +cbm") for l in capped + lines
+                                      if l.startswith("WT-CLEAN-REMOVED %s/j " % wtroot)], [True])
+    ck("launch-config-went-with-j", os.path.exists(T + "/mr_mcp_j.json"), False)
+    ck("foreign-config-kept", os.path.exists(T + "/mr_mcp_a.json"), True)
+    ck("young-home-kept", os.path.exists(homeyoung), True)
+    ck("busy-slice-home-kept", os.path.exists(homebusy), True)
+    ck("flock-live-home-kept", [os.path.exists(homeflk), os.path.exists(rtflk)], [True, True])
+    ck("shared-flock-live-home-kept", [os.path.exists(homesh), os.path.exists(rtsh)], [True, True])
+    ck("stale-socket-orphan-removed", [os.path.exists(homestale), os.path.exists(rtstale)],
+       [False, False])
+    ck("non-hash-dir-untouched", os.path.isdir(T + "/cbmwt/not-a-hash"), True)
+    ck("cbm-live-socket-kept", [os.path.exists(homek), os.path.exists(rtk)], [True, True])
+    ck("cbm-orphan-removed", [os.path.exists(homedead), os.path.exists(rtdead)], [False, False])
+    ck("cbm-live-root-kept", [os.path.exists(homelive), os.path.exists(rtlive)], [True, True])
+    ck("cbm-bare-old-runtime-removed", os.path.exists(T + "/rt/cbm-wt-000000000000"), False)
     ck("pruned", "/j\n" in LIB.git(repo, "worktree", "list").stdout + "\n", False)
     ck("pr-asked-with-worktree-head", {s: asked.get(s) for s in heads}, heads)
     for s, why in [("b", "uncommitted"), ("c", "running"), ("e", "no merged PR"), ("f", "locked"),
                    ("h", "process 4242"), ("i", "running"), ("det", "detached"),
                    ("o", "notes.local"), ("p", "assume-unchanged"), ("q", "awaiting merge"),
-                   ("r", "check raised TypeError")]:
+                   ("r", "check raised TypeError"), ("d", "no closed-unmerged PR"),
+                   ("y", "closed unmerged 1.0 d ago")]:
         line = [l for l in lines if l.startswith("WT-CLEAN-KEEP %s/%s " % (wtroot, s))]
         ck("kept-%s" % s, bool(line) and why in line[0], True)
         ck("still-there-%s" % s, os.path.isdir(wtroot + "/" + s), True)
-    ck("operator-d-untouched", os.path.isdir(wtroot + "/d") and kind(lines, wtroot + "/d") is None, True)
+    ck("operator-op-untouched", os.path.isdir(wtroot + "/op") and kind(lines, wtroot + "/op") is None,
+       True)
     ck("outside-root-g-untouched", os.path.isdir(T + "/elsewhere/g") and
        kind(lines, T + "/elsewhere/g") is None, True)
     ck("stray-listed-not-removed", kind(lines, wtroot + "/stray") == "WT-CLEAN-STRAY" and
@@ -558,6 +867,24 @@ def selftest():
     ck("unreadable-state-keeps", os.path.isdir(wtroot + "/m") and
        kind(lines, wtroot + "/m") == "WT-CLEAN-KEEP", True)
 
+    # the ABANDONED rule itself (gh's JSON rows; covers = merge-base containment)
+    now0 = calendar.timegm(time.strptime("2026-12-10T00:00:00Z", "%Y-%m-%dT%H:%M:%SZ"))
+    cov = lambda sha, head: head in ("H", "H2")         # "H" and "H2" contain the worktree HEAD
+    C = lambda n, head, at="2026-12-05T00:00:00Z": {"number": n, "state": "CLOSED", "headRefOid": head,
+                                                    "closedAt": at}
+    ck("ab-closed-covering", abandoned_from([C(1, "H")], "sha", cov, now0), (1, 5.0))
+    ck("ab-open-blocks", abandoned_from([C(1, "H"), {"number": 2, "state": "OPEN", "headRefOid": "X"}],
+                                        "sha", cov, now0), None)
+    ck("ab-merged-blocks", abandoned_from([C(1, "H"), {"number": 3, "state": "MERGED", "headRefOid": "H"}],
+                                          "sha", cov, now0), None)
+    ck("ab-not-covering", abandoned_from([C(1, "OTHER")], "sha", cov, now0), None)
+    ck("ab-bad-closedat-skipped", abandoned_from([C(1, "H", "yesterday")], "sha", cov, now0), None)
+    ck("ab-newest-close-wins", abandoned_from([C(1, "H"), C(4, "H2", "2026-12-09T00:00:00Z")], "sha",
+                                              cov, now0), (4, 1.0))
+    ck("ab-garbage", [abandoned_from(x, "sha", cov, now0) for x in (None, {}, [None, 3])], [None] * 3)
+
+    for x in held:
+        (x.close() if hasattr(x, "close") else os.close(x))
     LIB.git(repo, "worktree", "unlock", wtroot + "/f")
     subprocess.run(["rm", "-rf", "--", T], check=False)
     for line in bad:

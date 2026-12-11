@@ -27,37 +27,57 @@ index keeps it reusable, and purity keeps it portable across projects.
 Rules out: burying research in per-project docs, and re-running deep research for questions the
 library already answers.
 
-## Code intelligence goes to the graphs first, by question type, across BOTH graphs
+## Code intelligence goes to the graphs first, by question type
 Agents reach for the graph tools before Read/Grep, routed by question type through the
 `code-intel` skill (the routing SSOT; vendor "use me first" banners are subordinate): read a symbol
 → `codegraph node`, or `codegraph_explore` with a symbol bag and 1–3 files; callers/blast radius →
-the union of `codegraph callers -l 50` and codebase-memory-mcp Cypher, plus a grep where the symbol
-can be reached dynamically; text → `search_code` or Grep. Read/Grep are the fallback: non-indexed
+CodeGraph `callers -l 50` plus a grep for `X(`, which finds the calls through objects, mocks and
+injected callbacks that neither graph resolves. cbm is used for what it alone does well: Cypher/set
+questions (`query_graph`), ranked text skims (`search_code`), the symbols a diff touches
+(`detect_changes`), whether a file is newer than its snapshot (`check_index_coverage`) and doc
+Sections; its callers only when CodeGraph returns nothing. Grep is the complete text search and is
+required before any "none"/"all" claim, since a graph's list holds only the calls it resolved. MCP is used where the tool is in the agent's list (fastest; the only route
+without a shell), the CLI for piping, other indexes and every index write. Read/Grep are the fallback: non-indexed
 files, dynamic dispatch, a graph error or empty answer, a narrow range the graph pointed to. Each
-graph has measured blind spots, and a single-graph caller list has shipped real misses across
-marshaling boundaries.
-A slice worktree gets its own CodeGraph index: the builder copies the canonical one in right after
-`git worktree add` (`$MEM/mr-cg-index <worktree>`: about 1.5 s for 297 MB plus a 1 s sync) and runs
-`codegraph sync <worktree>` after an edit batch and before a subagent queries. Once the slice has a
-code diff, before its review batch, it also builds the worktree's own codebase-memory-mcp index
-(`mr-cg-index --cbm`: about 5 s, no tokens) inside the worktree's gitignored `.codebase-memory/`
-through `CBM_CACHE_DIR`, so the index never enters cbm's shared store and an unforced
-`git worktree remove` deletes it; agents with a shell query it with `--cbm-query`. Until then the
-main checkout's cbm index, refreshed by `mr-wt-clean` once that checkout advances, answers for the slice's code. cbm 0.13 has
-no shared-database-with-overlay mode (the "shared DB" option offered elsewhere names an environment
-variable that does not exist), and its snapshot bootstrap measured no faster than a fresh index
-(7.4 s against 6.2 s), so the index is built rather than cloned; CodeGraph's is cloned (1.5 s
-against a 12.5 s, 2.9 GB full index). CodeGraph 1.6.7 now finds Rust qualified-path callers, the
-original blind spot; the union stays until a ground-truth re-run says one graph suffices. The
+graph has measured blind spots, and a graph-only caller list has shipped real misses across
+marshaling boundaries; hence the grep pass.
+A slice worktree gets its own indexes of BOTH graphs from its first turn: right after
+`git worktree add` the builder runs `$MEM/mr-cg-index <worktree>`, which copies the canonical
+CodeGraph index in (about 1.5 s for 297 MB plus a 1 s sync) and builds the worktree's own
+codebase-memory-mcp index (about 5 s, no tokens), and re-runs it after each edit batch. cbm 0.13
+runs one coordination daemon per runtime directory and refuses a second cache root inside it, so a
+per-worktree cache alone failed whenever any session's cbm server was alive (rb-144, 2026-12-11);
+each worktree therefore gets its own daemon domain — `CBM_RUNTIME_DIR=/tmp/cbm-wt-<hash>` (short:
+it holds a unix socket) and `CBM_CACHE_DIR=~/.cache/mr-cbm-wt/<hash>/cache` (outside the worktree:
+the builder's cbm MCP server creates its cache at startup, before `git worktree add`, which refuses
+a non-empty path). `mr-launch.sh` starts each builder's cbm MCP server with those two variables, so
+the builder and every subagent it spawns query the slice's own code by MCP (if it cannot set them,
+the builder gets the shared master snapshot and the run log's TOOLCHAIN line says `CBM_MCP=shared`);
+other sessions reach a worktree with `mr-cg-index --cbm-query`. The index never enters cbm's shared store, so cbm's
+`delete_project`, denied to agents, is never needed; `mr-wt-clean` removes both directories with
+the worktree and sweeps any whose worktree is gone. Building the index only once a diff existed
+was rejected: builders, not only reviewers, need it. cbm 0.13 has no shared-database-with-overlay
+mode (the "shared DB" option offered elsewhere names an environment variable that does not exist),
+and its snapshot bootstrap measured no faster than a fresh index (7.4 s against 6.2 s), so the index
+is built rather than cloned; CodeGraph's is cloned (1.5 s against a 12.5 s, 2.9 GB full index).
+Callers drop the two-graph union: on 28 symbols sampled across Rust and TypeScript functions and
+methods (103 files with call sites by grep), CodeGraph 1.6.7 found 94% of the files and
+codebase-memory-mcp 57% (38% on Rust methods, 10% on TypeScript methods), and cbm found no file
+CodeGraph missed; the files CodeGraph missed were calls through objects in tests, which grep
+finds (2026-12-11). The union had been kept for CodeGraph's old Rust qualified-path blind spot,
+fixed in 1.6.7. cbm's no-inbound-edge dead-code query returned 176 game-core candidates and no real
+dead code (test functions, and calls inside macro arguments it does not resolve), so dead code stays
+with the compiler. The
 rule this replaces, "query the main checkout, never a slice worktree", kept agents off wrong
 indexes: an unseeded worktree silently resolves to the nearest index above it (master's), and
 indexing worktrees pollutes codebase-memory-mcp's cache, which agents may not delete from. Since
 builders always work in a worktree, it forbade the graphs outright: builders made 0 graph calls in
 the audited window, and cross-agent duplicate Reads were about 6.5% of build cost (2026-12-11).
 Seeding removes the staleness that rule guarded against (operator, 2026-12-11).
-Rules out: trusting either graph alone for impact analysis; natural-language queries where symbol
+Rules out: a graph's caller list without the grep pass; natural-language queries where symbol
 names exist; querying an unseeded worktree; indexing a worktree into codebase-memory-mcp's shared
-store (MCP `index_repository` on a worktree path);
+store (MCP `index_repository` from a session whose cbm serves that store); a per-worktree cbm
+cache without its own runtime directory;
 uncapped survey explores inline (one symbol at one file still returns 11.5 KB, mostly
 blast-radius padding).
 
@@ -484,15 +504,21 @@ the build; a builder settling a player-visible fork itself.
 
 ## Merged loop worktrees are removed by code after every supervisor session
 `mr-wt-clean --apply` runs from the tick wrapper after each supervisor session. It removes a
-`<repo>/.claude/worktrees/<slice>` worktree only when the slice has a MERGED ledger row, no runner
+`<repo>/.claude/worktrees/<slice>` worktree only when the slice has a ledger row, no runner
 lock or in-flight entry, no live process inside, nothing modified or untracked, no ignored path
 outside a regenerable set (build output, `node_modules`, the index dirs; a `.env` or local notes
 keep it, since git's own remove would delete them silently), no assume-unchanged entry, no lock,
-and a merged PR whose head contains its HEAD (asked even when the HEAD is pushed: pushed is not merged);
+and a merged PR whose head contains its HEAD (asked even when the HEAD is pushed: pushed is not merged)
+— or, for a slice that never merged, no open or merged PR on its branch and a PR closed unmerged at
+least 3 days earlier whose head contains its HEAD, so the work stays reachable on GitHub;
 at most 3 a run, by unforced `git worktree remove` and `prune`. A worktree without a ledger row is
 operator work and is never touched. When a main checkout's HEAD moved, its CodeGraph index is synced
-and its cbm index rebuilt. Unregistered directories left by interrupted removals, and cbm projects
-whose root is gone, are listed for a human, never deleted: git cannot vouch for the first, and
+and its cbm index rebuilt. A worktree's own cbm directories (outside every repo, see "Code
+intelligence") go with it, and any whose recorded worktree is gone — abandoned, experimental or
+scratch — are swept once 6 hours old; both kinds stay while that worktree's cbm daemon runs (a
+listening socket or its held cohort lock). Unregistered directories
+left by interrupted removals, and shared-store cbm projects whose root is gone, are listed for a
+human, never deleted: git cannot vouch for the first, and
 `delete_project` is denied to agents. The merge step had said "remove merged worktrees" in prose,
 and 28 game-repo worktrees held 145 GB on 2026-12-11 (two 12 GB unregistered leftovers among them);
 each worktree now also carries its own indexes (operator, 2026-12-11).

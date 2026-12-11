@@ -12,7 +12,7 @@ Refactor.
 
 1. **Plan** — `planner` decomposes the spec task into small vertical slices.
    Scope/impact discovery is graph-first in indexed repos (`code-intel` skill):
-   affected callers come from the union of both graphs, not a grep sweep.
+   affected callers come from CodeGraph callers plus a grep for the name.
 2. **Refine** — tighten acceptance criteria (EARS); `tester` derives failing tests.
 3. **Execute** — the orchestrating session (builder) implements in an isolated
    git worktree to green — seed the worktree's code index first (`code-intel`
@@ -22,7 +22,7 @@ Refactor.
 4. **Review** — `reviewer` (correctness/smells/over-engineering) + `verifier`
    (gates test integrity; reads the full-gate log where the project writes
    one, else runs the CI gate; + security) gate the change; blast-radius checks use
-   both code graphs (`code-intel` skill), never a single graph. Both read the
+   CodeGraph callers plus a grep for the name (`code-intel` skill). Both read the
    slice's `implementation-notes.md`; a Deviation needs a test only when it
    touches a protected-category behavior, a decision entry only when it meets
    the bar — otherwise its log line accounts for it.

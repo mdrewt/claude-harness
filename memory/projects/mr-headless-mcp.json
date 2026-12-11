@@ -2,7 +2,7 @@
   "mcpServers": {
     "codegraph": {
       "type": "stdio",
-      "command": "codegraph",
+      "command": "/home/mdrewt/.local/bin/codegraph",
       "args": ["serve", "--mcp"],
       "env": {"CODEGRAPH_MCP_TOOLS": "explore,node,callers,callees"}
     },

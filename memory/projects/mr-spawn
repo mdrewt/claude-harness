@@ -594,6 +594,8 @@ SKILL_MAP = [
      "codegraph-indexed code"),
 ]
 
+CODE_INTEL_LINE = "- `code-intel` - FIRST: before your first code lookup, not just before edits"
+
 SKILLS_HEADER = ("**Must-apply skills (invoke each via the Skill tool before writing code there "
                  "— not optional):**")
 
@@ -681,7 +683,10 @@ def render_block(skills):
     if not skills:
         return ""
     labels = dict((row[0], row[4]) for row in SKILL_MAP)
-    lines = ["- `%s` - matched by %s" % (n, labels[n]) for n in skills]
+    # code-intel is not path-triggered like the others: a run that read "before writing code
+    # there" as a path rule skipped it and queried the graphs without it (rb-144, 2026-12-11).
+    lines = [CODE_INTEL_LINE if n == "code-intel" else "- `%s` - matched by %s" % (n, labels[n])
+             for n in skills]
     return "\n\n" + SKILLS_HEADER + "\n" + "\n".join(lines)
 
 
@@ -883,8 +888,9 @@ if "QUALITY TIER: HARD" not in out["fresh"] or "effort" in out["fresh"].split("Q
     bad.append("hard-tier-no-effort-claim")
 for name in ("fresh", "resume"):
     b = out[name]
-    for need in ("`$MEM/mr-cg-index /wt/brief-mode-fixture`", "`codegraph sync /wt/brief-mode-fixture` after edits",
-                 "within ~4 min of its last turn", "no implementation edit before it returns", "<WORKTREE_MODE>"):
+    for need in ("`$MEM/mr-cg-index /wt/brief-mode-fixture`", "re-run it after each edit batch",
+                 "within ~4 min of its last turn", "no implementation edit before it returns",
+                 "`code-intel` - FIRST: before your first code lookup", "<WORKTREE_MODE>"):
         if (need in b) == (need == "<WORKTREE_MODE>"): bad.append("%s-missing:%s" % (name, need))
 for b in bad: print("BRIEF-MODES-FAIL " + b)
 if not bad:

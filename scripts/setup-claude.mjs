@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 // Wire the harness's shared skills + global agents + hooks into ~/.claude so they are
 // discoverable in EVERY Claude Code session (any project or git worktree), while the
 // harness repo stays the single source of truth — the links point back into it.
@@ -19,7 +20,6 @@ import {
   rmSync,
   symlinkSync,
 } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,8 +34,9 @@ const CLAUDE = join(homedir(), '.claude');
 // deliberately NOT promoted here.
 const GLOBAL_AGENTS = ['expert', 'review-lens'];
 
-// Bespoke user-level hooks we own (referenced from ~/.claude/settings.json). The cbm-*
-// hooks come from codebase-memory-mcp and are intentionally left alone.
+// Bespoke user-level hooks we own (referenced from ~/.claude/settings.json). The cbm-* hook
+// files are vendor-owned and stay on disk untouched; registering them in settings.json is
+// retired (the VENDOR-DRIFT checks below flag it).
 const GLOBAL_HOOKS = ['usage-logger'];
 
 // Resources the anchored skill/agent text reads through ~/.claude/harness/. Checked
@@ -61,7 +62,12 @@ const tilde = (p) => p.replace(homedir(), '~');
 // A worktree copy must never become the global anchor: ~/.claude/{harness,skills,agents,hooks}
 // would follow an unmerged branch into every session and break when the worktree is removed
 // (happened 2026-12-11). --check and --dry-run stay allowed; --allow-worktree overrides.
-if (!CHECK && !DRY && !args.includes('--allow-worktree') && /[\\/]\.claude[\\/]worktrees[\\/]/.test(HARNESS)) {
+if (
+  !CHECK &&
+  !DRY &&
+  !args.includes('--allow-worktree') &&
+  /[\\/]\.claude[\\/]worktrees[\\/]/.test(HARNESS)
+) {
   console.error(
     `[setup-claude] refused: ${tilde(HARNESS)} is a worktree. Run it from the main checkout (or pass --allow-worktree).`,
   );
@@ -233,10 +239,21 @@ try {
       '  VENDOR-DRIFT ~/.claude/skills/codebase-memory/SKILL.md exists without its supersession marker — a cbm install/update restored stale vendor content; delete it or re-stub (see docs/DECISIONS.md "Code intelligence")',
     );
   }
+  // cbm 0.13's install also writes three subagents whose routing bypasses the code-intel skill
+  // (cbm alone, master snapshot): an agent type is offered to every session that sees it.
+  for (const name of ['codebase-memory', 'codebase-memory-scout', 'codebase-memory-auditor']) {
+    if (existsSync(join(CLAUDE, 'agents', `${name}.md`))) {
+      failures++;
+      console.log(
+        `  VENDOR-DRIFT ~/.claude/agents/${name}.md — a cbm install/update added its own subagent (cbm-only routing); delete it (docs/DECISIONS.md "Code intelligence")`,
+      );
+    }
+  }
 } catch {}
 // cbm's own config (in its _config.db, read through its CLI): an update can reset it. The harness
 // needs no vendor hooks, no auto-indexing of whatever directory a session opens, and worktrees
-// refused unless indexed on purpose (mr-cg-index --cbm keeps those out of the shared store).
+// refused unless indexed on purpose. That config is the SHARED store's; a slice worktree's index
+// lives in its own cache and daemon domain (mr-cg-index), which this check does not read.
 try {
   const out = execFileSync('codebase-memory-mcp', ['config', 'list'], {
     encoding: 'utf8',

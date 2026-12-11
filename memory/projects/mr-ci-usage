@@ -1,0 +1,312 @@
+#!/usr/bin/python3
+''''exec /usr/bin/python3 "$0" "$@" # '''
+# ^ POLYGLOT INTERPRETER GUARD (mr-selfcheck enforces it on every python mr-* tool).
+USAGE = """mr-ci-usage — how a build used the code-intel tools, from its stream log (main thread + subagents).
+
+    mr-ci-usage <log>              one line per actor: graph calls by route, Skill loads, grep/read
+                                   counts, and every graph call that errored or warned
+    mr-ci-usage --record-new       for each MERGED ledger slice whose /tmp/mr_pass_<slice>.log exists
+                                   and has no row yet, append one JSON row to mr-ci-usage.jsonl
+                                   (mr-native-tick.sh runs this after mr-wt-clean)
+    mr-ci-usage --summary [--days N]   adoption over the recorded rows (default 14 days)
+    mr-ci-usage --selftest
+
+WHY (code-intel test 2026-12-11). Adoption was measured once, by hand, from four builds: builders
+made 1-2 graph calls against ~20 greps, shell-capable lenses made none, one build skipped the skill
+and one hit a cbm failure nobody saw until the transcript was read. A doctrine change is only known
+to work if the next builds use it, so every merged build now leaves a row.
+
+A ROW: {"ts", "slice", "skill": bool (code-intel loaded by the main thread), "main": {route: n},
+"subs": {route: n}, "errors": n, "error_samples": [...]} — routes: mcp-cg, mcp-cbm, cli-cg,
+cli-cbm, index (mr-cg-index), grep, read. Read-only on the log; the only write is the append.
+"""
+import calendar
+import collections
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "mr-ci-usage.jsonl")
+LEDGER = os.path.join(HERE, "monster-realm-usage-ledger.jsonl")
+LOG_FMT = "/tmp/mr_pass_%s.log"
+
+CG = re.compile(r"(^|[;&|(\s])(\S*/)?codegraph\s+(node|callers|callees|explore|query|context)\b")
+CBM = re.compile(r"codebase-memory-mcp\s+cli\s+(?!index_repository)|mr-cg-index\s+--cbm-query")
+INDEX = re.compile(r"mr-cg-index(\s|$)(?!\s*--cbm-query)")
+# grep/read count only a command that starts a pipeline (`x | grep` filters output, it is not a search)
+GREP = re.compile(r"(^|[;&(]\s*|\n\s*)(grep|rg|egrep)\s")
+READ = re.compile(r"(^|[;&(]\s*|\n\s*)(cat|sed -n|head|tail|awk)\s")
+BAD = re.compile(r"CBM-\w+-(FAILED|REFUSED)|CG-INDEX-\w*(FAILED|REFUSED)|CBM-QUERY-NO-INDEX|"
+                 r"project not found|project is required|not indexed|unknown (flag|option|command)|"
+                 r"different cache directory|could not be created")
+
+
+def routes_of(name, inp):
+    """The code-intel routes one tool call counts toward. A Bash line can hit several graph/index
+    routes; it counts as grep or read only when it hits none (and a `||`/`|` successor is not
+    counted: it filters or recovers, it does not search)."""
+    if name.startswith("mcp__codegraph__"):
+        return ["mcp-cg"]
+    if name.startswith("mcp__codebase-memory-mcp__"):
+        return ["mcp-cbm"]
+    if name == "Skill":
+        return ["skill:" + str(inp.get("skill"))]
+    if name in ("Read", "Grep", "Glob"):
+        return ["read" if name == "Read" else "grep"]
+    if name != "Bash":
+        return []
+    c = inp.get("command") or ""
+    out = [r for r, rx in (("cli-cg", CG), ("cli-cbm", CBM), ("index", INDEX)) if rx.search(c)]
+    if not out and GREP.search(c):
+        out.append("grep")
+    if not out and READ.search(c):
+        out.append("read")
+    return out
+
+
+def audit(path):
+    uses, results = {}, {}
+    for line in open(path, errors="replace"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        who = d.get("parent_tool_use_id") or "main"
+        msg = d.get("message")                 # a system/result line may carry a plain string
+        content = msg.get("content") if isinstance(msg, dict) else None
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("id"):
+                uses[b["id"]] = (who, b.get("name") or "", b.get("input") or {})
+            elif b.get("type") == "tool_result":
+                c = b.get("content")
+                if isinstance(c, list):
+                    c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+                results[b.get("tool_use_id")] = (bool(b.get("is_error")), str(c or ""))
+    agent_of = {u: (i.get("subagent_type") or "?") for u, (_w, n, i) in uses.items()
+                if n in ("Task", "Agent")}
+    main, subs, per_agent = collections.Counter(), collections.Counter(), collections.defaultdict(
+        collections.Counter)
+    errors = []
+    for uid, (who, name, inp) in uses.items():
+        rs = routes_of(name, inp)
+        actor = "main" if who == "main" else "sub:" + str(agent_of.get(who, "?"))
+        for r in rs:
+            (main if who == "main" else subs)[r] += 1
+            per_agent[actor][r] += 1
+        if any(r.startswith(("mcp-", "cli-", "index")) for r in rs):
+            err, text = results.get(uid, (False, ""))
+            if err or BAD.search(text[:4000]):
+                errors.append("%s %s: %s" % (actor, "/".join(rs), text[:200].replace("\n", " ")))
+    return main, subs, per_agent, errors
+
+
+def row_of(slice_, path):
+    main, subs, _per, errors = audit(path)
+    # ts = when the build ran (its log's last write), so --days windows builds, not recordings:
+    # a first run backfills older merged slices with their own dates.
+    return {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(path))),
+            "slice": slice_,
+            "skill": main.get("skill:code-intel", 0) > 0,
+            "main": {k: v for k, v in sorted(main.items()) if not k.startswith("skill:")},
+            "subs": {k: v for k, v in sorted(subs.items()) if not k.startswith("skill:")},
+            "errors": len(errors), "error_samples": errors[:3]}
+
+
+def recorded(out):
+    done = set()
+    try:
+        for line in open(out, errors="replace"):
+            try:
+                d = json.loads(line)
+                if isinstance(d, dict):
+                    done.add(d.get("slice"))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return done
+
+
+def merged(ledger):
+    out = []
+    try:
+        for line in open(ledger, errors="replace"):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and d.get("slice") and \
+                    str(d.get("outcome") or "").upper().startswith("MERGED") and d["slice"] not in out:
+                out.append(d["slice"])
+    except OSError:
+        pass
+    return out
+
+
+def record_new(ledger, out, log_fmt, limit=20):
+    done, n = recorded(out), 0
+    for s in merged(ledger):
+        if s in done or not os.path.isfile(log_fmt % s) or n >= limit:
+            continue
+        try:
+            row = row_of(s, log_fmt % s)
+        except Exception as exc:               # one unreadable log must not stop the others;
+            row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "slice": s,
+                   "unreadable": "%s: %s" % (type(exc).__name__, exc)}   # recorded, not retried
+        with open(out, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        n += 1
+    return n
+
+
+GRAPH = ("mcp-cg", "mcp-cbm", "cli-cg", "cli-cbm")
+
+
+def summary(out, days):
+    cut = time.time() - days * 86400
+    rows = []
+    for line in open(out, errors="replace") if os.path.isfile(out) else []:
+        try:
+            d = json.loads(line)
+            if calendar.timegm(time.strptime(d["ts"], "%Y-%m-%dT%H:%M:%SZ")) >= cut:
+                rows.append(d)
+        except (ValueError, KeyError, TypeError):
+            continue
+    bad = sum(1 for d in rows if not isinstance(d, dict) or "unreadable" in d)
+    rows = [d for d in rows if isinstance(d, dict) and "unreadable" not in d]
+    tail = " unreadable-logs=%d" % bad if bad else ""
+    if not rows:
+        return "CI-USAGE-SUMMARY rows=0 (last %d d)%s" % (days, tail)
+    g = lambda d: sum(d.get(k, 0) for k in GRAPH)
+    tot = collections.Counter()
+    for d in rows:
+        for side in ("main", "subs"):
+            for k, v in d.get(side, {}).items():
+                tot[side + ":" + k] += v
+    return ("CI-USAGE-SUMMARY rows=%d (last %d d) skill=%d/%d builds-with-graph-calls=%d/%d "
+            "main graph/grep=%d/%d subs graph/grep=%d/%d errors=%d | %s" % (
+                len(rows), days, sum(bool(d.get("skill")) for d in rows), len(rows),
+                sum(1 for d in rows if g(d.get("main", {})) + g(d.get("subs", {})) > 0), len(rows),
+                g({k[5:]: v for k, v in tot.items() if k.startswith("main:")}), tot["main:grep"],
+                g({k[5:]: v for k, v in tot.items() if k.startswith("subs:")}), tot["subs:grep"],
+                sum(d.get("errors", 0) for d in rows),
+                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + tail
+
+
+def selftest():
+    bad, n = [], [0]
+
+    def ck(name, got, want):
+        n[0] += 1
+        if got != want:
+            bad.append("CI-USAGE-SELFTEST-FAIL %s (got %r want %r)" % (name, got, want))
+
+    T = tempfile.mkdtemp(prefix="mr-ci-usage-st.")
+    sh = lambda c: routes_of("Bash", {"command": c})
+    ck("cg-path-prefix", sh("/home/u/.local/bin/codegraph callers foo -p x"), ["cli-cg"])
+    ck("piped-grep-is-not-search", sh("git log --oneline | grep fix"), [])
+    ck("piped-head-is-not-read", sh("cargo test 2>&1 | tail -5"), [])
+    ck("grep-after-cd", sh("cd /x && grep -rn foo src"), ["grep"])
+
+    def use(uid, name, inp, parent=None):
+        return json.dumps({"type": "assistant", "parent_tool_use_id": parent, "message": {
+            "content": [{"type": "tool_use", "id": uid, "name": name, "input": inp}]}})
+
+    def res(uid, text, err=False):
+        return json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": uid, "content": text, "is_error": err}]}})
+    lines = [
+        use("u1", "Skill", {"skill": "code-intel"}),
+        use("u2", "Bash", {"command": "$MEM/mr-cg-index /wt"}), res("u2", "CG-INDEX-SEEDED /wt\nCBM-INDEX-OK /wt"),
+        use("u3", "Bash", {"command": "grep -rn foo . ; codegraph callers foo -l 50 -p /wt"}), res("u3", "ok"),
+        use("u4", "Bash", {"command": "grep -rn bar src"}),
+        use("u5", "Bash", {"command": "sed -n 1,9p a.rs"}),
+        use("u6", "Agent", {"subagent_type": "reviewer"}),
+        use("u7", "mcp__codegraph__codegraph_callers", {"symbol": "f"}, parent="u6"), res("u7", "fine"),
+        use("u8", "mcp__codebase-memory-mcp__trace_path", {}, parent="u6"),
+        res("u8", "project not found or not indexed"),
+        use("u9", "Bash", {"command": "$MEM/mr-cg-index --cbm-query /wt search_graph"}, parent="u6"),
+        res("u9", "results: 1"),
+        use("u10", "Grep", {"pattern": "x"}, parent="u6"),
+        "not json", json.dumps([1, 2]),
+        json.dumps({"type": "system", "message": "plain text"}),         # live logs carry these
+        json.dumps({"type": "assistant", "message": {"content": "a string"}}),
+    ]
+    log = os.path.join(T, "mr_pass_s1.log")
+    with open(log, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.utime(log, (1767225600, 1767225600))         # 2026-01-01T00:00:00Z: the build's own time
+    r = row_of("s1", log)
+    ck("ts-is-build-time", r["ts"], "2026-01-01T00:00:00Z")
+    os.utime(log, None)                              # back to now for the --days window below
+    ck("skill", r["skill"], True)
+    ck("main", r["main"], {"cli-cg": 1, "grep": 1, "index": 1, "read": 1})
+    ck("subs", r["subs"], {"cli-cbm": 1, "grep": 1, "mcp-cbm": 1, "mcp-cg": 1})
+    ck("errors", r["errors"], 1)
+    ck("error-names-actor", r["error_samples"][0].startswith("sub:reviewer mcp-cbm"), True)
+    ck("index-not-cli-cbm", routes_of("Bash", {"command": "$MEM/mr-cg-index --cbm-query /w x"}), ["cli-cbm"])
+    ck("cbm-index-not-query", routes_of("Bash", {"command": "codebase-memory-mcp cli index_repository"}), [])
+    # record-new: only MERGED slices with a log, once
+    ledger, out = os.path.join(T, "ledger.jsonl"), os.path.join(T, "out.jsonl")
+    with open(ledger, "w") as f:
+        for s, o in (("s1", "MERGED"), ("s2", "MERGED"), ("s3", "LAUNCHED"), ("s1", "merged")):
+            f.write(json.dumps({"slice": s, "outcome": o}) + "\n")
+    fmt = os.path.join(T, "mr_pass_%s.log")
+    open(fmt % "s3", "w").write(lines[0] + "\n")
+    open(fmt % "s2", "w").write(lines[0] + "\n")
+    os.chmod(fmt % "s2", 0)                          # unreadable: recorded as such, never retried
+    readable = os.access(fmt % "s2", os.R_OK)        # (root reads anything: skip the check there)
+    ck("record-first", record_new(ledger, out, fmt), 2)
+    ck("record-idempotent", record_new(ledger, out, fmt), 0)
+    ck("record-slices", sorted(recorded(out)), ["s1", "s2"])
+    if not readable:
+        ck("record-unreadable-row", [sorted(json.loads(l)) for l in open(out)][1], ["slice", "ts", "unreadable"])
+    sm = summary(out, 14)
+    ck("summary-head", sm.split(" | ")[0], "CI-USAGE-SUMMARY rows=1 (last 14 d) skill=1/1 "
+       "builds-with-graph-calls=1/1 main graph/grep=1/1 subs graph/grep=3/1 errors=1")
+    ck("summary-empty", summary(os.path.join(T, "none.jsonl"), 14), "CI-USAGE-SUMMARY rows=0 (last 14 d)")
+    for f in os.listdir(T):
+        os.unlink(os.path.join(T, f))
+    os.rmdir(T)
+    for b in bad:
+        print(b)
+    if not bad:
+        print("CI-USAGE-SELFTEST-OK %d" % n[0])
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv[1:2] == ["--selftest"]:
+        return selftest()
+    if argv[1:2] == ["--record-new"]:
+        print("CI-USAGE-RECORDED %d" % record_new(LEDGER, OUT, LOG_FMT))
+        return 0
+    if argv[1:2] == ["--summary"]:
+        try:
+            days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 14
+        except (IndexError, ValueError):
+            print("CI-USAGE-USAGE --days takes a whole number of days", file=sys.stderr)
+            return 2
+        print(summary(OUT, days))
+        return 0
+    if len(argv) == 2 and os.path.isfile(argv[1]):
+        main_c, subs, per, errors = audit(argv[1])
+        for actor, c in sorted(per.items()):
+            print("%-28s %s" % (actor, ", ".join("%s=%d" % kv for kv in c.most_common())))
+        for e in errors:
+            print("ERR " + e)
+        return 0
+    print(USAGE)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

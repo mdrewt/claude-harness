@@ -1,34 +1,35 @@
 #!/bin/bash
-# mr-cg-index — seed a slice worktree's own CodeGraph index from its repo's canonical one.
+# mr-cg-index — give a slice worktree its OWN code-intel indexes: CodeGraph and codebase-memory-mcp.
 #
-#   mr-cg-index <worktree>     # copy <repo>/.codegraph/codegraph.db into <worktree>/.codegraph
-#                              # (only when the worktree has no index yet), then
-#                              # `codegraph sync <worktree>`. Prints ONE status line:
-#                              #   CG-INDEX-SEEDED <wt> from <canonical> (sync ok)   rc 0
-#                              #   CG-INDEX-PRESENT <wt> (sync ok)                   rc 0
-#                              #   CG-INDEX-SYNC-FAILED <wt> rc=<n> (<seeded|present>) rc 1
-#                              #   CG-INDEX-FAILED <wt> <why>                       rc 1
-#                              #   CG-INDEX-REFUSED <why>                           rc 2
-#   mr-cg-index --cbm <worktree>
-#                              # build the worktree's OWN codebase-memory-mcp index (~5 s for the
-#                              # game repo) in <worktree>/.codebase-memory/cache. ONE status line:
-#                              #   CBM-INDEX-OK <wt> project=<slug> nodes=<n> (<s>s)  rc 0
-#                              #   CBM-INDEX-FAILED <wt> <why>                        rc 1
-#                              #   CBM-INDEX-REFUSED <why>                            rc 2
-#                              # Re-run after an edit batch: CLI indexing registers no watch.
+#   mr-cg-index <worktree>     # both, in order; run right after `git worktree add` and again after
+#                              # each edit batch (~2 s incremental). TWO status lines, CodeGraph first:
+#                              #   CG-INDEX-SEEDED <wt> from <canonical> (sync ok)   (seed copied, synced)
+#                              #   CG-INDEX-PRESENT <wt> (sync ok)                   (already seeded, synced)
+#                              #   CG-INDEX-SYNC-FAILED|FAILED|REFUSED ...
+#                              #   CBM-INDEX-OK <wt> project=<slug> nodes=<n> (<s>s)
+#                              #   CBM-INDEX-FAILED <wt> <why>
+#                              # rc: 2 for a bad path (one REFUSED line); else CodeGraph's rc if non-zero
+#                              # (2 when it refuses, e.g. no canonical index — cbm still runs: two
+#                              # lines), else cbm's.
+#   mr-cg-index --cg-only <worktree>   # the CodeGraph half alone (one line)
+#   mr-cg-index --cbm <worktree>       # the cbm half alone (one line; CBM-INDEX-REFUSED = bad path)
 #   mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]
-#                              # query that index: runs `codebase-memory-mcp cli <tool> --project
-#                              # <slug> ...` against the worktree's cache. No index: CBM-QUERY-NO-INDEX,
-#                              # rc 2 (never a silent fallback to master).
+#                              # query the worktree's cbm index from a shell: `codebase-memory-mcp cli
+#                              # <tool> --project <slug> ...` against its own cache. Read tools only.
+#                              # No index: CBM-QUERY-NO-INDEX, rc 2 (never a silent fallback to master).
+#   mr-cg-index --cbm-env <worktree>
+#                              # print CBM_CACHE_DIR=... and CBM_RUNTIME_DIR=... for that worktree; the
+#                              # worktree may not exist yet if the path is <repo>/.claude/worktrees/<name>
+#                              # (mr-launch.sh puts these in a builder's cbm MCP server before it adds one)
 #   mr-cg-index --selftest     # throwaway git repo + linked worktree in mktemp, tools stubbed
 #
 # WHY (efficiency audit 2026-12-11; DECISIONS "Code intelligence goes to the graphs first"). Builders always work in a
 # .claude/worktrees/<slice> tree, and the code-intel doctrine forbade the graphs there, so builds
-# made 0 graph calls. A worktree with its OWN index answers from the slice's own code
+# made 0 graph calls. A worktree with its OWN indexes answers from the slice's own code
 # (`codegraph_explore` with projectPath=<worktree>, `codegraph node/callers` run in it). TRAP: an
 # UNSEEDED worktree silently resolves to the nearest index ABOVE it — the canonical master index —
 # and answers about the slice's code from master. Seed right after `git worktree add`; after an
-# edit batch run `codegraph sync <worktree>` (~1 s).
+# edit batch re-run this tool (both indexes, ~2 s).
 #
 # SAFETY. The canonical repo is derived from the worktree's git common dir (<repo>/.git), never
 # hard-coded. Refused: a path that is not the top level of a LINKED git worktree (the main checkout
@@ -48,14 +49,26 @@
 # Concurrent seeders: the first link wins, the others report PRESENT (rc 0). An EMPTY codegraph.db is
 # refused (rc 1). Idempotent: an existing <worktree>/.codegraph/codegraph.db is kept and only synced.
 #
-# CBM (2026-12-11, cbm 0.13). The per-worktree cbm index lives INSIDE the worktree, under the
-# gitignored .codebase-memory/ (CBM_CACHE_DIR points there), never in the account-wide
-# ~/.cache/codebase-memory-mcp store: an unforced `git worktree remove` deletes ignored files, so the
-# index dies with its worktree and nothing ever needs cbm's delete_project (denied to agents) or
-# leaves an orphan in the shared store. Refused unless .codebase-memory/ is gitignored in that
-# worktree (an index must never dirty a worktree: a dirty one is never swept). The cbm MCP server a
-# session already runs reads only the shared store, so this index is reached through --cbm-query
-# (shell); MCP-only agents use the worktree's codegraph index plus cbm's canonical master index.
+# CBM (2026-12-11, cbm 0.13). cbm runs one coordination daemon per RUNTIME DIR (default
+# /tmp/cbm-daemon-<uid>) and refuses a second cache root while any cbm process uses that runtime
+# dir, so a per-worktree cache alone fails whenever any session's cbm MCP server is alive ("active
+# account daemon uses a different cache directory" — rb-144, 2026-12-11). Each worktree therefore
+# gets its OWN daemon domain (cbm_env), which coexists with the shared one:
+#   CBM_RUNTIME_DIR = /tmp/cbm-wt-<h>      SHORT on purpose: cbm puts a unix socket in it (108-byte
+#                                          path limit); a dir inside the worktree fails with "secure
+#                                          CLI coordination could not be created (endpoint)"
+#   CBM_CACHE_DIR   = ~/.cache/mr-cbm-wt/<h>/cache   OUTSIDE the worktree: a cbm MCP server creates
+#                                          its cache dir at startup, and a builder's server starts
+#                                          before `git worktree add` (which refuses a non-empty path)
+#   <h> = 12 hex of sha256(realpath of the worktree), so every process on one worktree joins one
+#   daemon; ~/.cache/mr-cbm-wt/<h>/root names the worktree and /project the cbm project slug.
+# Both dirs are refused unless they are real directories owned by this user. Cleanup: mr-wt-clean
+# removes both with the worktree, and sweeps any whose root no longer exists (abandoned,
+# experimental and scratch worktrees included) — nothing here touches the shared store, so cbm's
+# delete_project (denied to agents) is never needed. A cbm MCP server started WITH these two
+# variables (mr-launch.sh does it for builders) serves the worktree's index to the session and all
+# its subagents. Its tool profile (analysis) has no index_repository, so the index is written only
+# by this tool; any server given these variables would write this cache, never the shared store.
 set -u
 
 status() { echo "$1"; }
@@ -136,25 +149,63 @@ sys.exit(rc)' "$canon/codegraph.db" "$tmp" "$dst/codegraph.db" 2>/dev/null
   return 0
 }
 
+# cbm_env <tag> <worktree>: sets CBM_CACHE, CBM_RT and CBM_HOME for it, creating the runtime dir
+# (0700) and recording the worktree path in $CBM_HOME/root (mr-wt-clean's orphan sweep reads it).
+# Prints "<tag>-FAILED <wt> <why>" and returns 1 when either dir is unusable. The worktree need
+# not exist yet (mr-launch.sh points a builder's MCP server here before `git worktree add`).
+cbm_env() {
+  local tag="$1" wt h base
+  wt=$(realpath -m -- "$2")
+  h=$(printf '%s' "$wt" | sha256sum | cut -c1-12)
+  base="${MR_CBM_WT_BASE:-$HOME/.cache/mr-cbm-wt}"
+  CBM_HOME="$base/$h"; CBM_CACHE="$CBM_HOME/cache"
+  CBM_RT="${MR_CBM_RT_BASE:-/tmp}/cbm-wt-$h"
+  mkdir -p -m 700 "$base" 2>/dev/null; [ -e "$CBM_HOME" ] || mkdir -m 700 "$CBM_HOME" 2>/dev/null
+  [ -e "$CBM_RT" ] || mkdir -m 700 "$CBM_RT" 2>/dev/null
+  local d
+  for d in "$CBM_HOME" "$CBM_RT"; do
+    [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] \
+      || { status "$tag-FAILED $wt $d is not a directory owned by $(id -un)"; return 1; }
+  done
+  # Written every call: its mtime is the last launch/index, which mr-wt-clean's orphan sweep ages.
+  printf '%s\n' "$wt" > "$CBM_HOME/root"
+  # A fresh cache starts at cbm 0.13's defaults (measured): ui_enabled=true (every builder's daemon
+  # would serve the web UI on the one port 9749) and install_hooks=true (the shared cache's
+  # setup-claude.mjs turns it off; a vendor install there restores cbm's own skill/agents/hooks);
+  # auto_index is pinned off too. ignore_worktrees stays false: this cache exists to index one.
+  # Once per cache, before any server uses it; each call is ~0.4 s, so a hung cbm costs <= 30 s.
+  if [ ! -e "$CBM_HOME/.configured-v2" ] && command -v codebase-memory-mcp >/dev/null 2>&1; then
+    local kv ok=1
+    mkdir -p "$CBM_CACHE" || ok=0
+    for kv in "ui_enabled false" "install_hooks false" "auto_index false"; do
+      [ "$ok" = 1 ] || break
+      # shellcheck disable=SC2086  # kv is two fixed words
+      CBM_CACHE_DIR="$CBM_CACHE" CBM_RUNTIME_DIR="$CBM_RT" timeout 10 \
+        codebase-memory-mcp config set $kv >/dev/null 2>&1 || ok=0
+    done
+    [ "$ok" = 1 ] && : > "$CBM_HOME/.configured-v2"
+  fi
+  return 0
+}
+
 cbm_index() {   # $1 = worktree; one status line; 0 ok, 1 failed, 2 refused
-  local wt cache out rc t0 t1 slug nodes
+  local wt out rc t0 t1 slug nodes before after
   resolve CBM-INDEX "${1:-}" || return 2
   wt="$WT"
   command -v codebase-memory-mcp >/dev/null 2>&1 || { status "CBM-INDEX-FAILED $wt codebase-memory-mcp not on PATH"; return 1; }
-  git -C "$wt" check-ignore -q .codebase-memory/cache/probe 2>/dev/null \
-    || { status "CBM-INDEX-REFUSED .codebase-memory/ is not gitignored in $wt (the index would dirty it)"; return 2; }
-  cache="$wt/.codebase-memory/cache"
-  mkdir -p "$cache" || { status "CBM-INDEX-FAILED $wt cannot create $cache"; return 1; }
+  cbm_env CBM-INDEX "$wt" || return 1
+  mkdir -p "$CBM_CACHE" || { status "CBM-INDEX-FAILED $wt cannot create $CBM_CACHE"; return 1; }
+  before=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null)
   t0=$(date +%s)
   # A failed re-index must not leave the old pointer: --cbm-query would answer from a stale snapshot.
-  rm -f "$cache/.mr-project"
+  rm -f "$CBM_HOME/project"
   # flock: two indexers on one cache would race on its SQLite files. stdout only is parsed; stderr
   # (warnings) goes to a file, so a stray "{" there cannot hide the status JSON.
-  out=$(flock -w 300 "$cache/.mr-index.lock" env CBM_CACHE_DIR="$cache" timeout 300 \
+  out=$(flock -w 300 "$CBM_HOME/.mr-index.lock" env CBM_CACHE_DIR="$CBM_CACHE" CBM_RUNTIME_DIR="$CBM_RT" timeout 300 \
         codebase-memory-mcp cli index_repository --repo-path "$wt" --index-worktree true \
-        2>"$cache/.mr-index.err"); rc=$?
+        2>"$CBM_HOME/.mr-index.err"); rc=$?
   t1=$(date +%s)
-  [ "$rc" -eq 0 ] || { status "CBM-INDEX-FAILED $wt rc=$rc $(tail -1 "$cache/.mr-index.err" 2>/dev/null | cut -c1-160)"; return 1; }
+  [ "$rc" -eq 0 ] || { status "CBM-INDEX-FAILED $wt rc=$rc $(tail -1 "$CBM_HOME/.mr-index.err" 2>/dev/null | cut -c1-160)"; return 1; }
   read -r slug nodes < <(printf '%s' "$out" | /usr/bin/python3 -c '
 import json, sys
 raw = sys.stdin.read()
@@ -165,25 +216,54 @@ except ValueError:
 ok = d.get("status") == "indexed" and d.get("project")
 print((d.get("project") or "-") if ok else "-", d.get("nodes", 0))' 2>/dev/null)
   [ -n "${slug:-}" ] && [ "$slug" != "-" ] || { status "CBM-INDEX-FAILED $wt indexer did not report status=indexed"; return 1; }
-  printf '%s\n' "$slug" > "$cache/.mr-project"
+  after=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null)
+  # The indexer writes nothing in the worktree; a changed `git status` line means it did, or that a
+  # concurrent edit added or cleaned a file (a second edit to an already-modified file shows no
+  # change, so this is a cheap tripwire, not proof of a quiet worktree). Either way re-run.
+  [ "$after" = "$before" ] || { status "CBM-INDEX-FAILED $wt the worktree's status changed during the index run; re-run"; return 1; }
+  printf '%s\n' "$slug" > "$CBM_HOME/project"
   status "CBM-INDEX-OK $wt project=$slug nodes=${nodes:-0} ($((t1 - t0))s)"
   return 0
 }
 
 cbm_query() {   # $1 = worktree, $2 = tool, rest = flags; output is the CLI's own
-  local wt cache slug tool
+  local wt slug tool
   resolve CBM-QUERY "${1:-}" || return 2
   wt="$WT"; tool="${2:-}"
   [ -n "$tool" ] || { status "CBM-QUERY-REFUSED usage: mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]"; return 2; }
   case "$tool" in   # read tools only: indexing goes through --cbm, deletion is the operator's
-    query_graph|search_graph|search_code|trace_path|get_code_snippet|index_status) ;;
-    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet index_status)"; return 2 ;;
+    query_graph|search_graph|search_code|trace_path|get_code_snippet|get_file_outline|index_status|detect_changes|check_index_coverage) ;;
+    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet get_file_outline index_status detect_changes check_index_coverage)"; return 2 ;;
   esac
-  cache="$wt/.codebase-memory/cache"
-  slug=$(head -1 "$cache/.mr-project" 2>/dev/null)
-  [ -n "$slug" ] || { status "CBM-QUERY-NO-INDEX $wt — run mr-cg-index --cbm $wt first; a cbm query without it answers from master"; return 2; }
+  cbm_env CBM-QUERY "$wt" || return 1
+  slug=$(head -1 "$CBM_HOME/project" 2>/dev/null)
+  [ -n "$slug" ] || { status "CBM-QUERY-NO-INDEX $wt — run mr-cg-index $wt first; a cbm query without it answers from master"; return 2; }
   shift 2
-  CBM_CACHE_DIR="$cache" exec codebase-memory-mcp cli "$tool" --project "$slug" "$@"
+  CBM_CACHE_DIR="$CBM_CACHE" CBM_RUNTIME_DIR="$CBM_RT" exec codebase-memory-mcp cli "$tool" --project "$slug" "$@"
+}
+
+cbm_print_env() {   # $1 = worktree (an existing linked worktree, or <repo>/.claude/worktrees/<name> to be)
+  local wt="${1:-}"
+  if [ -d "$wt" ]; then
+    resolve CBM-ENV "$wt" || return 2
+    wt="$WT"
+  else
+    case "$(realpath -m -- "${wt:-/}")" in
+      */.claude/worktrees/?*) ;;
+      *) status "CBM-ENV-REFUSED not an existing worktree nor a <repo>/.claude/worktrees/<name> path: ${wt:-<none>}"; return 2 ;;
+    esac
+  fi
+  cbm_env CBM-ENV "$wt" || return 1
+  printf 'CBM_CACHE_DIR=%s\nCBM_RUNTIME_DIR=%s\n' "$CBM_CACHE" "$CBM_RT"
+}
+
+both() {   # default mode: CodeGraph seed/sync, then the cbm index; two status lines
+  local rc1 rc2
+  resolve CG-INDEX "${1:-}" >/dev/null || { resolve CG-INDEX "${1:-}"; return 2; }   # bad path: one line
+  seed "${1:-}"; rc1=$?              # may refuse on its own (no canonical CodeGraph index): cbm still runs
+  cbm_index "${1:-}"; rc2=$?
+  [ "$rc1" -ne 0 ] && return "$rc1"
+  return "$rc2"
 }
 
 selftest() {
@@ -195,6 +275,7 @@ selftest() {
   printf '#!/bin/bash\necho "$*" >> "%s/codegraph-args"\n[ -e "%s/sync-fail" ] && exit 3\nexit 0\n' "$T" "$T" > "$T/bin/codegraph"
   chmod +x "$T/bin/codegraph"
   local OLDPATH="$PATH"; PATH="$T/bin:$PATH"
+  local MR_CBM_RT_BASE="$T/rt" MR_CBM_WT_BASE="$T/cbmwt"; mkdir -p "$T/rt"   # cbm dirs stay in the sandbox
   git init -q "$T/repo" && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
   git -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/s1" -b s1 2>/dev/null
   git init -q "$T/bare-repo" && git -C "$T/bare-repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
@@ -258,36 +339,58 @@ selftest() {
   SUM1=$(sha256sum "$T/repo/.codegraph/codegraph.db" | cut -d' ' -f1); M1=$(stat -c %Y "$T/repo/.codegraph/codegraph.db")
   ck "canonical-untouched" "$SUM1:$M1" "$SUM0:$M0"
   ck "one-status-line" "$(seed "$WT" | wc -l)" "1"
-  # --- cbm: stub logs args + CBM_CACHE_DIR; fails when $T/cbm-fail exists; writes its db in the cache
+  # --- cbm: stub logs CBM_CACHE_DIR|CBM_RUNTIME_DIR|args; fails when $T/cbm-fail exists
   cat > "$T/bin/codebase-memory-mcp" <<STUB
 #!/bin/bash
-echo "\$CBM_CACHE_DIR|\$*" >> "$T/cbm-args"
+echo "\$CBM_CACHE_DIR|\$CBM_RUNTIME_DIR|\$*" >> "$T/cbm-args"
 [ -e "$T/cbm-fail" ] && { echo boom >&2; exit 4; }
 [ "\$2" = index_repository ] && { echo 'warn: {not json' >&2; touch "\$CBM_CACHE_DIR/slug-x.db"; echo '{"project":"slug-x","status":"indexed","nodes":7}'; }
 [ "\$2" = search_graph ] && echo "results: 1"
 exit 0
 STUB
   chmod +x "$T/bin/codebase-memory-mcp"
-  OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-unignored-refused" "$RC:${OUT%% *}" "2:CBM-INDEX-REFUSED"
-  ck "cbm-refusal-runs-nothing" "$(cat "$T/cbm-args" 2>/dev/null)" ""
+  H=$(printf '%s' "$WT" | sha256sum | cut -c1-12)
+  CH="$T/cbmwt/$H"; RTX="$T/rt/cbm-wt-$H"
   OUT=$(cbm_query "$WT" search_graph); RC=$?; ck "cbm-query-no-index" "$RC:${OUT%% *}" "2:CBM-QUERY-NO-INDEX"
-  echo "/.codebase-memory/" >> "$(git -C "$WT" rev-parse --git-common-dir)/info/exclude"
   OUT=$(cbm_index "$T/repo"); RC=$?; ck "cbm-main-checkout-refused" "$RC:${OUT%% *}" "2:CBM-INDEX-REFUSED"
   OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-indexed" "$RC:${OUT%% *}" "0:CBM-INDEX-OK"
   ck "cbm-reports-project" "$(echo "$OUT" | grep -o 'project=[^ ]*')" "project=slug-x"
-  ck "cbm-cache-in-worktree" "$(tail -1 "$T/cbm-args")" "$WT/.codebase-memory/cache|cli index_repository --repo-path $WT --index-worktree true"
+  ck "cbm-cache-outside-worktree" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli index_repository --repo-path $WT --index-worktree true"
+  ck "cbm-root-recorded" "$(cat "$CH/root")" "$WT"
+  ck "cbm-dirs-private" "$(stat -c %a "$CH" "$RTX" | tr '\n' ' ')" "700 700 "
+  ck "cbm-config-once" "$(grep -cE '\|config set (ui_enabled|install_hooks|auto_index) false$' "$T/cbm-args"):$([ -e "$CH/.configured-v2" ] && echo marked)" "3:marked"
+  # the same constant is pinned in mr-wt-clean's selftest: the two hash implementations must agree
+  ck "cbm-hash-pinned" "$(cbm_print_env /repo/.claude/worktrees/rb-1 | head -1)" "CBM_CACHE_DIR=$T/cbmwt/4f9d187fd1bb/cache"
   ck "cbm-status-clean" "$(git -C "$WT" status --porcelain --untracked-files=all | wc -l)" "0"
+  ck "cbm-env-lines" "$(cbm_print_env "$WT" | tr '\n' ' ')" "CBM_CACHE_DIR=$CH/cache CBM_RUNTIME_DIR=$RTX "
+  # the launcher asks before the worktree exists: same dirs as once it does
+  FUT="$T/repo/.claude/worktrees/future"; HF=$(printf '%s' "$FUT" | sha256sum | cut -c1-12)
+  ck "cbm-env-before-add" "$(cbm_print_env "$FUT" | head -1)" "CBM_CACHE_DIR=$T/cbmwt/$HF/cache"
+  ck "cbm-env-before-add-no-dir" "$([ -e "$FUT" ] && echo made || echo absent)" "absent"
+  OUT=$(cbm_print_env "$T/elsewhere/x"); RC=$?; ck "cbm-env-odd-path-refused" "$RC:${OUT%% *}" "2:CBM-ENV-REFUSED"
   ck "cbm-query-output" "$(cbm_query "$WT" search_graph --name-pattern '^f$')" "results: 1"
-  ck "cbm-query-routes" "$(tail -1 "$T/cbm-args")" "$WT/.codebase-memory/cache|cli search_graph --project slug-x --name-pattern ^f\$"
+  ck "cbm-query-routes" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli search_graph --project slug-x --name-pattern ^f\$"
   OUT=$(cbm_query "$WT" delete_project); RC=$?; ck "cbm-query-write-tool-refused" "$RC:${OUT%% *}" "2:CBM-QUERY-REFUSED"
+  ( cbm_query "$WT" check_index_coverage --paths '["a.rs"]' ) >/dev/null   # cbm_query execs
+  ck "cbm-query-coverage-allowed" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli check_index_coverage --project slug-x --paths [\"a.rs\"]"
+  # default mode: both indexes, two lines, CodeGraph first
+  OUT=$(both "$WT"); RC=$?; ck "both-two-lines" "$RC:$(echo "$OUT" | cut -d' ' -f1 | tr '\n' ' ')" "0:CG-INDEX-PRESENT CBM-INDEX-OK "
+  OUT=$(both "$T/plain"); RC=$?; ck "both-refusal-once" "$RC:$(echo "$OUT" | wc -l)" "2:1"
+  OUT=$(both "$T/wt-noindex"); RC=$?
+  ck "both-no-canonical-cg-still-cbm" "$RC:$(echo "$OUT" | cut -d' ' -f1 | tr '\n' ' ')" "2:CG-INDEX-REFUSED CBM-INDEX-OK "
+  # a runtime dir that is a symlink (or not ours) is refused before cbm runs
+  mv "$RTX" "$RTX.real"; ln -s "$RTX.real" "$RTX"; : > "$T/cbm-args"
+  OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-symlink-runtime-refused" "$RC:${OUT%% *}:$(wc -l < "$T/cbm-args")" "1:CBM-INDEX-FAILED:0"
+  rm "$RTX"; mv "$RTX.real" "$RTX"
   touch "$T/cbm-fail"
   OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-failed" "$RC:${OUT%% *}" "1:CBM-INDEX-FAILED"
   ck "cbm-failed-shows-stderr" "$(echo "$OUT" | grep -c 'boom')" "1"
   OUT=$(cbm_query "$WT" search_graph); RC=$?; ck "cbm-failed-reindex-drops-stale-pointer" "$RC:${OUT%% *}" "2:CBM-QUERY-NO-INDEX"
+  OUT=$(both "$WT"); RC=$?; ck "both-cbm-failure-is-rc1" "$RC:$(echo "$OUT" | cut -d' ' -f1 | tr '\n' ' ')" "1:CG-INDEX-PRESENT CBM-INDEX-FAILED "
   rm -f "$T/cbm-fail"
-  # the index dies with its worktree: an unforced remove succeeds and leaves nothing behind
+  # the worktree stays removable without --force (nothing of cbm's lives inside it)
   git -C "$T/repo" worktree remove "$WT" 2>/dev/null; RC=$?
-  ck "cbm-removed-with-worktree" "$RC:$([ -e "$WT" ] && echo left || echo gone)" "0:gone"
+  ck "cbm-worktree-removable" "$RC:$([ -e "$WT" ] && echo left || echo gone)" "0:gone"
   PATH="$OLDPATH"
   rm -rf "$T"
   [ "$BAD" = 0 ] && echo "CG-INDEX-SELFTEST-OK $N"
@@ -298,6 +401,8 @@ case "${1:-}" in
   --selftest) selftest; exit $? ;;
   --cbm) cbm_index "${2:-}"; exit $? ;;
   --cbm-query) shift; cbm_query "$@"; exit $? ;;
-  -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
-  *) seed "${1:-}"; exit $? ;;
+  --cbm-env) cbm_print_env "${2:-}"; exit $? ;;
+  --cg-only) seed "${2:-}"; exit $? ;;
+  -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+  *) both "${1:-}"; exit $? ;;
 esac

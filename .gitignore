@@ -36,11 +36,12 @@ Thumbs.db
 .harness-runner.lock.d/
 memory/projects/.model-window-probe.*
 memory/projects/*-usage-ledger.jsonl
+memory/projects/mr-ci-usage.jsonl
 # Windows drive-letter strings written as literal dir names (a path-handling bug)
 memory/projects/[A-Za-z]:*
 
-# Code-intel indexes: CodeGraph (.codegraph/) and codebase-memory-mcp (.codebase-memory/;
-# a slice worktree keeps its own cbm index there, see memory/projects/mr-cg-index --cbm).
+# Code-intel indexes: CodeGraph (.codegraph/) and codebase-memory-mcp (.codebase-memory/, left by
+# the pre-2026-12-11 layout; a slice worktree's cbm index now lives outside it, see mr-cg-index).
 .codebase-memory/
 # Linked worktrees (interactive + loop) live here; unignored, the canonical CodeGraph index of this
 # checkout picked their files up as duplicates (2026-12-11). The game repo ignores its own the same way.

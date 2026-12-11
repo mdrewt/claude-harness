@@ -7,7 +7,7 @@ Build exactly ONE mergeable Monster Realm v2 slice — `<SLICE>` (<TARGET_DESC>)
 
 **Facts:** `$MEM` = `/home/mdrewt/projects/ai-apps/claude-harness/memory/projects`; the spec corpus is `$MEM/../../specs/monster-realm-v2/`. Decisions live in `docs/DECISIONS.md` only; an `ADR-NNNN` in a comment names nothing. `mr-*` flags: each tool's header comment (no `--help`). Scratch/PoC: a `mktemp -d` sandbox; recursive deletes are guard-blocked: leave it, name it in the report, never retry.
 
-**Worktree:** <WORKTREE_MODE> From the main checkout (left on its branch), `git worktree add <WT_ROOT>/<SLICE>` from the latest `origin/<BASE_BRANCH>`, then `$MEM/mr-cg-index <WT_ROOT>/<SLICE>` (not SEEDED/PRESENT: Read/Grep, in `not-verified:`); `codegraph sync <WT_ROOT>/<SLICE>` after edits, before a querying subagent; before lenses on a diff, `--cbm` it. NEVER run mutating git (`stash`, `checkout`, `commit`, `reset`, …) on the main checkout. Cwd resets between tool calls: run repo commands and `mr-gates check` as `cd <WT_ROOT>/<SLICE> && …`.
+**Worktree:** <WORKTREE_MODE> From the main checkout (left on its branch), `git worktree add <WT_ROOT>/<SLICE>` from the latest `origin/<BASE_BRANCH>`, then `$MEM/mr-cg-index <WT_ROOT>/<SLICE>` (both graphs; re-run it after each edit batch and before a querying subagent; a graph's FAILED/REFUSED line: Read/Grep for it, in `not-verified:`). NEVER run mutating git (`stash`, `checkout`, `commit`, `reset`, …) on the main checkout. Cwd resets between tool calls: run repo commands and `mr-gates check` as `cd <WT_ROOT>/<SLICE> && …`.
 
 <RESUME_BLOCK>
 
