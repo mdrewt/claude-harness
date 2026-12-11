@@ -143,8 +143,9 @@ them.
 Many fast unit tests (pure logic, contracts) · fewer integration tests · few
 e2e tests on critical user paths. **Property-based testing** for logic-heavy
 code (proptest, Hypothesis, fast-check). **Determinism**: seedable RNG,
-injected clocks; no wall-clock or unseeded randomness in tests; flaky tests
-are quarantined loudly, not silently retried.
+injected clocks; no wall-clock or unseeded randomness in tests (a millisecond
+bound on drawn motion is proved on an injected clock; the flow's e2e asserts
+only its outcome); flaky tests are quarantined loudly, not silently retried.
 
 **Test names lead with the behavior they prove**; a slice/criterion tag may
 appear only as a trailing token, and only while a live ledger CHECK selects
