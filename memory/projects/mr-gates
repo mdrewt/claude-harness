@@ -1111,10 +1111,32 @@ WONTFIX_BLOCK = re.compile(r"(?m)^`?blocked:\s*`?wontfix\b")
 SUPERSEDED_HEAD = re.compile(r"###\s+\S+\s+—\s+SUPERSEDED\b")
 
 
+def id_named(text, rid):
+    """True when `rid` appears in `text` as a whole id. Ids hold dots and hyphens, so a neighbouring
+    word character, `-` or `.`+word char extends it into a DIFFERENT id (`R-a.2` is not named by
+    `R-a.2.3` or `R-a.2b`); a sentence-final period does not (`Residuals: R-a.2.` names it — the
+    usual fold form). One predicate for every "is this residual named" question (mr-residual-history
+    imports it), so two tools never disagree on the same row."""
+    rid = str(rid or "")
+    return bool(rid) and re.search(r"(?<![\w.-])%s(?![\w-]|\.\w)" % re.escape(rid),
+                                   text or "") is not None
+
+
+def _section_is_dead(sec):
+    return bool(WONTFIX_BLOCK.search(sec) or SUPERSEDED_HEAD.match(sec))
+
+
+def live_sections(text):
+    """The `### ` sections of a spec text that are neither `blocked: wontfix` nor SUPERSEDED. The
+    preamble before the first heading is no section and owns nothing."""
+    parts = re.split(r"(?m)^(?=### )", text or "")
+    return [p for p in parts if p.startswith("### ") and not _section_is_dead(p)]
+
+
 def residual_target(r):
     # promoted_slice first: it is the field `residuals close --slice` keys on, so the alarm judges
     # the same claim the close step acts on (residual_upsert writes both equal).
-    return r.get("promoted_slice") or r.get("target")
+    return str(r.get("promoted_slice") or r.get("target") or "")
 
 
 def dead_target_rows(rows, specs_dir=None):
@@ -1125,25 +1147,30 @@ def dead_target_rows(rows, specs_dir=None):
     supervisor's pick never launches it, so when its target is retired (replaced by other slices,
     or built without closing it) nothing ever picks the row up again and the graveyard alarm,
     which is repo-wide, stays quiet while anything else closes. This is the stale-claim failure:
-    the claimer went away and the claim did not expire. A target that is `blocked:` on anything
+    the claimer went away and the claim did not expire. A merged target keeps its section until its
+    milestone closes, so a row it left open shows here only after that (CASES §HIGH/CRITICAL residual
+    reads the ledger's MERGED set for the HIGH/CRITICAL case). A target that is `blocked:` on anything
     but wontfix is still a live claim (it waits on the operator) and is not reported; this is
     narrower than CASES §HIGH/CRITICAL residual on purpose, so a MED/LOW row waiting on the operator
     is never clustered into a second slice. A row whose id a LIVE section names (a fold, or an rv
-    cluster) is owned there and is not reported either, so following the alarm clears it."""
+    cluster) is owned there and is not reported either, so following the alarm clears it; a mention
+    in another dead section or a milestone preamble owns nothing. An empty corpus (unreadable
+    specs_dir) reports nothing: every row would otherwise read as dead."""
     targeted = [r for r in open_residuals(rows)
                 if r.get("status") == "targeted" and residual_target(r)]
     if not targeted:
         return []
     corpus = [text for _n, text in spec_texts(specs_dir)]
+    if not corpus:
+        return []
+    live = [sec for text in corpus for sec in live_sections(text)]
     dead = []
     for r in targeted:
         t = residual_target(r)
         sec = next((s for s in (section_of(text, t) for text in corpus) if s is not None), None)
-        if not (sec is None or WONTFIX_BLOCK.search(sec) or SUPERSEDED_HEAD.match(sec)):
+        if not (sec is None or _section_is_dead(sec)):
             continue
-        # Named elsewhere = owned elsewhere. The dead section's own text does not count.
-        named = re.compile(r"(?<![\w.-])%s(?![\w.-])" % re.escape(r.get("id") or ""))
-        if any(named.search(text.replace(sec, "") if sec else text) for text in corpus):
+        if any(id_named(s, r.get("id")) for s in live):  # named in a live section: owned there
             continue
         dead.append(r)
     return sorted(dead, key=lambda r: (r.get("disclosed_at") or "", r.get("id") or ""))
@@ -3039,21 +3066,32 @@ def selftest():
                      "### dt-wait — waits\n\nblocked: operator-steamworks — lifted later\n\n"
                      "### dt-gone — replaced\n\nblocked: wontfix — replaced by dt-live\n\n"
                      "### dt-old — SUPERSEDED by dt-live\n\ntype: feature · tier: routine\n"
-                     "\n### dt-new — replacement\n\nresidual: R-d-dt-folded\n")
+                     "\n### dt-new — replacement\n\n- Residuals: R-d-dt-folded.\n"
+                     "\n### dt-dead2 — another retired one\n\nblocked: wontfix — gone\n"
+                     "R-d-dt-indead is named only here, in another dead section.\n")
         drows = [{"id": "R-d-%s" % t, "status": "targeted", "target": t, "promoted_slice": t,
                   "disclosed_at": "2026-12-0%dT00:00:00Z" % i}
                  for i, t in enumerate(("dt-live", "dt-wait", "dt-gone", "dt-old", "dt-none"), 1)]
         drows.append({"id": "R-d-dt-folded", "status": "targeted", "target": "dt-gone",
                       "promoted_slice": "dt-gone", "disclosed_at": "2026-12-09T00:00:00Z"})
+        drows.append({"id": "R-d-dt-indead", "status": "targeted", "target": "dt-gone",
+                      "promoted_slice": "dt-gone", "disclosed_at": "2026-12-09T00:00:01Z"})
         drows.append({"id": "R-d-closed", "status": "dispositioned", "target": "dt-none"})
         # R-d-dt-folded points at the same retired slice but a live section names it: owned there.
-        chk.eq("K5a-dead-targets", ["R-d-dt-gone", "R-d-dt-old", "R-d-dt-none"],
+        # R-d-dt-indead is named only inside ANOTHER dead section: owned by nothing, still reported.
+        chk.eq("K5a-dead-targets", ["R-d-dt-gone", "R-d-dt-old", "R-d-dt-none", "R-d-dt-indead"],
                [r["id"] for r in dead_target_rows(drows, dspecs)])
         dal = dict(residual_alarms(drows, specs_dir=dspecs))
         chk.ok("K5b-dead-target-alarm-names-oldest",
                "R-d-dt-gone->dt-gone" in dal.get("residual-dead-target", ""))
         chk.ok("K5c-no-alarm-when-all-live", "residual-dead-target" not in
                dict(residual_alarms(drows[:2], specs_dir=dspecs)))
+        chk.eq("K5d-empty-corpus-reports-nothing", [],
+               dead_target_rows(drows, os.path.join(root, "no-such-specs")))
+        chk.eq("K5e-id-boundaries", [True, True, False, False, False],
+               [id_named("Residuals: R-a.2.", "R-a.2"), id_named("(R-a.2)", "R-a.2"),
+                id_named("R-a.2.3", "R-a.2"), id_named("R-a.2b", "R-a.2"),
+                id_named("xR-a.2", "R-a.2")])
         # K6: `list` orders oldest disclosure first and labels age; nothing is ranked by it.
         lr = os.path.join(root, "list-order.jsonl")
         for rid_, when in (("R-new-E1", "2026-09-20T00:00:00Z"), ("R-old-E1", "2026-08-01T00:00:00Z")):

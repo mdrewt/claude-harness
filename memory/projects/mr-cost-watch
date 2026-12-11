@@ -591,6 +591,9 @@ with tempfile.TemporaryDirectory(prefix="mr-cost-watch-selftest-") as T:
                                   "usage": {"output_tokens": 1000000}}}) + "\n"
         + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
                                   "usage": {"output_tokens": 700000}}}) + "\n"
+        # two identical id-less events: each counts (no id = no proof they are one message)
+        + json.dumps({"message": {"model": "claude-opus-x", "usage": {"output_tokens": 200000}}}) + "\n"
+        + json.dumps({"message": {"model": "claude-opus-x", "usage": {"output_tokens": 200000}}}) + "\n"
         # a non-string id must not end pricing early
         + json.dumps({"message": {"id": ["odd"], "model": "claude-haiku-x",
                                   "usage": {"output_tokens": 1000000}}}) + "\n")
@@ -599,7 +602,7 @@ with tempfile.TemporaryDirectory(prefix="mr-cost-watch-selftest-") as T:
         cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(me)), "mr-budget-config.json")))
         P = cfg["pricing_per_mtok"]
         exp = P["opus"]["out"] + P["haiku"]["out"] + P["haiku"]["in"] + P["sonnet"]["out"] \
-            + P["haiku"]["out"]
+            + P["haiku"]["out"] + 0.4 * P["opus"]["out"]
         check(abs(float(r.stdout.strip()) - exp) < 1e-3, "cap/price-raw",
               "want %.4f (opus out + haiku out+in + ONE sonnet out at the largest of a message "
               "id's three events + the odd-id haiku event; id-less events each count; "

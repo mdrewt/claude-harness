@@ -27,7 +27,8 @@ means exactly what `mr-gates residuals list` means.
         reviewed — the latest rv verdict on the row (`residual-reviews/*.verdicts.json`) and its
                    date, or null; `recheck` is false when that verdict still stands (no cited path
                    changed since) so a review does not re-read it
-        named_in — spec files that already name the row's id (owned there; never clustered again)
+        named_in — spec files that already name the row's id (owned there; never clustered again,
+                   unless dead_target: then the only mentions are in retired text)
         followup — the row came from a follow-up slice (mr-gates' rule: it may not be promoted)
         dead_target — a `targeted` row whose target slice will not be built (no section, `blocked:
                    wontfix`, `— SUPERSEDED`): its claim is stale, so it is NOT owned
@@ -162,7 +163,11 @@ def verdicts(mem):
     return out
 
 
-def spec_mentions(specs, ids):
+def spec_mentions(specs, ids, mg=None):
+    # mr-gates' id_named when given: one "is this id named" rule for both tools. The fallback is
+    # the same rule, for callers that have no mr-gates module loaded.
+    hit = mg.id_named if mg else (lambda text, rid: re.search(
+        r"(?<![\w.-])%s(?![\w-]|\.\w)" % re.escape(rid), text) is not None)
     named = collections.defaultdict(list)
     for p in sorted(glob.glob(os.path.join(specs, "*.md"))):
         try:
@@ -170,7 +175,7 @@ def spec_mentions(specs, ids):
         except OSError:
             continue
         for rid in ids:
-            if rid and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(rid), text):
+            if rid and hit(text, rid):
                 named[rid].append(os.path.basename(p))
     return named
 
@@ -178,7 +183,7 @@ def spec_mentions(specs, ids):
 def cmd_sort(rows, mg, repos, as_json, mem=MEM, specs=SPECS):
     opens = mg.open_residuals(rows)
     seen = verdicts(mem)
-    named = spec_mentions(specs, [r.get("id") for r in opens])
+    named = spec_mentions(specs, [r.get("id") for r in opens], mg)
     dead = {r.get("id") for r in mg.dead_target_rows(rows, specs)}
     out = []
     for r in sorted(opens, key=lambda x: (x.get("disclosed_at") or "", x.get("id") or "")):

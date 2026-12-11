@@ -40,8 +40,8 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
      path changes, so name what to look for.
 3. **Fix clusters, at most `max_clusters`.** From STILL-REAL rows (this review's and earlier ones'),
    group rows one slice can fix together (same files or module). Never a member or lead: a row with
-   `named_in` set, status `promoted` or `targeted` (already owned) unless `dead_target` is true (its
-   target will not be built, so nothing owns it), or `followup` true (mr-gates refuses
+   `named_in` set or status `promoted` or `targeted` (already owned), unless `dead_target` is true
+   (no live section names it and its target will not be built, so nothing owns it), or `followup` true (mr-gates refuses
    follow-ups of follow-ups — list it for a wontfix or a fold instead). Rank: security-privacy and
    data-integrity, then what a player sees (gameplay, ux-a11y, netcode-determinism), then content, then
    loop-ops. Per cluster write the section BODY in `residuals.spec.md`'s format: `type: feature ·

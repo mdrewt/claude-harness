@@ -74,7 +74,7 @@ the full rationale and `standards/` for the engineering rules.
   keeps a worktree with uncommitted or unmerged work — a `SKIP`/`REFUSED` line is the answer,
   not a prompt to find another way to delete.
 - Subagents must not spawn subagents (orchestration depth = 1).
-- Keep multi-agent work within `docs/routing.md`'s cap (N = 2–3 agents at a time per pattern) and
+- Fan out independent read-only agents up to N = 2–3 at a time (`docs/routing.md`) and respect
   per-run budget caps; the supervisor's slice fan-out has its own limit.
 
 ## Working style
