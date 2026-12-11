@@ -8,7 +8,9 @@
 #                              #   CG-INDEX-SYNC-FAILED|FAILED|REFUSED ...
 #                              #   CBM-INDEX-OK <wt> project=<slug> nodes=<n> (<s>s)
 #                              #   CBM-INDEX-FAILED <wt> <why>
-#                              # rc: 2 refused (one line), else CodeGraph's rc if non-zero, else cbm's.
+#                              # rc: 2 for a bad path (one REFUSED line); else CodeGraph's rc if non-zero
+#                              # (2 when it refuses, e.g. no canonical index — cbm still runs: two
+#                              # lines), else cbm's.
 #   mr-cg-index --cg-only <worktree>   # the CodeGraph half alone (one line)
 #   mr-cg-index --cbm <worktree>       # the cbm half alone (one line; CBM-INDEX-REFUSED = bad path)
 #   mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]
@@ -165,12 +167,23 @@ cbm_env() {
     [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] \
       || { status "$tag-FAILED $wt $d is not a directory owned by $(id -un)"; return 1; }
   done
-  [ "$(cat "$CBM_HOME/root" 2>/dev/null)" = "$wt" ] || printf '%s\n' "$wt" > "$CBM_HOME/root"
-  # A fresh cache starts at cbm's defaults, whose ui_enabled=true would have every builder's
-  # daemon serve the web UI on the one port 9749. Once per cache, before any server uses it.
-  if [ ! -e "$CBM_HOME/.configured" ] && command -v codebase-memory-mcp >/dev/null 2>&1; then
-    mkdir -p "$CBM_CACHE" && CBM_CACHE_DIR="$CBM_CACHE" CBM_RUNTIME_DIR="$CBM_RT" timeout 60 \
-      codebase-memory-mcp config set ui_enabled false >/dev/null 2>&1 && : > "$CBM_HOME/.configured"
+  # Written every call: its mtime is the last launch/index, which mr-wt-clean's orphan sweep ages.
+  printf '%s\n' "$wt" > "$CBM_HOME/root"
+  # A fresh cache starts at cbm 0.13's defaults (measured): ui_enabled=true (every builder's daemon
+  # would serve the web UI on the one port 9749) and install_hooks=true (the shared cache's
+  # setup-claude.mjs turns it off; a vendor install there restores cbm's own skill/agents/hooks);
+  # auto_index is pinned off too. ignore_worktrees stays false: this cache exists to index one.
+  # Once per cache, before any server uses it; each call is ~0.4 s, so a hung cbm costs <= 30 s.
+  if [ ! -e "$CBM_HOME/.configured-v2" ] && command -v codebase-memory-mcp >/dev/null 2>&1; then
+    local kv ok=1
+    mkdir -p "$CBM_CACHE" || ok=0
+    for kv in "ui_enabled false" "install_hooks false" "auto_index false"; do
+      [ "$ok" = 1 ] || break
+      # shellcheck disable=SC2086  # kv is two fixed words
+      CBM_CACHE_DIR="$CBM_CACHE" CBM_RUNTIME_DIR="$CBM_RT" timeout 10 \
+        codebase-memory-mcp config set $kv >/dev/null 2>&1 || ok=0
+    done
+    [ "$ok" = 1 ] && : > "$CBM_HOME/.configured-v2"
   fi
   return 0
 }
@@ -204,8 +217,9 @@ ok = d.get("status") == "indexed" and d.get("project")
 print((d.get("project") or "-") if ok else "-", d.get("nodes", 0))' 2>/dev/null)
   [ -n "${slug:-}" ] && [ "$slug" != "-" ] || { status "CBM-INDEX-FAILED $wt indexer did not report status=indexed"; return 1; }
   after=$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null)
-  # The indexer writes nothing in the worktree; a changed status means it did, or that a concurrent
-  # edit landed during the run — either way re-run (the index may predate that edit).
+  # The indexer writes nothing in the worktree; a changed `git status` line means it did, or that a
+  # concurrent edit added or cleaned a file (a second edit to an already-modified file shows no
+  # change, so this is a cheap tripwire, not proof of a quiet worktree). Either way re-run.
   [ "$after" = "$before" ] || { status "CBM-INDEX-FAILED $wt the worktree's status changed during the index run; re-run"; return 1; }
   printf '%s\n' "$slug" > "$CBM_HOME/project"
   status "CBM-INDEX-OK $wt project=$slug nodes=${nodes:-0} ($((t1 - t0))s)"
@@ -218,8 +232,8 @@ cbm_query() {   # $1 = worktree, $2 = tool, rest = flags; output is the CLI's ow
   wt="$WT"; tool="${2:-}"
   [ -n "$tool" ] || { status "CBM-QUERY-REFUSED usage: mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]"; return 2; }
   case "$tool" in   # read tools only: indexing goes through --cbm, deletion is the operator's
-    query_graph|search_graph|search_code|trace_path|get_code_snippet|get_file_outline|index_status|detect_changes) ;;
-    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet get_file_outline index_status detect_changes)"; return 2 ;;
+    query_graph|search_graph|search_code|trace_path|get_code_snippet|get_file_outline|index_status|detect_changes|check_index_coverage) ;;
+    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet get_file_outline index_status detect_changes check_index_coverage)"; return 2 ;;
   esac
   cbm_env CBM-QUERY "$wt" || return 1
   slug=$(head -1 "$CBM_HOME/project" 2>/dev/null)
@@ -344,7 +358,9 @@ STUB
   ck "cbm-cache-outside-worktree" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli index_repository --repo-path $WT --index-worktree true"
   ck "cbm-root-recorded" "$(cat "$CH/root")" "$WT"
   ck "cbm-dirs-private" "$(stat -c %a "$CH" "$RTX" | tr '\n' ' ')" "700 700 "
-  ck "cbm-ui-off-once" "$(grep -c '|config set ui_enabled false$' "$T/cbm-args"):$([ -e "$CH/.configured" ] && echo marked)" "1:marked"
+  ck "cbm-config-once" "$(grep -cE '\|config set (ui_enabled|install_hooks|auto_index) false$' "$T/cbm-args"):$([ -e "$CH/.configured-v2" ] && echo marked)" "3:marked"
+  # the same constant is pinned in mr-wt-clean's selftest: the two hash implementations must agree
+  ck "cbm-hash-pinned" "$(cbm_print_env /repo/.claude/worktrees/rb-1 | head -1)" "CBM_CACHE_DIR=$T/cbmwt/4f9d187fd1bb/cache"
   ck "cbm-status-clean" "$(git -C "$WT" status --porcelain --untracked-files=all | wc -l)" "0"
   ck "cbm-env-lines" "$(cbm_print_env "$WT" | tr '\n' ' ')" "CBM_CACHE_DIR=$CH/cache CBM_RUNTIME_DIR=$RTX "
   # the launcher asks before the worktree exists: same dirs as once it does
@@ -355,6 +371,8 @@ STUB
   ck "cbm-query-output" "$(cbm_query "$WT" search_graph --name-pattern '^f$')" "results: 1"
   ck "cbm-query-routes" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli search_graph --project slug-x --name-pattern ^f\$"
   OUT=$(cbm_query "$WT" delete_project); RC=$?; ck "cbm-query-write-tool-refused" "$RC:${OUT%% *}" "2:CBM-QUERY-REFUSED"
+  ( cbm_query "$WT" check_index_coverage --paths '["a.rs"]' ) >/dev/null   # cbm_query execs
+  ck "cbm-query-coverage-allowed" "$(tail -1 "$T/cbm-args")" "$CH/cache|$RTX|cli check_index_coverage --project slug-x --paths [\"a.rs\"]"
   # default mode: both indexes, two lines, CodeGraph first
   OUT=$(both "$WT"); RC=$?; ck "both-two-lines" "$RC:$(echo "$OUT" | cut -d' ' -f1 | tr '\n' ' ')" "0:CG-INDEX-PRESENT CBM-INDEX-OK "
   OUT=$(both "$T/plain"); RC=$?; ck "both-refusal-once" "$RC:$(echo "$OUT" | wc -l)" "2:1"

@@ -72,7 +72,7 @@ toolchain_line(){   # one line after the ATTEMPT=1 marker: what the run's shell 
     c=$(cargo --version 2>/dev/null | cut -d" " -f2)
     s=$(spacetime --version 2>/dev/null | sed -n "s/.*tool version \([0-9][0-9.]*\);.*/\1/p")
     printf "node=%s just=%s cargo=%s spacetime=%s" "${n:-none}" "${j:-none}" "${c:-none}" "${s:-none}"' 2>/dev/null)
-  echo "TOOLCHAIN ${v:-unresolved} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+  echo "TOOLCHAIN ${v:-unresolved} CBM_MCP=${CBM_MCP:-shared} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
 }
 # HEADLESS LOADOUT (efficiency audit 2026-12-11; DECISIONS "Headless runs load only the tools they use"). A rooted run loaded the interactive loadout:
 # the claude.ai connectors, every MCP server in scope (three gitmcp doc servers and the user-scope
@@ -94,6 +94,7 @@ CLAUDE_HEADLESS=()
 # index_repository; `mr-cg-index <wt>` writes the index, and nothing here can write the shared store. The worktree need not exist yet: the dirs
 # are keyed by its path and live outside it. Any failure keeps the shared config (master snapshot).
 MCP_CFG="$MEM/mr-headless-mcp.json"
+CBM_MCP="shared(no per-worktree env)"   # on the TOOLCHAIN line: which index the builder's cbm MCP serves
 if [ -r "$MCP_CFG" ] && CBM_ENV=$("$MEM/mr-cg-index" --cbm-env "$RUNDIR/.claude/worktrees/$S" 2>/dev/null) \
    && CBM_ENV="$CBM_ENV" /usr/bin/python3 -c '
 import json, os, sys
@@ -104,7 +105,7 @@ srv["env"] = dict(srv.get("env") or {}, **env)
 tmp = sys.argv[2] + ".tmp"
 json.dump(cfg, open(tmp, "w"), indent=2)
 os.replace(tmp, sys.argv[2])' "$MCP_CFG" "/tmp/mr_mcp_$S.json" 2>/dev/null; then
-  MCP_CFG="/tmp/mr_mcp_$S.json"
+  MCP_CFG="/tmp/mr_mcp_$S.json"; CBM_MCP=worktree
 fi
 [ -r "$MCP_CFG" ] && CLAUDE_HEADLESS+=(--strict-mcp-config --mcp-config "$MCP_CFG")
 HEADLESS_SETTINGS=$(/usr/bin/python3 -c '

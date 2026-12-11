@@ -23,7 +23,7 @@ returns nothing. Grep is the complete text search and the final word on "none".
 
 | Session | CodeGraph | cbm |
 |---|---|---|
-| loop builder (`mr-launch.sh`) and every subagent it spawns | `projectPath`/`-p` = the slice worktree (seeded, below) | MCP = **the slice worktree's own index** (`project`: the worktree's absolute path) |
+| loop builder (`mr-launch.sh`) and every subagent it spawns | `projectPath`/`-p` = the slice worktree (seeded, below) | MCP = **the slice worktree's own index** (`project`: the worktree's absolute path), once step 1 below has run. If `mr-launch.sh` could not set it up, it is the master snapshot: `index_status` root_path says which |
 | any other session in a slice worktree | `projectPath`/`-p` = the worktree | MCP = master snapshot; the worktree's: shell `$MEM/mr-cg-index --cbm-query <wt> <tool> ...` |
 | main checkout | the repo's `.codegraph/` (canonical master) | MCP/CLI, `project` = the repo's absolute path (refreshed after each merge) |
 | other subprojects, review clones | not indexed: Read/Grep | not indexed: Read/Grep |
@@ -42,8 +42,8 @@ Unsure which index answered? `list_projects` / `index_status` (root_path, indexe
 | Who calls X / blast radius | CG `callers X -l 50` (94% of call-site files; 100% on free functions) | Grep for `X(` — the rest are calls through objects, mocks and injected callbacks (`deps.f(...)`, `on*` props, DI closures, `window` hooks, trait objects). cbm callers add nothing measured (weak on methods); use them only when CG returns nothing |
 | What X calls | CG `callees X` | cbm `trace_path` outbound for depth > 1 |
 | How X reaches Y | CG `explore "X Y" --max-files 2` | cbm `trace_path` |
-| Structural/set questions (all fns matching a property, fan-out, complexity, cross-module edges, "who writes table T") | cbm `query_graph` (Cypher) — CG cannot | — |
-| Literal text | Grep (complete) | cbm `search_code` (ranked, grouped by enclosing function, pages of 10: skims, not recall) |
+| Structural/set questions (all fns matching a property, fan-out, complexity, cross-module edges, "every fn calling table accessor `battle()`": 10 of grep's 11 files) | cbm `query_graph` (Cypher) — CG cannot | Grep before "none"/"all". NOT "who inserts into T": cbm resolves `.insert()` to the wrong target |
+| Literal text | Grep (complete) | cbm `search_code` (ranked, grouped by enclosing function, 10 results by default: skims, not recall) |
 | Words to symbol names | Grep | cbm `search_graph {query}` (BM25, noisy), then a symbol bag |
 | What changed vs base | `git diff` | cbm `detect_changes` (impacted symbols) |
 | Docs, decisions | the repo's `DECISIONS.md`/`ARCHITECTURE.md` | cbm Sections search |
@@ -55,7 +55,8 @@ few method calls (Rust 38%, TS 10% of call-site files) and no calls inside macro
 arguments (`vec![f()]`), so before claiming no caller, no writer, every
 implementer, dead code or a complete blast radius, Grep the name.
 
-Neither graph is "the better one" overall (benchmark 2026-12-11, see Payload).
+Each graph wins different questions (benchmark 2026-12-11, see Payload): CG
+symbols and callers, cbm set and structure questions.
 Read/Grep remain the fallback for non-indexed content (markdown, configs, RON,
 fixtures, generated bindings), dynamic dispatch, a graph error or empty
 result, and a narrow line range after a graph pointed there.
@@ -66,8 +67,8 @@ result, and a narrow line range after a graph pointed there.
   server: CG ~2 ms, cbm ~30–45 ms a call; CLI: CG ~90 ms, cbm ~0.4 s, a cbm
   Cypher query ~1.7 s, since each CLI call pays cbm's start-up), needs
   no shell, and is the ONLY route for agents without one (reviewer, tester,
-  planner, researcher). In a builder session cbm's MCP already serves the
-  slice worktree.
+  planner, researcher). In a builder session cbm's MCP normally serves the
+  slice worktree (table above).
 - **CLI when** you have a shell and the MCP tool is not in your list
   (interactive sessions serve CG `codegraph_explore` alone; lens agents may have
   only Bash), when you pipe or combine with grep/jq, when you target an index
@@ -94,7 +95,11 @@ index above it — the canonical master. Seeded = `<wt>/.codegraph/codegraph.db`
 exists (the directory alone proves nothing). Any `CG-INDEX-*`/`CBM-INDEX-*`
 line other than SEEDED/PRESENT/OK: Read/Grep for that graph's questions and a
 builder names it in the PR's `not-verified:` — never a silent fallback, never
-a retry loop. `CBM-QUERY-NO-INDEX`: run step 1.
+a retry loop. `CBM-QUERY-NO-INDEX`, or a cbm MCP that answers from master: with a
+shell, run step 1, then query the worktree with `mr-cg-index --cbm-query` (once;
+your MCP's index does not change); if that fails (or you have no shell), query
+master (`project` = the repo's absolute path), treat line numbers in files the
+slice touched as stale, and say so in your report.
 
 Where the cbm index lives: `~/.cache/mr-cbm-wt/<hash>/` with its own daemon
 runtime dir `/tmp/cbm-wt-<hash>` (cbm 0.13 runs one daemon per runtime dir and
@@ -133,13 +138,16 @@ codebase-memory-mcp cli trace_path --project $S --function-name <name> --directi
 codebase-memory-mcp cli search_code --project $S --pattern '<text>' --path-filter '^server-module/' --limit 5   # literal; a regex needs --regex true
 codebase-memory-mcp cli get_code_snippet --project $S --qualified-name <qn>
 codebase-memory-mcp cli index_status --project $S         # indexed_at = snapshot time
+codebase-memory-mcp cli query_graph --project $S --query 'MATCH (f:Function) WHERE f.file_path STARTS WITH "server-module/src" RETURN f.name, f.complexity ORDER BY f.complexity DESC LIMIT 5' --format json
 codebase-memory-mcp cli detect_changes --project $S --scope files
 codebase-memory-mcp cli check_index_coverage --project $S --paths '["<file>"]' --format json   # freshness
 $MEM/mr-cg-index <wt>                                      # both worktree indexes
 $MEM/mr-cg-index --cbm-query <wt> query_graph --query '<cypher>'   # read tools; --project added
 ```
 Always pass `-p`/`projectPath` as an ABSOLUTE path (cwd resets between tool
-calls). MCP tools take the same arguments as JSON (snake_case). cbm CLI:
+calls). cbm MCP takes the CLI's arguments as JSON in snake_case (`function_name`,
+`qualified_name`); CodeGraph MCP uses camelCase (`projectPath`, `maxFiles`,
+`includeCode`). cbm CLI:
 `--format json` for machine-readable output (text by default); timeout ≥ 60 s,
 retry a stall; errors go to stderr, never `2>/dev/null`. An ambiguous short
 name returns `suggestions`: pick a `qualified_name`.
@@ -170,14 +178,16 @@ name returns `suggestions`: pick a `qualified_name`.
 - "active account daemon uses a different cache directory": a cbm process was
   started with a cache dir but no matching `CBM_RUNTIME_DIR`; use
   `mr-cg-index`, which sets both.
-- Lists page: `search_graph` returns 50 a page (`has_more`, then `offset`);
+- Lists page: `search_graph` returns a page (CLI default 50; check `has_more`, then `offset`);
   `query_graph` stops at 100k rows (add `LIMIT`). An exhaustive answer reads
   every page.
 - `search_graph {semantic_query: [...]}` takes single keywords, not sentences
   (an unknown word can suppress real matches); `query` is BM25 text. Degree
   filters (`min_degree`, `relationship: CALLS`, `exclude_entry_points`) find
   fan-in/fan-out hotspots; add a `file_pattern` (generated and minified files top
-  the list). `trace_path {risk_labels}` labels by hop distance only: skip it.
+  the list). Complexity and degree queries on a main checkout also see
+  `client/art-src/**/*.min.mjs` and anything under `.claude/worktrees/`: filter
+  `file_path` to exclude them. `trace_path {risk_labels}` labels by hop distance only: skip it.
 - `check_index_coverage` reports per file; a whole-directory `scopes` report
   runs to hundreds of KB (every unresolved `map`/`collect` call): do not.
 - A vendor install/update (`codebase-memory-mcp install`) restores its own

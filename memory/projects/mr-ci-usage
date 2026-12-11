@@ -46,7 +46,9 @@ BAD = re.compile(r"CBM-\w+-(FAILED|REFUSED)|CG-INDEX-\w*(FAILED|REFUSED)|CBM-QUE
 
 
 def routes_of(name, inp):
-    """The code-intel routes one tool call counts toward (a Bash line can hit several)."""
+    """The code-intel routes one tool call counts toward. A Bash line can hit several graph/index
+    routes; it counts as grep or read only when it hits none (and a `||`/`|` successor is not
+    counted: it filters or recovers, it does not search)."""
     if name.startswith("mcp__codegraph__"):
         return ["mcp-cg"]
     if name.startswith("mcp__codebase-memory-mcp__"):
@@ -76,7 +78,8 @@ def audit(path):
         if not isinstance(d, dict):
             continue
         who = d.get("parent_tool_use_id") or "main"
-        content = (d.get("message") or {}).get("content")
+        msg = d.get("message")                 # a system/result line may carry a plain string
+        content = msg.get("content") if isinstance(msg, dict) else None
         for b in content if isinstance(content, list) else []:
             if not isinstance(b, dict):
                 continue
@@ -107,7 +110,10 @@ def audit(path):
 
 def row_of(slice_, path):
     main, subs, _per, errors = audit(path)
-    return {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "slice": slice_,
+    # ts = when the build ran (its log's last write), so --days windows builds, not recordings:
+    # a first run backfills older merged slices with their own dates.
+    return {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(path))),
+            "slice": slice_,
             "skill": main.get("skill:code-intel", 0) > 0,
             "main": {k: v for k, v in sorted(main.items()) if not k.startswith("skill:")},
             "subs": {k: v for k, v in sorted(subs.items()) if not k.startswith("skill:")},
@@ -119,7 +125,9 @@ def recorded(out):
     try:
         for line in open(out, errors="replace"):
             try:
-                done.add(json.loads(line).get("slice"))
+                d = json.loads(line)
+                if isinstance(d, dict):
+                    done.add(d.get("slice"))
             except ValueError:
                 pass
     except OSError:
@@ -148,8 +156,13 @@ def record_new(ledger, out, log_fmt, limit=20):
     for s in merged(ledger):
         if s in done or not os.path.isfile(log_fmt % s) or n >= limit:
             continue
+        try:
+            row = row_of(s, log_fmt % s)
+        except Exception as exc:               # one unreadable log must not stop the others;
+            row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "slice": s,
+                   "unreadable": "%s: %s" % (type(exc).__name__, exc)}   # recorded, not retried
         with open(out, "a") as f:
-            f.write(json.dumps(row_of(s, log_fmt % s)) + "\n")
+            f.write(json.dumps(row) + "\n")
         n += 1
     return n
 
@@ -167,8 +180,11 @@ def summary(out, days):
                 rows.append(d)
         except (ValueError, KeyError, TypeError):
             continue
+    bad = sum(1 for d in rows if not isinstance(d, dict) or "unreadable" in d)
+    rows = [d for d in rows if isinstance(d, dict) and "unreadable" not in d]
+    tail = " unreadable-logs=%d" % bad if bad else ""
     if not rows:
-        return "CI-USAGE-SUMMARY rows=0 (last %d d)" % days
+        return "CI-USAGE-SUMMARY rows=0 (last %d d)%s" % (days, tail)
     g = lambda d: sum(d.get(k, 0) for k in GRAPH)
     tot = collections.Counter()
     for d in rows:
@@ -177,12 +193,12 @@ def summary(out, days):
                 tot[side + ":" + k] += v
     return ("CI-USAGE-SUMMARY rows=%d (last %d d) skill=%d/%d builds-with-graph-calls=%d/%d "
             "main graph/grep=%d/%d subs graph/grep=%d/%d errors=%d | %s" % (
-                len(rows), days, sum(d.get("skill") for d in rows), len(rows),
+                len(rows), days, sum(bool(d.get("skill")) for d in rows), len(rows),
                 sum(1 for d in rows if g(d.get("main", {})) + g(d.get("subs", {})) > 0), len(rows),
                 g({k[5:]: v for k, v in tot.items() if k.startswith("main:")}), tot["main:grep"],
                 g({k[5:]: v for k, v in tot.items() if k.startswith("subs:")}), tot["subs:grep"],
                 sum(d.get("errors", 0) for d in rows),
-                ", ".join("%s=%d" % kv for kv in sorted(tot.items()))))
+                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + tail
 
 
 def selftest():
@@ -221,11 +237,16 @@ def selftest():
         res("u9", "results: 1"),
         use("u10", "Grep", {"pattern": "x"}, parent="u6"),
         "not json", json.dumps([1, 2]),
+        json.dumps({"type": "system", "message": "plain text"}),         # live logs carry these
+        json.dumps({"type": "assistant", "message": {"content": "a string"}}),
     ]
     log = os.path.join(T, "mr_pass_s1.log")
     with open(log, "w") as f:
         f.write("\n".join(lines) + "\n")
+    os.utime(log, (1767225600, 1767225600))         # 2026-01-01T00:00:00Z: the build's own time
     r = row_of("s1", log)
+    ck("ts-is-build-time", r["ts"], "2026-01-01T00:00:00Z")
+    os.utime(log, None)                              # back to now for the --days window below
     ck("skill", r["skill"], True)
     ck("main", r["main"], {"cli-cg": 1, "grep": 1, "index": 1, "read": 1})
     ck("subs", r["subs"], {"cli-cbm": 1, "grep": 1, "mcp-cbm": 1, "mcp-cg": 1})
@@ -240,9 +261,14 @@ def selftest():
             f.write(json.dumps({"slice": s, "outcome": o}) + "\n")
     fmt = os.path.join(T, "mr_pass_%s.log")
     open(fmt % "s3", "w").write(lines[0] + "\n")
-    ck("record-first", record_new(ledger, out, fmt), 1)
+    open(fmt % "s2", "w").write(lines[0] + "\n")
+    os.chmod(fmt % "s2", 0)                          # unreadable: recorded as such, never retried
+    readable = os.access(fmt % "s2", os.R_OK)        # (root reads anything: skip the check there)
+    ck("record-first", record_new(ledger, out, fmt), 2)
     ck("record-idempotent", record_new(ledger, out, fmt), 0)
-    ck("record-slices", sorted(recorded(out)), ["s1"])
+    ck("record-slices", sorted(recorded(out)), ["s1", "s2"])
+    if not readable:
+        ck("record-unreadable-row", [sorted(json.loads(l)) for l in open(out)][1], ["slice", "ts", "unreadable"])
     sm = summary(out, 14)
     ck("summary-head", sm.split(" | ")[0], "CI-USAGE-SUMMARY rows=1 (last 14 d) skill=1/1 "
        "builds-with-graph-calls=1/1 main graph/grep=1/1 subs graph/grep=3/1 errors=1")

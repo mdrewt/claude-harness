@@ -12,7 +12,7 @@ Build the specced slices of the **current** roadmap (`PLAN.md` §9, first unfini
 - The game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md` (title-keyed; the single decision log).
 - `standards/` (`testing-tdd.md` is the verification SSOT; `decisions.md` sets the decision-entry bar) and `docs/routing.md`.
 - Cross-cutting: `netcode-quality-review.md`, `security-threat-model.md`, `game-design.md`.
-- Code intelligence: graph tools first, Read/Grep the fallback (harness `code-intel` skill — which graph, CLI or MCP): both graphs on your slice worktree's own indexes (below). Your session's cbm MCP already serves that worktree (`project` = the worktree's absolute path), and so does every subagent's; CodeGraph takes `projectPath` = the worktree. Callers: CodeGraph plus a grep; cbm for Cypher/set questions, ranked text skims, `detect_changes` and file freshness.
+- Code intelligence: graph tools first, Read/Grep the fallback (harness `code-intel` skill — which graph, CLI or MCP): both graphs on your slice worktree's own indexes (below). Once you have run `mr-cg-index` on it, your session's cbm MCP serves that worktree (`project` = the worktree's absolute path; `index_status` shows which index answered), and so does every subagent's; CodeGraph takes `projectPath` = the worktree. Callers: CodeGraph plus a grep; cbm for Cypher/set questions, ranked text skims, `detect_changes` and file freshness.
 
 ## Per-slice procedure
 

@@ -17,10 +17,10 @@ In graph-indexed repos, symbol questions go graph-first (`code-intel` skill):
 codegraph_explore for reading a symbol + neighborhood (pass `projectPath` for a slice
 worktree that has `.codegraph/codegraph.db`, else Read/Grep it, or a repo that is not the session root), `codegraph_callers` (`limit: 50`) plus a grep for `X(`
 for caller/impact lists (calls through objects and callbacks), and cbm for what it alone
-does well: `query_graph` (Cypher/set questions, e.g. "every reducer that writes table T"),
+does well: `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
 `check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot) (`project` = the indexed directory's absolute path, or a slug
-from list_projects). Grep remains for complete content search, anything the graphs
+from list_projects; in a loop build cbm normally serves the slice worktree, elsewhere master). Grep remains for complete content search, anything the graphs
 don't model, and before any "none"/"all" claim.
 
 PERSIST MODE (only when asked, e.g. via /research-domain): follow the preloaded

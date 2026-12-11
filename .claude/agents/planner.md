@@ -13,9 +13,11 @@ will gate it. Identify risks, affected files, and any decision that meets the
 slice worktree, when it has `.codegraph/codegraph.db`, or the non-root repo), CodeGraph callers
 (`codegraph_callers`, `limit: 50`) plus a grep for `X(` for any shared-signature blast radius
 (calls through objects and callbacks), and cbm for what it alone does well:
-`query_graph` (Cypher/set questions, e.g. "every reducer that writes table T"),
+`query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
-`check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot). Grep before any "none"/"all"/complete-impact claim: a graph list is candidates. Follow `~/.claude/harness/standards/principles.md` (YAGNI; right-size patterns per project).
+`check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot); `project` =
+the indexed directory's absolute path (in a loop build cbm normally serves the slice worktree,
+elsewhere master; `list_projects` says which). Grep before any "none"/"all"/complete-impact claim: a graph list is candidates. Follow `~/.claude/harness/standards/principles.md` (YAGNI; right-size patterns per project).
 Do NOT write implementation code. Return the plan and the recommended workflow
 pattern (solo vs brainstorm/debate/compete/redteam) with a one-line cost/benefit
 justification.

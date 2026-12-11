@@ -73,6 +73,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -81,8 +82,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUDGET_S = 840          # mr-native-tick.sh runs this under `timeout 900`
-# Ignored paths that are rebuilt by the build itself; any OTHER ignored path keeps the worktree.
 ABANDON_DAYS = 3        # a loop worktree whose PR closed unmerged this long ago is removed
+# Ignored paths that are rebuilt by the build itself; any OTHER ignored path keeps the worktree.
 REGENERABLE = {"target", "node_modules", "dist", "pkg", "test-results", "playwright-report",
                "__pycache__", ".codegraph", ".codebase-memory",
                "mutants.out", "mutants.out.old"}      # cargo-mutants output (a mutation run)
@@ -117,7 +118,7 @@ class Env:
         self.run = lambda argv, timeout: subprocess.run(argv, capture_output=True, text=True,
                                                         timeout=timeout)
         self.clock = time.monotonic
-        self.cbm_rt_base = os.environ.get("MR_CBM_RT_BASE", "/tmp")    # mr-cg-index's cbm_env
+        self.cbm_rt_base = os.environ.get("MR_CBM_RT_BASE") or "/tmp"  # mr-cg-index's ${..:-/tmp}
         self.cbm_wt_base = os.environ.get("MR_CBM_WT_BASE") or os.path.expanduser(
             "~/.cache/mr-cbm-wt")
         self.pr_abandoned = gh_pr_abandoned
@@ -310,7 +311,10 @@ def sweep(env, apply, max_n, out):
                                             "next run)" % type(e).__name__)
         if r.returncode == 0 and not os.path.exists(w["path"]):
             counts["removed"] += 1
-            dropped = drop_cbm(env, w["path"])
+            try:
+                dropped = drop_cbm(env, w["path"])
+            except Exception:                      # the worktree is gone; the sweep retries its dirs
+                dropped = False
             out.append("WT-CLEAN-REMOVED %s (%s)%s%s" % (
                 w["path"], w["branch"], "" if slice_ in merged else " abandoned",
                 " +cbm" if dropped else ""))
@@ -337,13 +341,14 @@ def _own_dir(d):
 def _cbm_live(d):
     """Is a cbm daemon running in runtime dir <d>? Measured on cbm 0.13 (2026-12-11): a live daemon
     holds an flock on cbm-daemon-<uid>/cbm-version-cohort-daemon-v1.lock and has a real unix
-    socket cbm-<hash>.sock beside it; both go when it stops. Either one counts as live (a stale
-    socket from a crash keeps the dir: kept is the safe answer)."""
+    socket cbm-<hash>.sock beside it; both go when it stops. Either one counts as live. A socket
+    nothing listens on (a crash leftover: connect is refused) does not; any other doubt is live."""
     for root, _dirs, files in os.walk(d):
         for f in files:
             full = os.path.join(root, f)
             try:
-                if f.endswith(".sock") and stat.S_ISSOCK(os.lstat(full).st_mode):
+                if f.endswith(".sock") and stat.S_ISSOCK(os.lstat(full).st_mode) \
+                        and _sock_listening(full):
                     return True
             except OSError:
                 continue
@@ -353,13 +358,28 @@ def _cbm_live(d):
                 except OSError:
                     continue
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)   # fails for ANY holder
                     fcntl.flock(fd, fcntl.LOCK_UN)
                 except OSError:
                     return True
                 finally:
                     os.close(fd)
     return False
+
+
+def _sock_listening(path):
+    """False only when a connect is refused or the socket is gone (no daemon behind it)."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(path)
+        return True
+    except (ConnectionRefusedError, FileNotFoundError):
+        return False
+    except OSError:
+        return True                                # e.g. a path past the socket limit: keep
+    finally:
+        s.close()
 
 
 def drop_cbm(env, path, h=None):
@@ -375,11 +395,11 @@ def drop_cbm(env, path, h=None):
     cfg = env.mcp_cfg_fmt % os.path.basename(path) if path else ""
     if cfg and os.path.isfile(cfg) and not os.path.islink(cfg):
         try:
-            with open(cfg) as f:
+            with open(cfg, errors="replace") as f:
                 mine = home in f.read()            # only the config mr-launch.sh wrote for <path>
             if mine:
                 os.unlink(cfg)
-        except OSError:
+        except (OSError, ValueError):
             pass
     for d in (home, rt):
         if _own_dir(d):
@@ -413,10 +433,13 @@ def cbm_wt_orphans(env, apply, out, busy=frozenset()):
         if not HASH_NAME.match(h) or not _own_dir(home):
             continue
         try:
-            root = open(os.path.join(home, "root")).read().strip()
+            root = open(os.path.join(home, "root"), errors="replace").read().strip()
             age = now - os.lstat(os.path.join(home, "root")).st_mtime
         except OSError:
-            root, age = "", now - os.lstat(home).st_mtime
+            try:
+                root, age = "", now - os.lstat(home).st_mtime
+            except OSError:
+                continue                           # removed under us
         if root and os.path.isdir(root):
             continue
         rt = os.path.join(env.cbm_rt_base, "cbm-wt-" + h)
@@ -620,13 +643,17 @@ def selftest():
             os.utime(home + "/root", (1, 1))
         os.makedirs(rt + "/cbm-daemon-1")
         open(rt + "/cbm-daemon-1/cbm-x.lock", "w").close()
-        if live == "sock":                               # a real unix socket, as cbm 0.13 binds
+        if live in ("sock", "stalesock"):               # a real unix socket, as cbm 0.13 binds
             sk = socket.socket(socket.AF_UNIX)
             sk.bind(rt + "/cbm-daemon-1/cbm-x.sock")
-            held.append(sk)
-        elif live == "flock":                            # the daemon's cohort lock, held
+            if live == "sock":
+                sk.listen(1)                             # a daemon accepts; a crash leftover does not
+                held.append(sk)
+            else:
+                sk.close()                               # the socket file stays, nothing listens
+        elif live in ("flock", "flock-sh"):              # the daemon's cohort lock, held
             fd = os.open(rt + "/cbm-daemon-1/cbm-version-cohort-daemon-v1.lock", os.O_CREAT | os.O_RDWR)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fcntl.flock(fd, fcntl.LOCK_EX if live == "flock" else fcntl.LOCK_SH)
             held.append(fd)
         elif live == "plainfile":                        # a regular file merely NAMED .sock: not live
             open(rt + "/cbm-daemon-1/cbm-x.sock", "w").close()
@@ -640,6 +667,8 @@ def selftest():
     homeyoung, rtyoung = cbm_dirs(wtroot + "/not-added-yet")               # a launch in progress
     homebusy, rtbusy = cbm_dirs(T + "/gone-parent/i", old=True)             # i is in flight
     homeflk, rtflk = cbm_dirs(T + "/gone-flk", live="flock", old=True)      # daemon holds its lock
+    homesh, rtsh = cbm_dirs(T + "/gone-flk-sh", live="flock-sh", old=True)  # ... in shared mode
+    homestale, rtstale = cbm_dirs(T + "/gone-stale", live="stalesock", old=True)   # crash leftover
     os.makedirs(T + "/cbmwt/not-a-hash")                                   # never ours to judge
     os.makedirs(T + "/rt/cbm-wt-000000000000")                             # bare runtime, old
     os.utime(T + "/rt/cbm-wt-000000000000", (1, 1))
@@ -713,7 +742,7 @@ def selftest():
     ck("report-summary", lines[-1].split()[:2], ["WT-CLEAN", "report"])
     ck("report-lists-what-apply-removes", sorted(l.split()[1] for l in lines
                                                 if l.startswith("WT-CLEAN-CBM-ORPHAN ")),
-       sorted([homedead, T + "/rt/cbm-wt-000000000000"]))
+       sorted([homedead, homestale, T + "/rt/cbm-wt-000000000000"]))
 
     # apply, capped at 2 removals
     rc, lines = go("--apply", "--max", "2")
@@ -743,6 +772,8 @@ def selftest():
         ck("gone-%s" % s, os.path.exists(wtroot + "/" + s), False)
     ck("ignored-index-went-with-j", os.path.exists(wtroot + "/j/.codebase-memory"), False)
     ck("cbm-dirs-went-with-j", [os.path.exists(homej), os.path.exists(rtj)], [False, False])
+    # the same constant is pinned in mr-cg-index's selftest: the two hash implementations must agree
+    ck("cbm-hash-pinned", _cbm_hash("/repo/.claude/worktrees/rb-1"), "4f9d187fd1bb")
     ck("j-removal-path-dropped-cbm", [l.endswith(" +cbm") for l in capped + lines
                                       if l.startswith("WT-CLEAN-REMOVED %s/j " % wtroot)], [True])
     ck("launch-config-went-with-j", os.path.exists(T + "/mr_mcp_j.json"), False)
@@ -750,6 +781,9 @@ def selftest():
     ck("young-home-kept", os.path.exists(homeyoung), True)
     ck("busy-slice-home-kept", os.path.exists(homebusy), True)
     ck("flock-live-home-kept", [os.path.exists(homeflk), os.path.exists(rtflk)], [True, True])
+    ck("shared-flock-live-home-kept", [os.path.exists(homesh), os.path.exists(rtsh)], [True, True])
+    ck("stale-socket-orphan-removed", [os.path.exists(homestale), os.path.exists(rtstale)],
+       [False, False])
     ck("non-hash-dir-untouched", os.path.isdir(T + "/cbmwt/not-a-hash"), True)
     ck("cbm-live-socket-kept", [os.path.exists(homek), os.path.exists(rtk)], [True, True])
     ck("cbm-orphan-removed", [os.path.exists(homedead), os.path.exists(rtdead)], [False, False])

@@ -39,8 +39,8 @@ Sections; its callers only when CodeGraph returns nothing. Grep is the complete 
 required before any "none"/"all" claim, since a graph's list holds only the calls it resolved. MCP is used where the tool is in the agent's list (fastest; the only route
 without a shell), the CLI for piping, other indexes and every index write. Read/Grep are the fallback: non-indexed
 files, dynamic dispatch, a graph error or empty answer, a narrow range the graph pointed to. Each
-graph has measured blind spots, and a single-graph caller list has shipped real misses across
-marshaling boundaries.
+graph has measured blind spots, and a graph-only caller list has shipped real misses across
+marshaling boundaries; hence the grep pass.
 A slice worktree gets its own indexes of BOTH graphs from its first turn: right after
 `git worktree add` the builder runs `$MEM/mr-cg-index <worktree>`, which copies the canonical
 CodeGraph index in (about 1.5 s for 297 MB plus a 1 s sync) and builds the worktree's own
@@ -51,8 +51,9 @@ each worktree therefore gets its own daemon domain — `CBM_RUNTIME_DIR=/tmp/cbm
 it holds a unix socket) and `CBM_CACHE_DIR=~/.cache/mr-cbm-wt/<hash>/cache` (outside the worktree:
 the builder's cbm MCP server creates its cache at startup, before `git worktree add`, which refuses
 a non-empty path). `mr-launch.sh` starts each builder's cbm MCP server with those two variables, so
-the builder and every subagent it spawns query the slice's own code by MCP; other sessions reach a
-worktree with `mr-cg-index --cbm-query`. The index never enters cbm's shared store, so cbm's
+the builder and every subagent it spawns query the slice's own code by MCP (if it cannot set them,
+the builder gets the shared master snapshot and the run log's TOOLCHAIN line says `CBM_MCP=shared`);
+other sessions reach a worktree with `mr-cg-index --cbm-query`. The index never enters cbm's shared store, so cbm's
 `delete_project`, denied to agents, is never needed; `mr-wt-clean` removes both directories with
 the worktree and sweeps any whose worktree is gone. Building the index only once a diff existed
 was rejected: builders, not only reviewers, need it. cbm 0.13 has no shared-database-with-overlay
@@ -514,7 +515,8 @@ at most 3 a run, by unforced `git worktree remove` and `prune`. A worktree witho
 operator work and is never touched. When a main checkout's HEAD moved, its CodeGraph index is synced
 and its cbm index rebuilt. A worktree's own cbm directories (outside every repo, see "Code
 intelligence") go with it, and any whose recorded worktree is gone — abandoned, experimental or
-scratch — are swept, unless a socket shows that worktree's daemon running. Unregistered directories
+scratch — are swept once 6 hours old; both kinds stay while that worktree's cbm daemon runs (a
+listening socket or its held cohort lock). Unregistered directories
 left by interrupted removals, and shared-store cbm projects whose root is gone, are listed for a
 human, never deleted: git cannot vouch for the first, and
 `delete_project` is denied to agents. The merge step had said "remove merged worktrees" in prose,
