@@ -1528,6 +1528,7 @@ category: netcode-determinism · severity: MED
 touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-y]
 Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): if the operator answers DECISION(rev-2026-12-11-e2e-ms-bounds) on mdrewt/claude-harness "yes", np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
+Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972, y2.23).
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
@@ -1674,7 +1675,21 @@ Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a ow
   AND changing that constant alone SHALL change `Delta` and nothing else of the estimator (unit
   tests in `client/src/net/serverClock.test.ts` at 75, 90 and 95 over one fixed sample ring).
 
-- DoD: y2.1–y2.22 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
+- **wr261204-y2.23:** WHEN a walker holds one direction and its steps reach the watcher with two
+  on consecutive ticks and the next one two steps later (a link near the slow-link threshold sends
+  a second step in flight; the four CI arrival streams of `ci-fix-20261211T0001`, e.g. tiles
+  1@2330 2@2630 3@3030 4@3430 5@3613 6@4030 7@4430 ms), THE SYSTEM SHALL draw the walk at the
+  walker's cadence with no stand-still longer than the same walk shows on its steady stream (each
+  step one tick late), AND WHEN the walker releases the key between steps (a row with `held`
+  false before each step) SHALL draw the pause at each tile (unit tests in
+  `client/src/render/remoteTimeline.test.ts` replaying those streams on an injected clock).
+  Decision monster-realm#972 (operator, 2026-12-11): a held key is the player's intent to walk
+  smoothly and the watcher draws that intent, not the transport's burst; a deliberate release and
+  re-press is drawn with its pauses. If y2 merges with the watcher flag off, the residual stays
+  open against `wr261204-w`'s renderer (`client/src/render/interpolation.ts` `walkOf`, which
+  reads the cadence from the last two changes).
+
+- DoD: y2.1–y2.23 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
