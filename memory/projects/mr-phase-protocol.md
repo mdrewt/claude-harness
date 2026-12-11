@@ -11,7 +11,7 @@ Phases, by the build-loop per-slice procedure:
 - `plan` — steps 1–4: verify scope, plan, plan review, red tests (the tester writes them, you prove
   each fails for the right reason). Ends with the gating tests committed and proven red.
 - `build` — steps 5–6: implement and the targeted fix loop, until the slice's own tests pass.
-- `finish` — steps 7–10: the full lens batch, the full gate, close, open the PR. Its end is the
+- `finish` — steps 7–10: the lens batch, the full gate, close, open the PR. Its end is the
   brief's normal terminal state.
 
 When the slice is a `type: design`, `docs` or `refactor` slice, or what is left is too small for a

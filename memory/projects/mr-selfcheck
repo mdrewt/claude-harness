@@ -3871,8 +3871,10 @@ except Exception as e:
 else:
     for alarm in data.get("alarms", []):
         # residual-over-cap is OBSERVE-ONLY in this slice (the launch-blocking cordon is a
-        # separate slice, per R13), so it is reported without setting BAD.
-        if alarm.startswith("residual-over-cap"):
+        # separate slice, per R13), so it is reported without setting BAD. residual-dead-target
+        # is a registry row to re-point, not a broken tool: as a FAIL it would red the gate of
+        # every harness slice until someone fixed an unrelated row.
+        if alarm.startswith(("residual-over-cap", "residual-dead-target")):
             print("SELFCHECK-NOTE %s" % alarm)
         else:
             fail(alarm.split(":")[0], alarm.split(": ", 1)[-1])
@@ -4052,6 +4054,10 @@ PB=$(stat -c %s "$MEM/mr-supervisor-prompt-native.md" 2>/dev/null || echo 0)
 BB=$(stat -c %s "$MEM/mr-brief-template.md" 2>/dev/null || echo 0)
 [ "$PB" -gt 15360 ] && echo "SELFCHECK-NOTE prompt-size ${PB}B > 15KB — consider trimming (report-only)"
 [ "$BB" -gt 6144 ] && echo "SELFCHECK-NOTE brief-size ${BB}B > 6KB — consider trimming (report-only)"
+# CASES is where a prompt held to its budget overflows to (2026-11: 0 -> 97 lines while the prompt
+# stayed flat), so it gets its own watch: rules that only accrete need a visible ceiling.
+CB=$(stat -c %s "$MEM/mr-supervisor-cases.md" 2>/dev/null || echo 0)
+[ "$CB" -gt 8192 ] && echo "SELFCHECK-NOTE cases-size ${CB}B > 8KB — retire or merge sections before adding one (report-only)"
 
 [ "$BAD" = 0 ] && echo "SELFCHECK-OK"
 exit 0

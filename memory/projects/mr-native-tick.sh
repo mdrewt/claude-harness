@@ -210,7 +210,14 @@ if [ ! -f "$MEM/.selfcheck-last" ] || [ $(( $(date +%s) - $(stat -c %Y "$MEM/.se
   # lp-02: bounded. mr-selfcheck now runs a real git fixture and real mr-record invocations
   # (the lp02-* behavioural block), so it is no longer instantaneous — and it runs in the same
   # post-heartbeat, pre-flock window as the reconcile above.
-  SC=$(timeout 300 "$MEM/mr-selfcheck" 2>/dev/null | grep -v "^SELFCHECK-OK" | head -3)
+  # SELFCHECK-FAIL lines first, every other line after in its own order: standing NOTEs
+  # (residual-over-cap, residual-dead-target) print early and would otherwise take the three slots
+  # a later FAIL needs to reach this log. Not `sort`: it would reorder by locale and split a
+  # multi-line detail from its header. Buffering means mr-selfcheck now runs to its end (bounded
+  # by the timeout) instead of dying on SIGPIPE once `head` had three lines.
+  SC=$(timeout 300 "$MEM/mr-selfcheck" 2>/dev/null | grep -v "^SELFCHECK-OK" \
+       | awk '/^SELFCHECK-FAIL/{print; next} {rest[n++]=$0} END{for(i=0;i<n;i++) print rest[i]}' \
+       | head -3)
   [ -n "$SC" ] && log "SELFCHECK: $(echo "$SC" | tr '\n' ' ')"
   touch "$MEM/.selfcheck-last"
 fi

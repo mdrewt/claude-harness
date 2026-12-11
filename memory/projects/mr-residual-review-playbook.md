@@ -16,7 +16,8 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
 - `memory/projects/mr-residual-history sort --json` — every open residual with its cited `paths`, a
   `state` (`unchanged` / `changed` / `gone` / `no-paths`), the latest earlier verdict (`reviewed`)
   and whether it still needs one (`recheck`), the spec files that already name it (`named_in`),
-  whether it came from a follow-up slice (`followup`) and a `cluster` key.
+  whether it came from a follow-up slice (`followup`), whether its claim is stale (`dead_target`) and a
+  `cluster` key.
 - The game repo at `origin/master` (read-only: `git -C projects/monster-realm show origin/master:<path>`)
   and the harness at `origin/main` for `loop-ops` rows.
 
@@ -24,6 +25,12 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
 1. **What to check.** Rows with `recheck` true and `state` other than `unchanged`, oldest first, up to
    `batch`. A row whose earlier verdict still stands (`recheck` false) is not re-read: an earlier
    STILL-REAL stays STILL-REAL. An `unchanged` row with no verdict is STILL-REAL without a re-read.
+   **Carried-verdict spot check:** also re-read the 2 rows whose STILL-REAL verdict is oldest
+   (`recheck` false). Judge each from its cited `file:line` BEFORE you look at the earlier verdict's
+   evidence; a verdict carried forward unread is how one wrong call outlives every later review. If
+   you disagree, give the verdict your evidence supports (FIXED or OBSOLETE with their usual
+   evidence). If you cannot settle it, keep STILL-REAL and note what would: an UNSURE row is not
+   re-read until a cited path changes, so it would drop out of both this check and the clusters.
 2. **One verdict per checked row, with evidence:**
    - **FIXED** — a merged change fixed it: the PR number or commit AND the test that now covers the
      behaviour (file and test name). No covering test → STILL-REAL with a note.
@@ -33,7 +40,8 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
      path changes, so name what to look for.
 3. **Fix clusters, at most `max_clusters`.** From STILL-REAL rows (this review's and earlier ones'),
    group rows one slice can fix together (same files or module). Never a member or lead: a row with
-   `named_in` set, status `promoted` or `targeted` (already owned), or `followup` true (mr-gates refuses
+   `named_in` set or status `promoted` or `targeted` (already owned), unless `dead_target` is true
+   (no live section names it and its target will not be built, so nothing owns it), or `followup` true (mr-gates refuses
    follow-ups of follow-ups — list it for a wontfix or a fold instead). Rank: security-privacy and
    data-integrity, then what a player sees (gameplay, ux-a11y, netcode-determinism), then content, then
    loop-ops. Per cluster write the section BODY in `residuals.spec.md`'s format: `type: feature ·

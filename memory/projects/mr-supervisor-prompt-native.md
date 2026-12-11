@@ -110,7 +110,7 @@ UNKNOWN → proceed + record a BLOCKER.
    mid-tick: usually stand down), or you set/clear a hold → CASES §Hold flag. Raising the Playtest-3 gate →
    CASES §Playtest-3.
    **Anti-reaccretion:** a supervisor-launched HARNESS slice may not touch `standards/`,
-   `.claude/`, this prompt, `mr-brief-template.md`, or `build-loop-prompt.md` without a prior
+   `.claude/`, this prompt, CASES, `mr-brief-template.md`, or `build-loop-prompt.md` without a prior
    `mr-ask-drew` approval. A harness slice's gate is `mr-selfcheck` + the touched tools'
    `--selftest`, NOT harness `just ci`.
 

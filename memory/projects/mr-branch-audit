@@ -8,6 +8,7 @@
 """mr-branch-audit — detect genuinely-lost branch work, and stale merged branches.
 
     mr-branch-audit [--repo mdrewt/monster-realm] [--json]
+    mr-branch-audit --worktrees [--json]       # report-only: every linked worktree, both repos
     mr-branch-audit --selftest
 
 WHY THIS EXISTS, and why the obvious check is the wrong one. The loop squash-merges every PR
@@ -28,6 +29,7 @@ still existed. Harmless to the code, but it is what makes the repo LOOK like it 
 work, and it is the reason this was investigated at all.
 """
 import json
+import os
 import subprocess
 import sys
 import datetime
@@ -35,6 +37,10 @@ import datetime
 
 def sh(*a):
     return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+
+
+def sh_env(env, *a):
+    return subprocess.run(a, capture_output=True, text=True, env=dict(os.environ, **env)).stdout.strip()
 
 
 def audit(repo="mdrewt/monster-realm", cwd=None):
@@ -60,6 +66,87 @@ def audit(repo="mdrewt/monster-realm", cwd=None):
             "post_merge_commits": lost, "stale_merged_branches": stale}
 
 
+# --worktrees. Linked worktrees are a shared resource nobody owns: the supervisor removes only the
+# worktrees of slices it merged, a worktree an interactive session made is "operator work" it must
+# leave alone, and mr-clean-scratch removes worktrees only under /tmp. Measured 2026-12-10: 27
+# worktrees, 108 GB in the game repo alone, the oldest 69 days, five with uncommitted files. This
+# lists them for the operator to decide on (age = days since the worktree's last commit). It
+# deletes nothing; removal stays a person's `git worktree remove`.
+# The listing and the "a merged PR carries this HEAD" rule are mr-clean-scratch's own
+# (`worktrees`, `pr_covers`), imported, so the report never calls removable what that tool keeps.
+HARNESS = "/home/mdrewt/projects/ai-apps/claude-harness"
+GH_REPO = {HARNESS: "mdrewt/claude-harness",
+           HARNESS + "/projects/monster-realm": "mdrewt/monster-realm"}
+STALE_DAYS = 14
+
+
+def _clean_scratch():
+    import importlib.machinery
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    loader = importlib.machinery.SourceFileLoader("mr_clean_scratch_lib",
+                                                  os.path.join(here, "mr-clean-scratch"))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def classify_worktree(pr_state, dirty, age_days, merged_covers=False, locked=False):
+    """-> (label, removable). Uncommitted files always win: that work exists nowhere else. A
+    locked worktree is in use by definition. Removable only when a MERGED PR's head is this HEAD
+    or a descendant of it (mr-clean-scratch's rule): a closed-unmerged PR, or a branch that moved
+    on after its merge (a parked slice relaunched on it), may hold the only copy of its work."""
+    if dirty:
+        return "DIRTY", False
+    if locked:
+        return "LOCKED", False
+    if merged_covers:
+        return "PR-MERGED", True
+    if pr_state == "MERGED":
+        return "PR-MERGED-MOVED", False
+    if pr_state in ("OPEN", "CLOSED"):
+        return "PR-" + pr_state, False
+    return ("NO-PR-STALE" if age_days >= STALE_DAYS else "NO-PR"), False
+
+
+def worktrees(now=None):
+    cs = _clean_scratch()
+    cfg = cs.Cfg()
+    now = now or datetime.datetime.now(datetime.timezone.utc).timestamp()
+    prs = {}
+    for repo, gh_repo in GH_REPO.items():
+        if os.path.isdir(repo):
+            prs[repo] = json.loads(sh("gh", "pr", "list", "-R", gh_repo, "--state", "all",
+                                      "-L", "400", "--json", "headRefName,headRefOid,state")
+                                   or "[]")  # newest first
+    out = []
+    for w in cs.worktrees(cfg):  # raises when a repo cannot be listed: never a silent empty report
+        if w["main"] or not os.path.isdir(w["path"]):
+            continue
+        repo, path, branch = w["repo"], w["path"], w["branch"]
+        # GIT_OPTIONAL_LOCKS=0: `status` must not refresh (write, lock) the index of a worktree a
+        # live run may be committing in. Age is the HEAD commit's date, never an index or
+        # directory mtime: the first version read the index mtime, which this very `status`
+        # rewrote, so every second run reported every worktree as 0 days old.
+        dirty = len([l for l in sh_env({"GIT_OPTIONAL_LOCKS": "0"}, "git", "-C", path,
+                                       "status", "--porcelain").splitlines() if l])
+        ct = sh("git", "-C", path, "log", "-1", "--format=%ct")
+        age = max(0.0, (now - int(ct)) / 86400.0) if ct.isdigit() else -1.0
+        head = sh("git", "-C", path, "rev-parse", "HEAD")
+        mine = [p for p in prs.get(repo, []) if branch and p.get("headRefName") == branch]
+        state = mine[0]["state"] if mine else None
+        covers = bool(head) and cs.pr_covers(
+            [p for p in mine if p.get("state") == "MERGED"], head,
+            lambda a, b: bool(b) and subprocess.run(
+                ["git", "-C", repo, "merge-base", "--is-ancestor", a, b],
+                capture_output=True).returncode == 0)
+        label, removable = classify_worktree(state, dirty, age, covers, w.get("locked"))
+        out.append({"repo": GH_REPO.get(repo, repo), "path": path, "branch": branch, "pr": state,
+                    "dirty": dirty, "age_days": round(age, 1), "label": label,
+                    "removable": removable})
+    return sorted(out, key=lambda w: -w["age_days"])
+
+
 def selftest():
     """The classifier is pure arithmetic over (mergedAt, commit time); pin it on fixtures."""
     bad = 0
@@ -73,14 +160,39 @@ def selftest():
         if got != want:
             print("BRANCH-AUDIT-SELFTEST-FAIL %s" % name)
             bad = 1
+    wt_cases = [
+        ("uncommitted beats a merged PR", ("MERGED", 3, 40, True), ("DIRTY", False)),
+        ("a locked worktree is in use", ("MERGED", 0, 40, True, True), ("LOCKED", False)),
+        ("merged PR carrying HEAD is removable", ("MERGED", 0, 1, True), ("PR-MERGED", True)),
+        ("merged but HEAD moved on is kept", ("MERGED", 0, 1, False), ("PR-MERGED-MOVED", False)),
+        ("closed unmerged PR is kept", ("CLOSED", 0, 90), ("PR-CLOSED", False)),
+        ("open PR is kept", ("OPEN", 0, 90), ("PR-OPEN", False)),
+        ("no PR, recent", (None, 0, 2), ("NO-PR", False)),
+        ("no PR, old", (None, 0, 30), ("NO-PR-STALE", False)),
+    ]
+    for name, args, want in wt_cases:
+        if classify_worktree(*args) != want:
+            print("BRANCH-AUDIT-SELFTEST-FAIL worktree: %s" % name)
+            bad = 1
     if not bad:
-        print("BRANCH-AUDIT-SELFTEST-OK %d fixtures" % len(cases))
+        print("BRANCH-AUDIT-SELFTEST-OK %d fixtures" % (len(cases) + len(wt_cases)))
     return bad
 
 
 def main(argv):
     if "--selftest" in argv:
         return selftest()
+    if "--worktrees" in argv:
+        ws = worktrees()
+        if "--json" in argv:
+            print(json.dumps(ws, indent=1))
+        else:
+            print("WORKTREE-AUDIT %d linked worktrees, %d removable (a merged PR carries HEAD, nothing "
+                  "uncommitted, not locked) — report only, nothing is removed" % (len(ws), sum(w["removable"] for w in ws)))
+            for w in ws:
+                print("  %-12s %5.0fd dirty=%-3d %-22s %s" % (w["label"], w["age_days"], w["dirty"],
+                                                           w["repo"], w["path"]))
+        return 0
     repo = argv[argv.index("--repo") + 1] if "--repo" in argv else "mdrewt/monster-realm"
     cwd = argv[argv.index("--cwd") + 1] if "--cwd" in argv else None
     r = audit(repo, cwd)
