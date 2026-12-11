@@ -1414,7 +1414,7 @@ after: [wr261204-x]
 
 type: feature · tier: routine · size: S
 category: netcode-determinism · severity: MED
-touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, client/e2e/zone-scope.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-x2]
 
 - Added 2026-12-11 from decision issue monster-realm#977. `wr261204-x2` merged (#979) with both
@@ -1456,7 +1456,17 @@ after: [wr261204-x2]
 - **wr261204-x3.3:** WHEN the default build runs, THE SYSTEM SHALL pass `client/e2e/movement-input.spec.ts`,
   `client/e2e/tap-to-turn.spec.ts` and `client/e2e/slow-link-walk.spec.ts` with `--repeat-each=10`.
 
-- DoD: x3.1–x3.3 green; DECISIONS and the two docs amended; `just ci` green. No kill criterion:
+- **wr261204-x3.4:** WHEN the default build runs and a player walks in a zone, THE SYSTEM SHALL
+  deliver that walk's `move_event` rows to a watcher in the same zone and none to a watcher in
+  another zone (`client/e2e/zone-scope.spec.ts`: y.4's no-delivery check from `wr261204-y`, plus a
+  same-zone check that the watcher's `worldScope.moveEvents.received` rises when a player walks in
+  its zone), AND `client/e2e/zone-scope.spec.ts` SHALL pass with `--repeat-each=10`. Under a local
+  `Accept` build of `wr261204-y`'s head (`28a7eca6`), its test "A walks to the warp with B standing
+  in zone 1…" failed its ANTI-VACUITY assertion ("frames were sampled on both sides of the warp")
+  in 3 of 3 runs. This slice makes it pass: fix the test's sampling, or the client, whichever the
+  diagnosis shows is wrong.
+
+- DoD: x3.1–x3.4 green; DECISIONS and the two docs amended; `just ci` green. No kill criterion:
   the operator accepted the x2.7 numbers (#977). The true fallback is `wr261204-x2`'s build: both
   switches off.
 
