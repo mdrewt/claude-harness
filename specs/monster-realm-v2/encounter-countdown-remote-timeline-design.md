@@ -337,7 +337,7 @@ way: ~410 → ~315–330 ms. The floor is one-way(A) + one-way(B) + Delta.
 
 Rejected, with reasons:
 - Publishing the queue on the `character` row from `enqueue_move` (the first proposal): reverses
-  "Movement intent is private" for the hottest table, about twice A3's bytes, breaks "position,
+  the private input queue of "Movement is public; only the raw input queue is private" for the hottest table, about twice A3's bytes, breaks "position,
   queue and ack arrive together" for the owner, and forces the send-pipeline budgets to be
   re-measured.
 - A faster or per-character server tick: no visible gain once A4 times steps from the accept
@@ -366,7 +366,7 @@ Rejected, with reasons:
 - The relocation is applied by the zone tick through the warp arm (`move_intent.pending_relocation`,
   private), checked before the tick's empty-queue branch (`movement.rs:642`) because a whited-out
   player usually stands still, so the tick stays the only writer of position, queue and ack (DECISIONS "Movement
-  intent is private"): it clears the queue, sets `Idle`, arms the destination zone's tick and
+  intent is private", now "Movement is public; only the raw input queue is private"): it clears the queue, sets `Idle`, arms the destination zone's tick and
   relatches the grace (§2.6). It never touches the budget (§2.3): an owed encounter stays owed and
   fires on the first eligible step after the grace.
 - A player who disconnected before the relocation is applied gets it in `last_position`.
@@ -431,7 +431,7 @@ is "cost 0" while active, so the owed rule keeps its value.
 
 ## 11. Recorded decisions to amend (each lands with the slice that builds it)
 
-- "Movement intent is private; the tick publishes it" (DECISIONS `docs/DECISIONS.md:312-336`):
+- "Movement is public; only the raw input queue is private" (titled "Movement intent is private; the tick publishes it" until monster-realm#983; DECISIONS `docs/DECISIONS.md:312-336`):
   amended as `movement-design.md` §13 states (a private walk state written at accept, and one
   public event per input change), not for A3's per-input intent event.
 - "Battle lifecycle and PvP" (`:826-850`): "a battle start also empties each battler's private

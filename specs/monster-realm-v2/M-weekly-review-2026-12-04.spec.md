@@ -943,7 +943,7 @@ blocked: wontfix — replaced by wr261204-y and wr261204-y2 (movement design §3
   the intent reducers and the allowance intake, never the tick (`seed_intent` exempt); per-zone
   subscription; remotes scheduled `start_j = max(stamp_j + Delta, end_(j-1))` with the
   `[0.85, 1] × STEP_MS` duration clamp and positions from `predicted_stop`. Amend DECISIONS
-  "Movement intent is private; the tick publishes it" (the event is the one exception, with the
+  "Movement is public; only the raw input queue is private" (the event is the one exception, with the
   measured bytes) and ARCHITECTURE "Rendering".
 
 - **wr261204-q.1:** WHEN A holds a 20-tile walk on a local link, THE SYSTEM SHALL keep B's drawn
@@ -1157,7 +1157,7 @@ after: [wr261204-w]
   `character` row as it does today; `roll_encounter_step` runs in the reducer and a battle clears
   `held`; the tick publishes from the private state. One game-core constant, `MOVE_APPLY` (`tick` or
   `accept`), keeps the tick drain in the tree until `wr261204-z`. Amend DECISIONS "Movement intent is
-  private; the tick publishes it" and "Battle lifecycle and PvP" (the allowance counts future slots),
+  private; the tick publishes it" (now "Movement is public; only the raw input queue is private") and "Battle lifecycle and PvP" (the allowance counts future slots),
   and ARCHITECTURE "Movement".
 - Contract, effect lead (ruling M7; movement design §4 rule 12): `EFFECT_LEAD_MS = 150` in
   game-core. A warp step whose slot starts more than that after now is applied and dated as usual,
@@ -1414,8 +1414,8 @@ after: [wr261204-x]
 
 type: feature · tier: routine · size: S
 category: netcode-determinism · severity: MED
-touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [wr261204-x2]
+touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, client/e2e/zone-scope.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-x2, wr261204-y]
 
 - Added 2026-12-11 from decision issue monster-realm#977. `wr261204-x2` merged (#979) with both
   switches off under its kill criterion: the paired A0 run met the corner gate (0 of 1,500 walks
@@ -1427,7 +1427,8 @@ after: [wr261204-x2]
   stay deferred to `wr261204-y2`.
 - Re-tiered 2026-12-11 from hard to routine, size S, under the harness tier rule (`docs/routing.md`
   §Model, operator-approved 2026-12-11): the slice turns two decided switches and retitles docs; its
-  criteria are a pinning unit test, a vitest and three e2e suites at `--repeat-each=10`, with no A0-rig
+  criteria are a pinning unit test, a vitest and four e2e suites at `--repeat-each=10` (x3.4 adds
+  `zone-scope.spec.ts` and a fix to its warp test's sampling), with no A0-rig
   or byte/latency gate (`wr261204-x2`'s paired run is its measurement); the decision is closed (#977);
   it is not a resume. Its netcode surface still brings `desync-guard` and the merge audit's
   `--tier hard` read.
@@ -1439,7 +1440,10 @@ after: [wr261204-x2]
   accepted watcher cost; retitle the "measured, not in use" sections of `docs/remote-timeline.md`
   and `docs/send-pipeline-depth.md`. No `PROTOCOL_VERSION` change (`wr261204-x2`'s decision on
   `move_started_at_ms` stands). Test suites that pin the ack sender for their own purpose keep the
-  pin.
+  pin. The x2 entries sit in DECISIONS "Movement is public; only the raw input queue is private" (renamed on
+  monster-realm#983). Also turn `wr261204-y`'s "not in use" text to in use (x3 waits for y):
+  `docs/remote-timeline.md`'s summary bullet ("which the build does not do"), the "Move events:
+  measured, not in use" heading and its "The build runs `Tick`, so it publishes none".
 
 - **wr261204-x3.1:** WHEN the game-core crate is built, THE SYSTEM SHALL set `MOVE_APPLY` to
   `Accept`, AND the server SHALL apply each accepted step at accept (the pinning test in
@@ -1453,7 +1457,17 @@ after: [wr261204-x2]
 - **wr261204-x3.3:** WHEN the default build runs, THE SYSTEM SHALL pass `client/e2e/movement-input.spec.ts`,
   `client/e2e/tap-to-turn.spec.ts` and `client/e2e/slow-link-walk.spec.ts` with `--repeat-each=10`.
 
-- DoD: x3.1–x3.3 green; DECISIONS and the two docs amended; `just ci` green. No kill criterion:
+- **wr261204-x3.4:** WHEN the default build runs and a player walks in a zone, THE SYSTEM SHALL
+  deliver that walk's `move_event` rows to a watcher in the same zone and none to a watcher in
+  another zone (`client/e2e/zone-scope.spec.ts`: y.4's no-delivery check from `wr261204-y`, plus a
+  same-zone check that the watcher's `worldScope.moveEvents.received` rises when a player walks in
+  its zone), AND `client/e2e/zone-scope.spec.ts` SHALL pass with `--repeat-each=10`. Under a local
+  `Accept` build of `wr261204-y`'s head (`28a7eca6`), its test "A walks to the warp with B standing
+  in zone 1…" failed its ANTI-VACUITY assertion ("frames were sampled on both sides of the warp")
+  in 3 of 3 runs. This slice makes it pass by fixing the test's sampling. If the diagnosis shows a
+  client defect instead, widen `touches:` with `mr-touches widen`, naming the measured need.
+
+- DoD: x3.1–x3.4 green; DECISIONS and the two docs amended; `just ci` green. No kill criterion:
   the operator accepted the x2.7 numbers (#977). The true fallback is `wr261204-x2`'s build: both
   switches off.
 
@@ -1479,7 +1493,7 @@ after: [wr261204-x2]
   monster-realm#963, with the run-open flag, `prev_kind`'s steady-bump test and
   `stepped_since_press` defined there). The client
   subscribes the table per zone like `character` and keeps the newest events per remote in the store.
-  Amend DECISIONS "Movement intent is private; the tick publishes it" (the event is the one public
+  Amend DECISIONS "Movement is public; only the raw input queue is private" (renamed on monster-realm#983: other players must see movement; the event is the one public
   accept-time write besides a warp's `arrive`).
 
 - **wr261204-y.1:** WHEN an input is accepted, THE SYSTEM SHALL insert a `move_event` for the first
@@ -1634,6 +1648,7 @@ touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.t
 after: [wr261204-y]
 Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): the operator answered DECISION(rev-2026-12-11-e2e-ms-bounds) "yes" (claude-harness#347, 2026-12-11), so np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
 Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972, y2.23).
+Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-realm#983): model the movement design §14 item 10 third option for a zone over the byte budget, recorded in `docs/remote-timeline.md` before y2.4's stop rule is built; this slice's PR dispositions it `fixed`.
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
@@ -1795,7 +1810,7 @@ Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972
   open against `wr261204-w`'s renderer (`client/src/render/interpolation.ts` `walkOf`, which
   reads the cadence from the last two changes).
 
-- DoD: y2.1–y2.23 green; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
+- DoD: y2.1–y2.23 green; R-wr261204-y-NOTEF7E1BF's modelling recorded in `docs/remote-timeline.md`; y2.8–y2.17, y2.19's and y2.20's rig records measured with the A0 rig and recorded in
   `docs/remote-timeline.md` beside the model figures of movement design §9; `just ci` green. Kill
   criterion: any of y2.8–y2.13 or y2.16 missed, or the rig and the models differing by more than 2× on
   stand-stills or recoils. The slice then merges only with the watcher flag off, or parks with the
