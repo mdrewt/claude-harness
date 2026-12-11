@@ -23,7 +23,7 @@
 // it is the main checkout's, found through `git rev-parse --git-common-dir`. A project that is
 // absent is reported as `SKIP`, which is not drift.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -139,7 +139,8 @@ export function defaultProjectsDir(harness) {
   return common ? path.join(path.dirname(common.trim()), 'projects') : own;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// realpath: the loop runs this through the ~/.claude/harness symlink, and import.meta.url is resolved.
+const isMain = process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
   const harness = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
