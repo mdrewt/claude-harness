@@ -1527,6 +1527,7 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-y]
+Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): if the operator answers DECISION(rev-2026-12-11-e2e-ms-bounds) on mdrewt/claude-harness "yes", np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.
