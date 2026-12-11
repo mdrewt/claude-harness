@@ -943,7 +943,7 @@ blocked: wontfix — replaced by wr261204-y and wr261204-y2 (movement design §3
   the intent reducers and the allowance intake, never the tick (`seed_intent` exempt); per-zone
   subscription; remotes scheduled `start_j = max(stamp_j + Delta, end_(j-1))` with the
   `[0.85, 1] × STEP_MS` duration clamp and positions from `predicted_stop`. Amend DECISIONS
-  "Movement intent is private; the tick publishes it" (the event is the one exception, with the
+  "Movement is public; only the raw input queue is private" (the event is the one exception, with the
   measured bytes) and ARCHITECTURE "Rendering".
 
 - **wr261204-q.1:** WHEN A holds a 20-tile walk on a local link, THE SYSTEM SHALL keep B's drawn
@@ -1439,7 +1439,10 @@ after: [wr261204-x2]
   accepted watcher cost; retitle the "measured, not in use" sections of `docs/remote-timeline.md`
   and `docs/send-pipeline-depth.md`. No `PROTOCOL_VERSION` change (`wr261204-x2`'s decision on
   `move_started_at_ms` stands). Test suites that pin the ack sender for their own purpose keep the
-  pin.
+  pin. The x2 entries sit in DECISIONS "Movement is public; only the raw input queue is private" (renamed on
+  monster-realm#983). If `wr261204-y` has merged, also turn its "not in use" text to in use:
+  `docs/remote-timeline.md`'s summary bullet ("which the build does not do"), the "Move events:
+  measured, not in use" heading and its "The build runs `Tick`, so it publishes none".
 
 - **wr261204-x3.1:** WHEN the game-core crate is built, THE SYSTEM SHALL set `MOVE_APPLY` to
   `Accept`, AND the server SHALL apply each accepted step at accept (the pinning test in
@@ -1479,7 +1482,7 @@ after: [wr261204-x2]
   monster-realm#963, with the run-open flag, `prev_kind`'s steady-bump test and
   `stepped_since_press` defined there). The client
   subscribes the table per zone like `character` and keeps the newest events per remote in the store.
-  Amend DECISIONS "Movement intent is private; the tick publishes it" (the event is the one public
+  Amend DECISIONS "Movement is public; only the raw input queue is private" (renamed on monster-realm#983: other players must see movement; the event is the one public
   accept-time write besides a warp's `arrive`).
 
 - **wr261204-y.1:** WHEN an input is accepted, THE SYSTEM SHALL insert a `move_event` for the first
@@ -1634,6 +1637,7 @@ touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.t
 after: [wr261204-y]
 Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): the operator answered DECISION(rev-2026-12-11-e2e-ms-bounds) "yes" (claude-harness#347, 2026-12-11), so np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
 Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972, y2.23).
+Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-realm#983): model the movement design §14 item 10 third option for a zone over the byte budget before the stop rules are built.
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
   §17 slice 4. Client only; no schema. It replaces the client half of `wr261204-q`.

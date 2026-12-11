@@ -716,7 +716,7 @@ before the effect-lead rule added two. What the rewrite buys is behaviour, not f
 ## 13. Recorded decisions to amend (each lands with the slice that builds it)
 
 By `docs/DECISIONS.md` title:
-- **"Movement intent is private; the tick publishes it"** — amended. The authoritative walk state
+- **"Movement is public; only the raw input queue is private"** (titled "Movement intent is private; the tick publishes it" until monster-realm#983, 2026-12-11) — amended. The authoritative walk state
   is private and written at accept; `character` stays tick-only; `move_event` per input change is
   the one public accept-time write besides a warp's `arrive`. This narrows the exception approved
   for the intent event. Lands with `wr261204-x` (private state) and `wr261204-y` (the event).
