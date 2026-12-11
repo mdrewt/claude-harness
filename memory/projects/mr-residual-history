@@ -299,8 +299,10 @@ def selftest():
         os.makedirs(mem)
         open(os.path.join(mem, "mr-residuals.jsonl"), "w").write("\n".join(json.dumps(r) for r in rows) + "\n")
         buf = io.StringIO()
+        nospecs = os.path.join(d, "nospecs")
+        os.makedirs(nospecs)
         with contextlib.redirect_stdout(buf):
-            main(["sort", "--json"], mem=mem, repos_spec=((repo, "origin/master"),))
+            main(["sort", "--json"], mem=mem, repos_spec=((repo, "origin/master"),), specs=nospecs)
         s = {x["id"]: x for x in json.loads(buf.getvalue())["open"]}
         check("sort-open-only", set(s) == {"R-1", "R-2", "R-3", "R-4", "R-6", "R-7"})
         check("changed", s["R-1"]["state"] == "changed" and s["R-1"]["changed_by"])
@@ -346,7 +348,7 @@ def selftest():
     if bad:
         print("RESIDUAL-HISTORY-SELFTEST-FAIL %s" % " ".join(bad))
         return 1
-    print("RESIDUAL-HISTORY-SELFTEST-OK 20")
+    print("RESIDUAL-HISTORY-SELFTEST-OK 19")
     return 0
 
 

@@ -132,7 +132,7 @@ try:
            +u.get("cache_read_input_tokens",0)*r["cache_read"]
            +u.get("cache_creation_input_tokens",0)*r["cache_write_5m"])/1e6
         mid=m.get("id")
-        if mid: per_id[mid]=max(per_id.get(mid,0.0),c)
+        if mid: mid=str(mid); per_id[mid]=max(per_id.get(mid,0.0),c)
         else: tot+=c
 except Exception: pass  # any read/parse failure -> partial total, never a traceback (F-B)
 tot+=sum(per_id.values())
@@ -584,19 +584,26 @@ with tempfile.TemporaryDirectory(prefix="mr-cost-watch-selftest-") as T:
                                                                         "input_tokens": 1000000}}}) + "\n"
         + json.dumps({"message": {"model": "claude-opus-x", "usage": {"input_tokens": 5000000}}}) + "\n"
         + "not json \"usage\"\n"
-        # one message streamed as two content-block events: billed once
+        # one message streamed as two content-block events: billed once, at its LARGER usage
+        + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
+                                  "usage": {"output_tokens": 400000}}}) + "\n"
         + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
                                   "usage": {"output_tokens": 1000000}}}) + "\n"
         + json.dumps({"message": {"id": "msg_1", "model": "claude-sonnet-x",
+                                  "usage": {"output_tokens": 700000}}}) + "\n"
+        # a non-string id must not end pricing early
+        + json.dumps({"message": {"id": ["odd"], "model": "claude-haiku-x",
                                   "usage": {"output_tokens": 1000000}}}) + "\n")
     r = subprocess.run(["bash", me, "price", plog, "raw"], capture_output=True, text=True, timeout=30)
     try:
         cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(me)), "mr-budget-config.json")))
         P = cfg["pricing_per_mtok"]
-        exp = P["opus"]["out"] + P["haiku"]["out"] + P["haiku"]["in"] + P["sonnet"]["out"]
+        exp = P["opus"]["out"] + P["haiku"]["out"] + P["haiku"]["in"] + P["sonnet"]["out"] \
+            + P["haiku"]["out"]
         check(abs(float(r.stdout.strip()) - exp) < 1e-3, "cap/price-raw",
-              "want %.4f (opus out + haiku out+in + ONE sonnet out for a message id streamed "
-              "twice; id-less events each count; zero-output event and junk ignored) got %r"
+              "want %.4f (opus out + haiku out+in + ONE sonnet out at the largest of a message "
+              "id's three events + the odd-id haiku event; id-less events each count; "
+              "zero-output event and junk ignored) got %r"
               % (exp, r.stdout.strip()))
     except Exception as e:
         check(False, "cap/price-raw", "%s: %s stdout=%r" % (type(e).__name__, e, r.stdout))

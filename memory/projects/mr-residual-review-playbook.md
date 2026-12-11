@@ -28,7 +28,9 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
    **Carried-verdict spot check:** also re-read the 2 rows whose STILL-REAL verdict is oldest
    (`recheck` false). Judge each from its cited `file:line` BEFORE you look at the earlier verdict's
    evidence; a verdict carried forward unread is how one wrong call outlives every later review. If
-   you disagree, give UNSURE with what you saw (it takes the next review's re-read).
+   you disagree, give the verdict your evidence supports (FIXED or OBSOLETE with their usual
+   evidence). If you cannot settle it, keep STILL-REAL and note what would: an UNSURE row is not
+   re-read until a cited path changes, so it would drop out of both this check and the clusters.
 2. **One verdict per checked row, with evidence:**
    - **FIXED** — a merged change fixed it: the PR number or commit AND the test that now covers the
      behaviour (file and test name). No covering test → STILL-REAL with a note.

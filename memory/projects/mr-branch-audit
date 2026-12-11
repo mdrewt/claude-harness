@@ -77,11 +77,15 @@ WORKTREE_REPOS = ((HARNESS, "mdrewt/claude-harness"),
 STALE_DAYS = 14
 
 
-def classify_worktree(pr_state, dirty, age_days):
-    """-> (label, removable). Uncommitted files always win: that work exists nowhere else."""
+def classify_worktree(pr_state, dirty, age_days, head_is_pr_head=True):
+    """-> (label, removable). Uncommitted files always win: that work exists nowhere else. A merged
+    or closed PR makes a worktree removable only while its HEAD is still that PR's head commit: a
+    branch that moved on since (a parked slice relaunched on it) is live work, not a leftover."""
     if dirty:
         return "DIRTY", False
     if pr_state in ("MERGED", "CLOSED"):
+        if not head_is_pr_head:
+            return "PR-%s-MOVED" % pr_state, False
         return "PR-" + pr_state, True
     if pr_state == "OPEN":
         return "PR-OPEN", False
@@ -96,8 +100,9 @@ def worktrees(repos=WORKTREE_REPOS, now=None):
             continue
         heads = {}
         for p in json.loads(sh("gh", "pr", "list", "-R", gh_repo, "--state", "all", "-L", "400",
-                               "--json", "headRefName,state") or "[]"):
-            heads.setdefault(p["headRefName"], p["state"])  # newest first: keep the latest PR
+                               "--json", "headRefName,headRefOid,state") or "[]"):
+            # newest first: keep the latest PR for a branch
+            heads.setdefault(p["headRefName"], (p["state"], p.get("headRefOid") or ""))
         main_wt = None
         for block in sh("git", "-C", root, "worktree", "list", "--porcelain").split("\n\n"):
             kv = dict((l.split(" ", 1) + [""])[:2] for l in block.splitlines() if l)
@@ -118,8 +123,9 @@ def worktrees(repos=WORKTREE_REPOS, now=None):
                                            "status", "--porcelain").splitlines() if l])
             ct = sh("git", "-C", path, "log", "-1", "--format=%ct")
             age = max(0.0, (now - int(ct)) / 86400.0) if ct.isdigit() else -1.0
-            state = heads.get(branch) if branch else None
-            label, removable = classify_worktree(state, dirty, age)
+            state, pr_oid = heads.get(branch, (None, "")) if branch else (None, "")
+            head = sh("git", "-C", path, "rev-parse", "HEAD")
+            label, removable = classify_worktree(state, dirty, age, bool(pr_oid) and head == pr_oid)
             out.append({"repo": gh_repo, "path": path, "branch": branch, "pr": state,
                         "dirty": dirty, "age_days": round(age, 1), "label": label,
                         "removable": removable})
@@ -143,6 +149,7 @@ def selftest():
         ("uncommitted beats a merged PR", ("MERGED", 3, 40), ("DIRTY", False)),
         ("merged and clean is removable", ("MERGED", 0, 1), ("PR-MERGED", True)),
         ("closed and clean is removable", ("CLOSED", 0, 1), ("PR-CLOSED", True)),
+        ("merged but HEAD moved on is kept", ("MERGED", 0, 1, False), ("PR-MERGED-MOVED", False)),
         ("open PR is kept", ("OPEN", 0, 90), ("PR-OPEN", False)),
         ("no PR, recent", (None, 0, 2), ("NO-PR", False)),
         ("no PR, old", (None, 0, 30), ("NO-PR-STALE", False)),
@@ -164,8 +171,8 @@ def main(argv):
         if "--json" in argv:
             print(json.dumps(ws, indent=1))
         else:
-            print("WORKTREE-AUDIT %d linked worktrees, %d removable (merged/closed PR, nothing "
-                  "uncommitted) — report only, nothing is removed" % (len(ws), sum(w["removable"] for w in ws)))
+            print("WORKTREE-AUDIT %d linked worktrees, %d removable (merged/closed PR still at its "
+                  "head, nothing uncommitted) — report only, nothing is removed" % (len(ws), sum(w["removable"] for w in ws)))
             for w in ws:
                 print("  %-12s %5.0fd dirty=%-3d %-22s %s" % (w["label"], w["age_days"], w["dirty"],
                                                            w["repo"], w["path"]))

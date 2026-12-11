@@ -1096,9 +1096,11 @@ def residual_alarms(rows, now=None, specs_dir=None):
     dead = dead_target_rows(rows, specs_dir)
     if dead:
         alarms.append(("residual-dead-target",
-                       "%d targeted residual(s) point at a slice that will not be built (%s): "
-                       "re-point each with `residuals promote --id R`, fold it into the "
-                       "replacing slice, or disposition it"
+                       "%d targeted residual(s) claimed by a slice that is gone, `blocked: "
+                       "wontfix` or SUPERSEDED, and named in no live spec section (%s). If that "
+                       "slice merged and fixed the row: `residuals disposition --as fixed`. "
+                       "Otherwise re-point it (`residuals promote --id R`), name it in a live "
+                       "slice's section (a fold), or `disposition --as wontfix`"
                        % (len(dead), ", ".join("%s->%s" % (r["id"], residual_target(r))
                                                for r in dead[:3])
                           + (" and %d more" % (len(dead) - 3) if len(dead) > 3 else ""))))
@@ -1110,7 +1112,9 @@ SUPERSEDED_HEAD = re.compile(r"###\s+\S+\s+—\s+SUPERSEDED\b")
 
 
 def residual_target(r):
-    return r.get("target") or r.get("promoted_slice")
+    # promoted_slice first: it is the field `residuals close --slice` keys on, so the alarm judges
+    # the same claim the close step acts on (residual_upsert writes both equal).
+    return r.get("promoted_slice") or r.get("target")
 
 
 def dead_target_rows(rows, specs_dir=None):
@@ -1122,7 +1126,10 @@ def dead_target_rows(rows, specs_dir=None):
     or built without closing it) nothing ever picks the row up again and the graveyard alarm,
     which is repo-wide, stays quiet while anything else closes. This is the stale-claim failure:
     the claimer went away and the claim did not expire. A target that is `blocked:` on anything
-    but wontfix is still a live claim (it waits on the operator) and is not reported."""
+    but wontfix is still a live claim (it waits on the operator) and is not reported; this is
+    narrower than CASES §HIGH/CRITICAL residual on purpose, so a MED/LOW row waiting on the operator
+    is never clustered into a second slice. A row whose id a LIVE section names (a fold, or an rv
+    cluster) is owned there and is not reported either, so following the alarm clears it."""
     targeted = [r for r in open_residuals(rows)
                 if r.get("status") == "targeted" and residual_target(r)]
     if not targeted:
@@ -1132,8 +1139,13 @@ def dead_target_rows(rows, specs_dir=None):
     for r in targeted:
         t = residual_target(r)
         sec = next((s for s in (section_of(text, t) for text in corpus) if s is not None), None)
-        if sec is None or WONTFIX_BLOCK.search(sec) or SUPERSEDED_HEAD.match(sec):
-            dead.append(r)
+        if not (sec is None or WONTFIX_BLOCK.search(sec) or SUPERSEDED_HEAD.match(sec)):
+            continue
+        # Named elsewhere = owned elsewhere. The dead section's own text does not count.
+        named = re.compile(r"(?<![\w.-])%s(?![\w.-])" % re.escape(r.get("id") or ""))
+        if any(named.search(text.replace(sec, "") if sec else text) for text in corpus):
+            continue
+        dead.append(r)
     return sorted(dead, key=lambda r: (r.get("disclosed_at") or "", r.get("id") or ""))
 
 
@@ -3026,11 +3038,15 @@ def selftest():
             fh.write("### dt-live — live\n\ntype: feature · tier: routine\n\n"
                      "### dt-wait — waits\n\nblocked: operator-steamworks — lifted later\n\n"
                      "### dt-gone — replaced\n\nblocked: wontfix — replaced by dt-live\n\n"
-                     "### dt-old — SUPERSEDED by dt-live\n\ntype: feature · tier: routine\n")
+                     "### dt-old — SUPERSEDED by dt-live\n\ntype: feature · tier: routine\n"
+                     "\n### dt-new — replacement\n\nresidual: R-d-dt-folded\n")
         drows = [{"id": "R-d-%s" % t, "status": "targeted", "target": t, "promoted_slice": t,
                   "disclosed_at": "2026-12-0%dT00:00:00Z" % i}
                  for i, t in enumerate(("dt-live", "dt-wait", "dt-gone", "dt-old", "dt-none"), 1)]
+        drows.append({"id": "R-d-dt-folded", "status": "targeted", "target": "dt-gone",
+                      "promoted_slice": "dt-gone", "disclosed_at": "2026-12-09T00:00:00Z"})
         drows.append({"id": "R-d-closed", "status": "dispositioned", "target": "dt-none"})
+        # R-d-dt-folded points at the same retired slice but a live section names it: owned there.
         chk.eq("K5a-dead-targets", ["R-d-dt-gone", "R-d-dt-old", "R-d-dt-none"],
                [r["id"] for r in dead_target_rows(drows, dspecs)])
         dal = dict(residual_alarms(drows, specs_dir=dspecs))

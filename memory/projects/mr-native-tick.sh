@@ -210,7 +210,9 @@ if [ ! -f "$MEM/.selfcheck-last" ] || [ $(( $(date +%s) - $(stat -c %Y "$MEM/.se
   # lp-02: bounded. mr-selfcheck now runs a real git fixture and real mr-record invocations
   # (the lp02-* behavioural block), so it is no longer instantaneous — and it runs in the same
   # post-heartbeat, pre-flock window as the reconcile above.
-  SC=$(timeout 300 "$MEM/mr-selfcheck" 2>/dev/null | grep -v "^SELFCHECK-OK" | head -3)
+  # FAIL lines first: standing NOTEs (residual-over-cap, residual-dead-target) print early and
+  # would otherwise take the three slots a later SELFCHECK-FAIL needs to reach this log.
+  SC=$(timeout 300 "$MEM/mr-selfcheck" 2>/dev/null | grep -v "^SELFCHECK-OK" | sort -s -k1,1 | head -3)
   [ -n "$SC" ] && log "SELFCHECK: $(echo "$SC" | tr '\n' ' ')"
   touch "$MEM/.selfcheck-last"
 fi
