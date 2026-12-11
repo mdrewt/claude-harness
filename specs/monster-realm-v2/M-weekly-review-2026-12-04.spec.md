@@ -1225,8 +1225,8 @@ after: [wr261204-w]
 
 - **wr261204-x.12:** WHEN the A0 rig runs every link of `wr261204-v` with `wr261204-w`'s renderer,
   THE SYSTEM SHALL show no more stand-stills of 50 ms or of 100 ms, overshoots or placed steps per
-  walk on the watcher than `wr261204-w` recorded, AND the `np-a.9` test of
-  `client/e2e/remote-walk.spec.ts` SHALL pass with its bound unrelaxed (`--repeat-each=10`).
+  walk on the watcher than `wr261204-w` recorded (the e2e clause on `np-a.9`'s millisecond bound
+  is dropped: claude-harness#347 moves that bound to an injected clock; the rig clause carries it).
 
 - **wr261204-x.13:** WHEN an accepted step lands on a warp tile and its slot starts more than
   `EFFECT_LEAD_MS` after now, THE SYSTEM SHALL apply and date the step, record the pending warp with
@@ -1527,7 +1527,7 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/reduced-motion.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-y]
-Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): if the operator answers DECISION(rev-2026-12-11-e2e-ms-bounds) on mdrewt/claude-harness "yes", np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
+Absorbs residuals: the game half of R-weekly-review-2026-12-11-F1 (wr261211-a owns the row; this slice's PR dispositions nothing): the operator answered DECISION(rev-2026-12-11-e2e-ms-bounds) "yes" (claude-harness#347, 2026-12-11), so np-a.9 (`client/e2e/remote-walk.spec.ts`) and np-c2.6 (`client/e2e/tap-to-turn.spec.ts`) assert the flow, and their millisecond bounds are carried by the A0 rig and wr261204-y1's traces.
 Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972, y2.23).
 
 - Added 2026-12-05 from decision issue monster-realm#954 (rulings M2, M4). Movement design §6, §16,
@@ -1618,8 +1618,9 @@ Absorbs residuals: R-ci-fix-20261211T0001-NOTE86B2B4 (decision monster-realm#972
 
 - **wr261204-y2.13:** WHEN A's walk ends at a wall, a turn in place, a warp or a battle lock, THE
   SYSTEM SHALL draw the remote on B ending on the tile A's own screen shows with no backward move
-  (two-context e2e, `--repeat-each=10`), AND the `np-a.9` test of `client/e2e/remote-walk.spec.ts`
-  SHALL pass with its bound unrelaxed.
+  (two-context e2e, `--repeat-each=10`). (The `np-a.9` e2e-bound clause is dropped by
+  claude-harness#347: np-a.9 asserts the flow, and its millisecond bound is carried by the A0 rig
+  and `wr261204-y1`'s traces.)
 
 - **wr261204-y2.14:** WHEN the A0 rig runs the 250 ms each way row, THE SYSTEM SHALL record its first
   pixel, stand-stills and recoils in `docs/remote-timeline.md` (movement design §10: links slower
