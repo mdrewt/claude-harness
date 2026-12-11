@@ -42,3 +42,10 @@ mr-interrupted.json
 .calibrate-last
 mr-phase-ab.jsonl
 /phase-ab/
+# 2026-12-11 efficiency: the effort A/B's assignment record (mr-effort-ab) and residual-cluster
+# declines (mr-situation --decline-cluster); both append-only runtime state.
+mr-effort-ab.jsonl
+mr-cluster-decisions.jsonl
+.mr-wt-clean-state.json
+# mr-decision-watch watermark sidecar (newest operator comment reported; runtime state beside the tracked answer files)
+decisions/*.seen

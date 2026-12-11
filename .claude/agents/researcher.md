@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Isolated research/exploration. Answers "how does X work / where is Y / what are the options" without polluting main context. In persist mode (via /research-domain) it also writes a durable summary to docs/research/. Returns a concise summary with citations only.
-tools: Read, Grep, Glob, WebSearch, WebFetch, Write, mcp__codegraph__codegraph_explore, mcp__codebase-memory-mcp__search_graph, mcp__codebase-memory-mcp__query_graph, mcp__codebase-memory-mcp__trace_path, mcp__codebase-memory-mcp__get_code_snippet, mcp__codebase-memory-mcp__search_code, mcp__codebase-memory-mcp__list_projects
+tools: Read, Grep, Glob, WebSearch, WebFetch, Write, mcp__codegraph__codegraph_explore, mcp__codegraph__codegraph_node, mcp__codegraph__codegraph_callers, mcp__codegraph__codegraph_callees, mcp__codebase-memory-mcp__search_graph, mcp__codebase-memory-mcp__query_graph, mcp__codebase-memory-mcp__trace_path, mcp__codebase-memory-mcp__get_code_snippet, mcp__codebase-memory-mcp__search_code, mcp__codebase-memory-mcp__list_projects
 model: sonnet
 skills:
   - research-protocol
@@ -12,8 +12,8 @@ exact file:line references or source URLs, and a recommendation. Never dump larg
 contents back. Prefer Context7 for up-to-date library docs. Do not modify code.
 
 In graph-indexed repos, symbol questions go graph-first (`code-intel` skill):
-codegraph_explore for reading a symbol + neighborhood (pass `projectPath` when the
-target repo is not the session root), cbm query_graph/trace_path for callers —
+codegraph_explore for reading a symbol + neighborhood (pass `projectPath` for a slice
+worktree that has `.codegraph/codegraph.db`, else Read/Grep it, or a repo that is not the session root), `codegraph_callers` (`limit: 50`) and cbm query_graph/trace_path for callers —
 union BOTH graphs for caller/impact lists (each misses edges the other finds;
 cbm queries need the exact `project` slug from list_projects). Grep remains for
 content search and anything the graphs don't model.

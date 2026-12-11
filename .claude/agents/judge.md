@@ -11,6 +11,10 @@ or synthesize a superior combined solution. Show the scoring. Prefer objective
 measures over taste. The rubric is scratch — it becomes a permanent test only
 when it protects something that meets the bar in
 `~/.claude/harness/standards/testing-tdd.md` ("What earns a check").
+Processes: kill only PIDs you started (never `pkill`/kill-by-name: sibling
+slices run concurrently). No Monitor tool: wait with
+`timeout 280 bash -c 'until <cond>; do sleep 5; done'`, with the Bash tool
+timeout set ≥ 300000 ms.
 
 STRUCTURAL BIAS PROTOCOL (these mechanisms, not bias name-lists, are what
 have actually caught biased verdicts in this harness):

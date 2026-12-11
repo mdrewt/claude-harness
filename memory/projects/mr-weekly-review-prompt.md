@@ -145,10 +145,13 @@ Author `$HARNESS/specs/monster-realm-v2/M-weekly-review-<UTC-date>.spec.md` in t
 spec shape, sketch+ level: a Status header ("authored by the weekly review, pinned @ <SHA>;
 elaborate via `milestone-loop-prompt.md` when reached if gates ceremony is still needed"),
 `Depends on:`, a 2–3 line Problem/intent, then one `### wr<YYMMDD>-<a..d>` section per slice
-carrying category · severity · size, each finding's or pulled row's EARS line(s), `touches:`,
+carrying `type: … · tier: … · size: S|M|L` (tier by `$HARNESS/docs/routing.md` §Model: hard only on
+size M or L, netcode/predictor design or measurement-gated criteria, or an open decision or
+cross-slice criterion conflict; else routine on any surface), category · severity, each finding's or pulled row's EARS line(s), `touches:`,
 its residual id (`R-weekly-review-<UTC-date>-F<n>` for a finding), the `path:line @ <SHA>`
 evidence (fresh citations for pulled rows) and the proposed fix; pulled rows are listed under
-"Absorbs residuals". Finding detail lives here and in the registry — never in PLAN.md. The
+"Absorbs residuals". A kill criterion labels each gate SAFETY or TRADE-OFF, as
+`milestone-loop-prompt.md` step 2 defines them. Finding detail lives here and in the registry — never in PLAN.md. The
 file stays uncommitted until 3c ships it.
 
 Then, for each kept finding (n = 1..5):
@@ -197,6 +200,11 @@ but still PR the "Absorbs" edits.
 at most 3 issues via `$MEM/mr-ask-drew rev-<UTC-date>-<slug> --question … --recommend … --alts …
 --context "Consumer: weekly review. Supervisor: record-and-ignore."` — game impact on the
 default repo, process questions with `--repo mdrewt/claude-harness`. Never pass `--blocking`.
+An EARS line you would write as "X or Y", where the choice changes what a player sees or touches
+privacy, is a fork: file it the same way but with `--context "Consumer: slice <id>. Supervisor:
+consume it into that slice's spec."` naming the slice its answer unblocks, and spec only the
+uncontested half, the rest `blocked: decision #N (fallback: X)`. A TRADE-OFF kill gate's miss
+disposition is asked as a fork. Forks do not count toward the 3 issues: they unblock slices.
 
 ## Phase 4 — Report (one page, to chat)
 

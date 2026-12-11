@@ -27,13 +27,39 @@ index keeps it reusable, and purity keeps it portable across projects.
 Rules out: burying research in per-project docs, and re-running deep research for questions the
 library already answers.
 
-## Code intelligence routes by question type across BOTH graphs
-CodeGraph and codebase-memory-mcp each have measured blind spots; callers/blast-radius answers
-must union both graphs plus a grep for dynamic dispatch, and the `code-intel` skill is the
-routing SSOT (vendor "use me first" banners are subordinate). A single-graph caller list has
-shipped real misses across marshaling boundaries.
-Rules out: trusting either graph alone for impact analysis, and natural-language queries where
-symbol names exist.
+## Code intelligence goes to the graphs first, by question type, across BOTH graphs
+Agents reach for the graph tools before Read/Grep, routed by question type through the
+`code-intel` skill (the routing SSOT; vendor "use me first" banners are subordinate): read a symbol
+→ `codegraph node`, or `codegraph_explore` with a symbol bag and 1–3 files; callers/blast radius →
+the union of `codegraph callers -l 50` and codebase-memory-mcp Cypher, plus a grep where the symbol
+can be reached dynamically; text → `search_code` or Grep. Read/Grep are the fallback: non-indexed
+files, dynamic dispatch, a graph error or empty answer, a narrow range the graph pointed to. Each
+graph has measured blind spots, and a single-graph caller list has shipped real misses across
+marshaling boundaries.
+A slice worktree gets its own CodeGraph index: the builder copies the canonical one in right after
+`git worktree add` (`$MEM/mr-cg-index <worktree>`: about 1.5 s for 297 MB plus a 1 s sync) and runs
+`codegraph sync <worktree>` after an edit batch and before a subagent queries. Once the slice has a
+code diff, before its review batch, it also builds the worktree's own codebase-memory-mcp index
+(`mr-cg-index --cbm`: about 5 s, no tokens) inside the worktree's gitignored `.codebase-memory/`
+through `CBM_CACHE_DIR`, so the index never enters cbm's shared store and an unforced
+`git worktree remove` deletes it; agents with a shell query it with `--cbm-query`. Until then the
+main checkout's cbm index, refreshed after every merge, answers for the slice's code. cbm 0.13 has
+no shared-database-with-overlay mode (the "shared DB" option offered elsewhere names an environment
+variable that does not exist), and its snapshot bootstrap measured no faster than a fresh index
+(7.4 s against 6.2 s), so the index is built rather than cloned; CodeGraph's is cloned (1.5 s
+against a 12.5 s, 2.9 GB full index). CodeGraph 1.6.7 now finds Rust qualified-path callers, the
+original blind spot; the union stays until a ground-truth re-run says one graph suffices. The
+rule this replaces, "query the main checkout, never a slice worktree", kept agents off wrong
+indexes: an unseeded worktree silently resolves to the nearest index above it (master's), and
+indexing worktrees pollutes codebase-memory-mcp's cache, which agents may not delete from. Since
+builders always work in a worktree, it forbade the graphs outright: builders made 0 graph calls in
+the audited window, and cross-agent duplicate Reads were about 6.5% of build cost (2026-12-11).
+Seeding removes the staleness that rule guarded against (operator, 2026-12-11).
+Rules out: trusting either graph alone for impact analysis; natural-language queries where symbol
+names exist; querying an unseeded worktree; indexing a worktree into codebase-memory-mcp's shared
+store (MCP `index_repository` on a worktree path);
+uncapped survey explores inline (one symbol at one file still returns 11.5 KB, mostly
+blast-radius padding).
 
 ## Supervisor cost accounting reconstructs per-invocation cost
 Claude CLI logs report cumulative `total_cost_usd`, carried across `--resume`; a run's own spend
@@ -291,8 +317,11 @@ merged slices the supervisor launches an `rv-<utc>` review (`mr-residual-review-
 routine, report-only run that checks the rows whose cited files changed since they were filed or since
 an earlier verdict (`mr-residual-history sort`), gives each a verdict with evidence (FIXED needs the PR
 and the covering test) in a verdict file later reviews read, and proposes at most two ranked fix
-clusters. The supervisor re-checks a sample of the verdicts, applies them, promotes the clusters the
-next tick, and builds them through the residual share in Pick work; a cluster's other rows are
+clusters, as a `clusters` array in its verdict file. The supervisor re-checks a sample of the
+verdicts, applies them, promotes the clusters (re-validated against master; or declines or
+supersedes one with a reason, `mr-situation --decline-cluster`) before it launches another review,
+and builds them through the residual share in Pick work (2026-12-11: 8 of 10 drafted, review-checked
+clusters had never been built, merge ticks saying "next tick"); a cluster's other rows are
 dispositioned when its slice merges. Milestone elaboration folds
 the open rows on its files into its slices (`mr-residual-history related`) and gives every
 multi-slice flow a journey criterion, so fewer gaps become residuals at all. Measured 2026-11-26:
@@ -369,7 +398,103 @@ Rules out: trusting a run's own full-suite result, and raising the audit's budge
 The supervisor prompt had grown to 19.2 KB, over mr-selfcheck's 15 KB note, and every tick pays for all of it. Rules for situations most ticks never meet now live in `mr-supervisor-cases.md`, moved verbatim:
 - credit stop, abnormal pass outcomes, red checks, merge conflict;
 - milestone close, HIGH/CRITICAL promotion, structural sectioning, decisions;
-- hold flag, Playtest-3, mutex takeover, sandbox worktrees.
+- hold flag, Playtest-3, mutex takeover, sandbox worktrees;
+- harness slices (anti-reaccretion and their gate), moved 2026-12-11.
 
 Each sits under a `## <name>` section that a prompt line names with its trigger (`CASES §<name>`), and the tick reads that section before acting. The prompt is now 15.1 KB. mr-selfcheck A5 fails on a named section that does not exist or a section nothing names, and holds both files to the hold-flag rule. The tick fingerprint includes the cases file.
 Rules out: moving the rules most ticks use (merge audit, typed-merge, quiet window, fan-out). A tick would then read the file nearly every time, which costs more than keeping them in the prompt.
+
+## A build runs on Fable only when it is large, measurement-gated, contested or a retry
+A rooted build is hard tier (Fable at high) only when the spec's `size:` is M or L; it is
+netcode/predictor design or measurement-gated (the A0 rig, byte or latency budgets); a decision or
+a cross-slice criterion conflict is open; or it resumes a no-progress park or a failed attempt.
+Everything else, size-S closed-spec fixes, decision-driven flips and dependency-only ci-fixes
+included, is routine (Opus at high) on any surface. Specs state `size:` on every slice and write
+`tier:` by this rule, and the launcher uses the spec's `tier:`; the supervisor applies the rule
+itself only to a slice without `size:` (which keeps the old surface rule) and to a resume. Design
+slices and interface or ownership refactors stay hard whatever their size. The lenses and the merge audit's hard read stay keyed on the
+surface the diff touches, and the wrapper still escalates a failing routine run's last attempt to
+Fable (operator, 2026-12-11; `docs/routing.md` §Model).
+The Fable allowance binds before the plan's total: on 2026-12-11 it stood at 34% against 27%
+overall, so it runs out at about 79% of the plan. Only the main thread runs on Fable, at about 1.5×
+Opus's price per token. The surface rule had put 24 of 26 typed slices of one spec on Fable,
+two-constant flips and size-S privacy fixes among them (wr261211-b and -c: $14.52 and $23.04 of
+Fable). Moving such slices frees an estimated 7–10% of the Fable week for the netcode design work
+that needs it, and 2–3% of plan credit. Size, open questions and measurement are what call for the
+stronger model; the surface decides what must check the result, and that is unchanged. Cost,
+attempts and follow-up fix slices are measured per tier for two weeks and the rule reviewed then.
+Rules out: routing by surface alone; moving a slice that meets a hard condition to Opus to save
+Fable; narrowing the lenses or the hard merge audit along with the tier.
+
+## Builder effort is an A/B experiment with a pre-registered stop rule
+Builder main sessions on fresh hard and routine launches run at medium or high effort by arm:
+sha256 of the slice id even → medium, odd → high, recorded with the launch. The wrapper applies the
+arm (`$MEM/mr-effort-ab`; kill switch `enabled` in `mr-effort-ab.json`); the supervisor passes the
+routed effort and never picks one. Excluded: resumes (park, failure, usage limit), `ci-fix-*`, `rv-*`, `close-*`,
+slices of unknown type (fail closed), `type: design` and `type: docs`, the content tier (already medium), the wrapper's final-attempt
+escalation (always high), and all subagents. Pre-registered metrics per arm per tier: CLI cost per
+slice (ledger), attempts, park/kill rate, follow-up fix slices (a ci-fix or a residual reopened
+against the slice within 7 days), mr-audit FLAGGED, lens BLOCKER/MAJOR count. Stop at 10 slices per
+arm per tier or after 3 weeks: a tier adopts medium if its mean cost is at least 10% lower and no
+quality metric is worse, otherwise it returns to high (operator, 2026-12-11). `mr-effort-ab report`
+computes cost, attempts, park rate, FLAGGED rate and follow-ups (ci-fix runs and residuals filed or
+reopened against the slice); lens BLOCKER/MAJOR counts are not recorded mechanically, so they are
+read by hand from the PRs' `Lenses` sections before any ADOPT, and the report marks each metric it
+could not measure and holds ADOPT until that reading is done.
+The main thread is about half of a hard build's dollars and effort is its dial, but nothing measured
+says high buys quality on these slices; for the tester role, high found no more than medium
+(2026-11-13). An arm fixed by the slice id keeps selection bias out of the comparison.
+Rules out: choosing an arm per slice by judgement; reading the result before the stop rule; widening
+the arms to resumes or subagents without a new pre-registration.
+
+## Headless runs load only the tools they use
+Ticks and builders the loop starts drop the operator's interactive loadout. Ticks run with
+`ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `--strict-mcp-config` with
+no servers and `--disable-slash-commands`. Builders run with `ENABLE_CLAUDEAI_MCP_SERVERS=false`,
+`--strict-mcp-config --mcp-config $MEM/mr-headless-mcp.json` (CodeGraph, serving
+`explore`, `node`, `callers` and `callees` through `CODEGRAPH_MCP_TOOLS` so agents without a shell
+can list callers, and codebase-memory-mcp; nothing else) and `--settings` that disables the non-game plugins; they keep skills (3–5 Skill calls a
+build) and auto-memory (they read topic files). Agent definitions drop the gitmcp doc tools; the
+version-exact SpacetimeDB reference is the pinned crate source under `~/.cargo/registry/src/`.
+Every session and subagent had paid for about 99 skill listings, claude.ai connectors, plugins,
+three gitmcp doc servers and a user-scope SpacetimeDB docs server (0 calls in 5 builds; both
+SpacetimeDB sources served the wrong version, HEAD and 2.6.0, against the pinned =2.16.1), and for a
+27 KB memory index that was cut off anyway: about 6% of weekly credit (2026-12-11 audit). Ticks made
+no Skill calls.
+Rules out: disabling skills or auto-memory for builders; a doc server for a version other than the
+pinned one.
+
+## Paid-for loop output reaches a build before more is produced
+- **Review clusters** are promoted before another review launches ("The residual backlog is worked
+  by a periodic review, never capped").
+- **Kill gates.** A spec labels each kill gate SAFETY or TRADE-OFF, and a TRADE-OFF gate carries the
+  operator's ruling on a miss, asked before launch: "accept the miss" ships the flip switched on in
+  the slice's own PR; "hold" merges it switched off with the flip commit on a `<slice>-flip` branch,
+  landed by a routine cherry-pick slice. A SAFETY miss is the kill or park path. wr261204-x2's
+  foreseeable watcher trade-off was ruled only after its merge, so the flip became a new hard slice
+  ($15–30 an event).
+- **Forks.** An "X or Y" criterion that changes what a player sees or touches privacy is asked at
+  authoring, and only the uncontested half is specced; a fork a build finds is filed at once, the
+  rest deferred, and a builder never flips direction on one lens's word (wr261211-c flipped on a
+  reviewer's word; the operator then chose a third option).
+Each is credit already spent whose output did not reach a build, or reached it only through another
+paid session (operator, 2026-12-11).
+Rules out: launching a new review while clusters are pending; ruling a TRADE-OFF disposition after
+the build; a builder settling a player-visible fork itself.
+
+## Merged loop worktrees are removed by code after every supervisor session
+`mr-wt-clean --apply` runs from the tick wrapper after each supervisor session. It removes a
+`<repo>/.claude/worktrees/<slice>` worktree only when the slice has a MERGED ledger row, no runner
+lock or in-flight entry, no live process inside, nothing modified or untracked, no ignored path
+outside a regenerable set (build output, `node_modules`, the index dirs; a `.env` or local notes
+keep it, since git's own remove would delete them silently), no assume-unchanged entry, no lock,
+and a merged PR whose head contains its HEAD (asked even when the HEAD is pushed: pushed is not merged);
+at most 3 a run, by unforced `git worktree remove` and `prune`. A worktree without a ledger row is
+operator work and is never touched. When a main checkout's HEAD moved, its CodeGraph index is synced
+and its cbm index rebuilt. Unregistered directories left by interrupted removals, and cbm projects
+whose root is gone, are listed for a human, never deleted: git cannot vouch for the first, and
+`delete_project` is denied to agents. The merge step had said "remove merged worktrees" in prose,
+and 28 game-repo worktrees held 145 GB on 2026-12-11 (two 12 GB unregistered leftovers among them);
+each worktree now also carries its own indexes (operator, 2026-12-11).
+Rules out: worktree removal as a prompt step; forced removal; deleting from cbm's shared store or
+recursive deletes inside a repo checkout from an automated step.

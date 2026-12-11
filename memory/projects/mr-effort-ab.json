@@ -1,0 +1,9 @@
+{
+ "_note": "Builder-effort A/B (efficiency audit 2026-12-11, DECISIONS 'Builder effort is an A/B experiment', pre-registered; mr-effort-ab's header). enabled is the kill switch. Stop rule: per tier, per_arm_target slices per arm or max_days after started_utc; adopt medium for a tier when its mean cost is >= adopt_if_cost_lower_pct % lower and no quality metric is worse, else revert to high. `mr-effort-ab report` prints the comparison.",
+ "enabled": true,
+ "started_utc": "2026-12-11T00:00:00Z",
+ "per_arm_target": 10,
+ "max_days": 21,
+ "adopt_if_cost_lower_pct": 10,
+ "followup_days": 7
+}

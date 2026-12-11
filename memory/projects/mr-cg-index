@@ -1,0 +1,303 @@
+#!/bin/bash
+# mr-cg-index — seed a slice worktree's own CodeGraph index from its repo's canonical one.
+#
+#   mr-cg-index <worktree>     # copy <repo>/.codegraph/codegraph.db into <worktree>/.codegraph
+#                              # (only when the worktree has no index yet), then
+#                              # `codegraph sync <worktree>`. Prints ONE status line:
+#                              #   CG-INDEX-SEEDED <wt> from <canonical> (sync ok)   rc 0
+#                              #   CG-INDEX-PRESENT <wt> (sync ok)                   rc 0
+#                              #   CG-INDEX-SYNC-FAILED <wt> rc=<n> (<seeded|present>) rc 1
+#                              #   CG-INDEX-FAILED <wt> <why>                       rc 1
+#                              #   CG-INDEX-REFUSED <why>                           rc 2
+#   mr-cg-index --cbm <worktree>
+#                              # build the worktree's OWN codebase-memory-mcp index (~5 s for the
+#                              # game repo) in <worktree>/.codebase-memory/cache. ONE status line:
+#                              #   CBM-INDEX-OK <wt> project=<slug> nodes=<n> (<s>s)  rc 0
+#                              #   CBM-INDEX-FAILED <wt> <why>                        rc 1
+#                              #   CBM-INDEX-REFUSED <why>                            rc 2
+#                              # Re-run after an edit batch: CLI indexing registers no watch.
+#   mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]
+#                              # query that index: runs `codebase-memory-mcp cli <tool> --project
+#                              # <slug> ...` against the worktree's cache. No index: CBM-QUERY-NO-INDEX,
+#                              # rc 2 (never a silent fallback to master).
+#   mr-cg-index --selftest     # throwaway git repo + linked worktree in mktemp, tools stubbed
+#
+# WHY (efficiency audit 2026-12-11; DECISIONS "Code intelligence goes to the graphs first"). Builders always work in a
+# .claude/worktrees/<slice> tree, and the code-intel doctrine forbade the graphs there, so builds
+# made 0 graph calls. A worktree with its OWN index answers from the slice's own code
+# (`codegraph_explore` with projectPath=<worktree>, `codegraph node/callers` run in it). TRAP: an
+# UNSEEDED worktree silently resolves to the nearest index ABOVE it — the canonical master index —
+# and answers about the slice's code from master. Seed right after `git worktree add`; after an
+# edit batch run `codegraph sync <worktree>` (~1 s).
+#
+# SAFETY. The canonical repo is derived from the worktree's git common dir (<repo>/.git), never
+# hard-coded. Refused: a path that is not the top level of a LINKED git worktree (the main checkout
+# itself, a subdirectory, a non-repo), or a repo with no canonical .codegraph/codegraph.db. The
+# canonical DATABASE is only read: the copy is SQLite's online backup from a read-only (mode=ro)
+# connection, a consistent snapshot even while that repo's codegraph daemon writes (a plain cp of a
+# live WAL database can tear). A WAL reader still takes part in the WAL locking protocol, so that
+# connection may create or update the canonical codegraph.db-shm (the shared-memory index, never
+# data); `immutable=1`/`nolock=1` would avoid it only by ignoring the live WAL, i.e. a torn snapshot,
+# so they are not used. Daemon pid/socket/log files are never copied.
+# LAYOUTS. The game repo ignores `.codegraph/` at its root, so its worktrees have no .codegraph/; the
+# harness repo TRACKS `.codegraph/.gitignore`, so every harness worktree already has the directory
+# holding only that file. Both are seedable: the snapshot is written to a temp file inside
+# <worktree>/.codegraph/ (created if absent, then given the canonical .gitignore) and hard-linked into
+# place as codegraph.db (atomic; never replaces an existing file); files already there, tracked
+# ones included, are kept. An interrupted run leaves no half index (at most a gitignored temp).
+# Concurrent seeders: the first link wins, the others report PRESENT (rc 0). An EMPTY codegraph.db is
+# refused (rc 1). Idempotent: an existing <worktree>/.codegraph/codegraph.db is kept and only synced.
+#
+# CBM (2026-12-11, cbm 0.13). The per-worktree cbm index lives INSIDE the worktree, under the
+# gitignored .codebase-memory/ (CBM_CACHE_DIR points there), never in the account-wide
+# ~/.cache/codebase-memory-mcp store: an unforced `git worktree remove` deletes ignored files, so the
+# index dies with its worktree and nothing ever needs cbm's delete_project (denied to agents) or
+# leaves an orphan in the shared store. Refused unless .codebase-memory/ is gitignored in that
+# worktree (an index must never dirty a worktree: a dirty one is never swept). The cbm MCP server a
+# session already runs reads only the shared store, so this index is reached through --cbm-query
+# (shell); MCP-only agents use the worktree's codegraph index plus cbm's canonical master index.
+set -u
+
+status() { echo "$1"; }
+
+# resolve <tag> <path>: validate a linked-worktree top level; sets WT and REPO, or prints
+# "<tag>-REFUSED <why>" and returns 2.
+resolve() {
+  local tag="$1" wt="${2:-}" top gitdir common
+  WT="" REPO=""
+  [ -n "$wt" ] || { status "$tag-REFUSED usage: mr-cg-index [--cbm] <worktree>"; return 2; }
+  [ -d "$wt" ] || { status "$tag-REFUSED not a directory: $wt"; return 2; }
+  wt=$(CDPATH= cd -- "$wt" && pwd -P) || { status "$tag-REFUSED unreadable: $2"; return 2; }
+  top=$(git -C "$wt" rev-parse --show-toplevel 2>/dev/null) || { status "$tag-REFUSED not a git worktree: $wt"; return 2; }
+  top=$(CDPATH= cd -- "$top" && pwd -P)
+  [ "$top" = "$wt" ] || { status "$tag-REFUSED not the worktree top level (that is $top): $wt"; return 2; }
+  gitdir=$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)
+  common=$(cd "$wt" && git rev-parse --git-common-dir 2>/dev/null)
+  [ -n "$gitdir" ] && [ -n "$common" ] || { status "$tag-REFUSED git dirs unreadable: $wt"; return 2; }
+  common=$(cd "$wt" && CDPATH= cd -- "$common" && pwd -P)
+  gitdir=$(CDPATH= cd -- "$gitdir" && pwd -P)
+  [ "$gitdir" != "$common" ] || { status "$tag-REFUSED a main checkout, not a linked worktree (its index is the canonical one): $wt"; return 2; }
+  case "$common" in */.git) REPO=${common%/.git} ;; *) status "$tag-REFUSED bare or unusual git common dir $common: $wt"; return 2 ;; esac
+  WT="$wt"
+  return 0
+}
+
+seed() {   # $1 = worktree path; prints one status line; returns 0 ok, 1 failed, 2 refused
+  local wt repo canon dst tmp rc how
+  resolve CG-INDEX "${1:-}" || return 2
+  wt="$WT" repo="$REPO"
+  canon="$repo/.codegraph"
+  [ -s "$canon/codegraph.db" ] || { status "CG-INDEX-REFUSED no canonical index at $canon/codegraph.db: $wt"; return 2; }
+  dst="$wt/.codegraph"
+  if [ -s "$dst/codegraph.db" ]; then
+    how=present
+  else
+    [ -e "$dst" ] && [ ! -d "$dst" ] && { status "CG-INDEX-FAILED $wt $dst exists and is not a directory"; return 1; }
+    [ -e "$dst/codegraph.db" ] && { status "CG-INDEX-FAILED $wt $dst/codegraph.db exists but is empty; remove it to reseed"; return 1; }
+    if [ ! -d "$dst" ]; then
+      mkdir -p "$dst" || { status "CG-INDEX-FAILED $wt cannot create $dst"; return 1; }
+    fi
+    [ -e "$dst/.gitignore" ] || { [ -f "$canon/.gitignore" ] && cp -n "$canon/.gitignore" "$dst/.gitignore" 2>/dev/null; }
+    tmp="$dst/codegraph.db.seed.${BASHPID:-$$}.$RANDOM"
+    /usr/bin/python3 -c '
+import os, sqlite3, sys, urllib.request
+canon, tmp, final = sys.argv[1:4]
+try:
+    src = sqlite3.connect("file:%s?mode=ro" % urllib.request.pathname2url(canon), uri=True)
+    dst = sqlite3.connect(tmp)
+    src.backup(dst)
+    dst.close()
+    src.close()
+except Exception:
+    rc = 1
+else:
+    try:
+        os.link(tmp, final)   # atomic and never replaces: a concurrent seeder that linked first wins
+        rc = 0
+    except FileExistsError:
+        rc = 3
+    except OSError:
+        rc = 1
+for f in (tmp, tmp + "-wal", tmp + "-shm", tmp + "-journal"):
+    try:
+        os.unlink(f)
+    except OSError:
+        pass
+sys.exit(rc)' "$canon/codegraph.db" "$tmp" "$dst/codegraph.db" 2>/dev/null
+    case $? in
+      0) how=seeded ;;
+      3) how=present ;;
+      *) status "CG-INDEX-FAILED $wt snapshot of $canon/codegraph.db into $dst failed"; return 1 ;;
+    esac
+  fi
+  timeout 300 codegraph sync -q "$wt" >/dev/null 2>&1; rc=$?
+  if [ "$rc" -ne 0 ]; then status "CG-INDEX-SYNC-FAILED $wt rc=$rc ($how)"; return 1; fi
+  if [ "$how" = seeded ]; then status "CG-INDEX-SEEDED $wt from $canon (sync ok)"; else status "CG-INDEX-PRESENT $wt (sync ok)"; fi
+  return 0
+}
+
+cbm_index() {   # $1 = worktree; one status line; 0 ok, 1 failed, 2 refused
+  local wt cache out rc t0 t1 slug nodes
+  resolve CBM-INDEX "${1:-}" || return 2
+  wt="$WT"
+  command -v codebase-memory-mcp >/dev/null 2>&1 || { status "CBM-INDEX-FAILED $wt codebase-memory-mcp not on PATH"; return 1; }
+  git -C "$wt" check-ignore -q .codebase-memory/cache/probe 2>/dev/null \
+    || { status "CBM-INDEX-REFUSED .codebase-memory/ is not gitignored in $wt (the index would dirty it)"; return 2; }
+  cache="$wt/.codebase-memory/cache"
+  mkdir -p "$cache" || { status "CBM-INDEX-FAILED $wt cannot create $cache"; return 1; }
+  t0=$(date +%s)
+  # A failed re-index must not leave the old pointer: --cbm-query would answer from a stale snapshot.
+  rm -f "$cache/.mr-project"
+  # flock: two indexers on one cache would race on its SQLite files. stdout only is parsed; stderr
+  # (warnings) goes to a file, so a stray "{" there cannot hide the status JSON.
+  out=$(flock -w 300 "$cache/.mr-index.lock" env CBM_CACHE_DIR="$cache" timeout 300 \
+        codebase-memory-mcp cli index_repository --repo-path "$wt" --index-worktree true \
+        2>"$cache/.mr-index.err"); rc=$?
+  t1=$(date +%s)
+  [ "$rc" -eq 0 ] || { status "CBM-INDEX-FAILED $wt rc=$rc $(tail -1 "$cache/.mr-index.err" 2>/dev/null | cut -c1-160)"; return 1; }
+  read -r slug nodes < <(printf '%s' "$out" | /usr/bin/python3 -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    d = json.loads(raw[raw.index("{"):])
+except ValueError:
+    d = {}
+ok = d.get("status") == "indexed" and d.get("project")
+print((d.get("project") or "-") if ok else "-", d.get("nodes", 0))' 2>/dev/null)
+  [ -n "${slug:-}" ] && [ "$slug" != "-" ] || { status "CBM-INDEX-FAILED $wt indexer did not report status=indexed"; return 1; }
+  printf '%s\n' "$slug" > "$cache/.mr-project"
+  status "CBM-INDEX-OK $wt project=$slug nodes=${nodes:-0} ($((t1 - t0))s)"
+  return 0
+}
+
+cbm_query() {   # $1 = worktree, $2 = tool, rest = flags; output is the CLI's own
+  local wt cache slug tool
+  resolve CBM-QUERY "${1:-}" || return 2
+  wt="$WT"; tool="${2:-}"
+  [ -n "$tool" ] || { status "CBM-QUERY-REFUSED usage: mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]"; return 2; }
+  case "$tool" in   # read tools only: indexing goes through --cbm, deletion is the operator's
+    query_graph|search_graph|search_code|trace_path|get_code_snippet|index_status|get_architecture) ;;
+    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet index_status get_architecture)"; return 2 ;;
+  esac
+  cache="$wt/.codebase-memory/cache"
+  slug=$(head -1 "$cache/.mr-project" 2>/dev/null)
+  [ -n "$slug" ] || { status "CBM-QUERY-NO-INDEX $wt — run mr-cg-index --cbm $wt first; a cbm query without it answers from master"; return 2; }
+  shift 2
+  CBM_CACHE_DIR="$cache" exec codebase-memory-mcp cli "$tool" --project "$slug" "$@"
+}
+
+selftest() {
+  local T BAD=0 N=0 OUT RC SUM0 SUM1 M0 M1
+  T=$(mktemp -d)
+  ck() { N=$((N + 1)); if [ "$2" = "$3" ]; then :; else echo "CG-INDEX-SELFTEST-FAIL $1 (got '$2' want '$3')"; BAD=1; fi; }
+  # codegraph stub: logs its arguments; fails when $T/sync-fail exists.
+  mkdir -p "$T/bin"
+  printf '#!/bin/bash\necho "$*" >> "%s/codegraph-args"\n[ -e "%s/sync-fail" ] && exit 3\nexit 0\n' "$T" "$T" > "$T/bin/codegraph"
+  chmod +x "$T/bin/codegraph"
+  local OLDPATH="$PATH"; PATH="$T/bin:$PATH"
+  git init -q "$T/repo" && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  git -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/s1" -b s1 2>/dev/null
+  git init -q "$T/bare-repo" && git -C "$T/bare-repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  git -C "$T/bare-repo" worktree add -q "$T/wt-noindex" -b x 2>/dev/null
+  mkdir -p "$T/repo/.codegraph" "$T/plain"
+  /usr/bin/python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("create table t(v text)"); c.execute("insert into t values (?)", ("canonical",)); c.commit()' "$T/repo/.codegraph/codegraph.db"
+  echo "daemon" > "$T/repo/.codegraph/daemon.pid"
+  echo "*" > "$T/repo/.codegraph/.gitignore"
+  SUM0=$(sha256sum "$T/repo/.codegraph/codegraph.db" | cut -d' ' -f1); M0=$(stat -c %Y "$T/repo/.codegraph/codegraph.db")
+  local WT="$T/repo/.claude/worktrees/s1"
+  WT=$(CDPATH= cd -- "$WT" && pwd -P)
+
+  OUT=$(seed "" ); RC=$?; ck "usage-refused" "$RC:${OUT%% *}" "2:CG-INDEX-REFUSED"
+  OUT=$(seed "$T/plain"); RC=$?; ck "non-git-refused" "$RC:${OUT%% *}" "2:CG-INDEX-REFUSED"
+  OUT=$(seed "$T/repo"); RC=$?; ck "main-checkout-refused" "$RC:${OUT%% *}" "2:CG-INDEX-REFUSED"
+  mkdir -p "$WT/sub"
+  OUT=$(seed "$WT/sub"); RC=$?; ck "subdir-refused" "$RC:${OUT%% *}" "2:CG-INDEX-REFUSED"
+  OUT=$(seed "$T/wt-noindex"); RC=$?; ck "no-canonical-refused" "$RC:${OUT%% *}" "2:CG-INDEX-REFUSED"
+  ck "refusals-call-nothing" "$(cat "$T/codegraph-args" 2>/dev/null)" ""
+  OUT=$(seed "$WT"); RC=$?; ck "seeded" "$RC:${OUT%% *}" "0:CG-INDEX-SEEDED"
+  ck "seed-copied-content" "$(/usr/bin/python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select v from t").fetchone()[0])' "$WT/.codegraph/codegraph.db" 2>/dev/null)" "canonical"
+  ck "seed-synced-worktree" "$(tail -1 "$T/codegraph-args")" "sync -q $WT"
+  ck "daemon-files-not-copied" "$([ -e "$WT/.codegraph/daemon.pid" ] && echo copied || echo no)" "no"
+  ck "no-temp-left" "$(ls -d "$WT"/.codegraph.seed.* 2>/dev/null | wc -l)" "0"
+  ck "worktree-status-clean" "$(git -C "$WT" status --porcelain --untracked-files=all | grep -c codegraph)" "0"
+  # idempotent: an existing index is kept (not recopied) and synced again
+  /usr/bin/python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("update t set v=?", ("worktree",)); c.commit()' "$WT/.codegraph/codegraph.db"
+  OUT=$(seed "$WT"); RC=$?; ck "present" "$RC:${OUT%% *}" "0:CG-INDEX-PRESENT"
+  ck "present-not-recopied" "$(/usr/bin/python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select v from t").fetchone()[0])' "$WT/.codegraph/codegraph.db" 2>/dev/null)" "worktree"
+  ck "present-synced" "$(grep -c "^sync -q $WT\$" "$T/codegraph-args")" "2"
+  # a sync failure is reported, rc 1
+  touch "$T/sync-fail"
+  OUT=$(seed "$WT"); RC=$?; ck "sync-failed" "$RC:${OUT%% *}" "1:CG-INDEX-SYNC-FAILED"
+  rm -f "$T/sync-fail"
+  # HARNESS LAYOUT: the repo tracks .codegraph/.gitignore, so a fresh worktree already has the
+  # directory with only that file. It is seeded in place and the tracked file is left as committed.
+  printf '*\n!.gitignore\n' > "$T/repo/.codegraph/.gitignore"
+  git -C "$T/repo" add -f .codegraph/.gitignore && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q -m "track .codegraph/.gitignore"
+  git -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/s2" -b s2 2>/dev/null
+  local W2; W2=$(CDPATH= cd -- "$T/repo/.claude/worktrees/s2" && pwd -P)
+  ck "harness-layout-precondition" "$(ls -A "$W2/.codegraph" 2>/dev/null)" ".gitignore"
+  OUT=$(seed "$W2"); RC=$?; ck "harness-layout-seeded" "$RC:${OUT%% *}" "0:CG-INDEX-SEEDED"
+  ck "harness-layout-content" "$(/usr/bin/python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select v from t").fetchone()[0])' "$W2/.codegraph/codegraph.db" 2>/dev/null)" "canonical"
+  ck "harness-layout-tracked-file-kept" "$(git -C "$W2" status --porcelain --untracked-files=all | wc -l)" "0"
+  ck "harness-layout-no-temp" "$(ls -A "$W2/.codegraph" | tr '\n' ' ')" ".gitignore codegraph.db "
+  # an EMPTY codegraph.db is refused, not overwritten
+  git -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/s3" -b s3 2>/dev/null
+  : > "$T/repo/.claude/worktrees/s3/.codegraph/codegraph.db"
+  OUT=$(seed "$T/repo/.claude/worktrees/s3"); RC=$?; ck "empty-db-failed" "$RC:${OUT%% *}" "1:CG-INDEX-FAILED"
+  # CONCURRENT SEEDERS on one worktree: every one succeeds (rc 0) and exactly one seeds. The canonical
+  # db is grown first so the snapshots overlap in time.
+  /usr/bin/python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("create table pad(b blob)"); c.executemany("insert into pad values (?)", [(b"x"*65536,)]*160); c.commit()' "$T/repo/.codegraph/codegraph.db"
+  SUM0=$(sha256sum "$T/repo/.codegraph/codegraph.db" | cut -d' ' -f1); M0=$(stat -c %Y "$T/repo/.codegraph/codegraph.db")
+  git -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/s4" -b s4 2>/dev/null
+  local W4 i; W4=$(CDPATH= cd -- "$T/repo/.claude/worktrees/s4" && pwd -P)
+  for i in 1 2 3 4; do ( seed "$W4" > "$T/race.$i"; echo $? >> "$T/race.$i" ) & done; wait
+  ck "race-all-rc0" "$(for i in 1 2 3 4; do tail -1 "$T/race.$i"; done | sort -u | tr -d '\n')" "0"
+  ck "race-one-seeded" "$(cat "$T"/race.? | grep -c '^CG-INDEX-SEEDED')" "1"
+  ck "race-no-temp" "$(ls -A "$W4/.codegraph" | grep -c seed)" "0"
+  # the canonical index was never touched
+  SUM1=$(sha256sum "$T/repo/.codegraph/codegraph.db" | cut -d' ' -f1); M1=$(stat -c %Y "$T/repo/.codegraph/codegraph.db")
+  ck "canonical-untouched" "$SUM1:$M1" "$SUM0:$M0"
+  ck "one-status-line" "$(seed "$WT" | wc -l)" "1"
+  # --- cbm: stub logs args + CBM_CACHE_DIR; fails when $T/cbm-fail exists; writes its db in the cache
+  cat > "$T/bin/codebase-memory-mcp" <<STUB
+#!/bin/bash
+echo "\$CBM_CACHE_DIR|\$*" >> "$T/cbm-args"
+[ -e "$T/cbm-fail" ] && { echo boom >&2; exit 4; }
+[ "\$2" = index_repository ] && { echo 'warn: {not json' >&2; touch "\$CBM_CACHE_DIR/slug-x.db"; echo '{"project":"slug-x","status":"indexed","nodes":7}'; }
+[ "\$2" = search_graph ] && echo "results: 1"
+exit 0
+STUB
+  chmod +x "$T/bin/codebase-memory-mcp"
+  OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-unignored-refused" "$RC:${OUT%% *}" "2:CBM-INDEX-REFUSED"
+  ck "cbm-refusal-runs-nothing" "$(cat "$T/cbm-args" 2>/dev/null)" ""
+  OUT=$(cbm_query "$WT" search_graph); RC=$?; ck "cbm-query-no-index" "$RC:${OUT%% *}" "2:CBM-QUERY-NO-INDEX"
+  echo "/.codebase-memory/" >> "$(git -C "$WT" rev-parse --git-common-dir)/info/exclude"
+  OUT=$(cbm_index "$T/repo"); RC=$?; ck "cbm-main-checkout-refused" "$RC:${OUT%% *}" "2:CBM-INDEX-REFUSED"
+  OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-indexed" "$RC:${OUT%% *}" "0:CBM-INDEX-OK"
+  ck "cbm-reports-project" "$(echo "$OUT" | grep -o 'project=[^ ]*')" "project=slug-x"
+  ck "cbm-cache-in-worktree" "$(tail -1 "$T/cbm-args")" "$WT/.codebase-memory/cache|cli index_repository --repo-path $WT --index-worktree true"
+  ck "cbm-status-clean" "$(git -C "$WT" status --porcelain --untracked-files=all | wc -l)" "0"
+  ck "cbm-query-output" "$(cbm_query "$WT" search_graph --name-pattern '^f$')" "results: 1"
+  ck "cbm-query-routes" "$(tail -1 "$T/cbm-args")" "$WT/.codebase-memory/cache|cli search_graph --project slug-x --name-pattern ^f\$"
+  OUT=$(cbm_query "$WT" delete_project); RC=$?; ck "cbm-query-write-tool-refused" "$RC:${OUT%% *}" "2:CBM-QUERY-REFUSED"
+  touch "$T/cbm-fail"
+  OUT=$(cbm_index "$WT"); RC=$?; ck "cbm-failed" "$RC:${OUT%% *}" "1:CBM-INDEX-FAILED"
+  ck "cbm-failed-shows-stderr" "$(echo "$OUT" | grep -c 'boom')" "1"
+  OUT=$(cbm_query "$WT" search_graph); RC=$?; ck "cbm-failed-reindex-drops-stale-pointer" "$RC:${OUT%% *}" "2:CBM-QUERY-NO-INDEX"
+  rm -f "$T/cbm-fail"
+  # the index dies with its worktree: an unforced remove succeeds and leaves nothing behind
+  git -C "$T/repo" worktree remove "$WT" 2>/dev/null; RC=$?
+  ck "cbm-removed-with-worktree" "$RC:$([ -e "$WT" ] && echo left || echo gone)" "0:gone"
+  PATH="$OLDPATH"
+  rm -rf "$T"
+  [ "$BAD" = 0 ] && echo "CG-INDEX-SELFTEST-OK $N"
+  return $BAD
+}
+
+case "${1:-}" in
+  --selftest) selftest; exit $? ;;
+  --cbm) cbm_index "${2:-}"; exit $? ;;
+  --cbm-query) shift; cbm_query "$@"; exit $? ;;
+  -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+  *) seed "${1:-}"; exit $? ;;
+esac

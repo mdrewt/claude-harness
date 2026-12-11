@@ -38,3 +38,7 @@ memory/projects/.model-window-probe.*
 memory/projects/*-usage-ledger.jsonl
 # Windows drive-letter strings written as literal dir names (a path-handling bug)
 memory/projects/[A-Za-z]:*
+
+# Code-intel indexes: CodeGraph (.codegraph/) and codebase-memory-mcp (.codebase-memory/;
+# a slice worktree keeps its own cbm index there, see memory/projects/mr-cg-index --cbm).
+.codebase-memory/

@@ -71,7 +71,10 @@ def git(cwd, *args):
 
 def pr_covers(prs, sha, is_ancestor):
     """True when a merged PR's head is `sha` or a descendant of it — the squash already carries it."""
-    return any(p.get("headRefOid") == sha or is_ancestor(sha, p.get("headRefOid") or "")
+    if not isinstance(prs, list):                 # gh answered null / {}: no merged PR known
+        return False
+    return any(isinstance(p, dict) and (p.get("headRefOid") == sha or
+                                        is_ancestor(sha, p.get("headRefOid") or ""))
                for p in prs)
 
 
@@ -736,6 +739,9 @@ def selftest():
         check("pr_covers: head descends from HEAD", pr_covers([{"headRefOid": "b"}], "a", lambda a, b: True))
         check("pr_covers: unrelated head", not pr_covers([{"headRefOid": "b"}], "a", lambda a, b: False))
         check("pr_covers: no merged PR", not pr_covers([], "a", lambda a, b: True))
+        check("pr_covers: gh null/{} answers no", not pr_covers(None, "a", lambda a, b: True)
+              and not pr_covers({}, "a", lambda a, b: True)
+              and not pr_covers([None, "x"], "a", lambda a, b: True))
 
         # ---- rule 5: the age floor applies to the sweep, not to a named path ----
         fresh = mk("tmp", "tmp.fresh1", file="f")

@@ -100,6 +100,7 @@ test('the bundle lists each open decision issue and whether the operator answere
       title: 'DECISION(a-1): answered by the operator',
       answered: true,
       answered_at: '2026-11-16T05:07:38Z',
+      last_answer_at: '2026-11-16T05:07:38Z',
     },
     {
       repo: 'mdrewt/monster-realm',
@@ -107,6 +108,7 @@ test('the bundle lists each open decision issue and whether the operator answere
       title: 'DECISION(a-2): nobody has answered',
       answered: false,
       answered_at: null,
+      last_answer_at: null,
     },
     {
       repo: 'mdrewt/monster-realm',
@@ -114,6 +116,7 @@ test('the bundle lists each open decision issue and whether the operator answere
       title: 'DECISION(a-3): only the loop commented',
       answered: false,
       answered_at: null,
+      last_answer_at: null,
     },
   ]);
 });
@@ -164,7 +167,8 @@ test('the watcher records an answer although the directory it started in is gone
       path.join(box.mem, 'mr-decision-watch'),
       issue,
     ],
-    { env: box.env, encoding: 'utf8', timeout: 20_000 },
+    // An open issue keeps the watcher polling for later comments: one poll is enough here.
+    { env: { ...box.env, MR_DECWATCH_MAX_POLLS: '1' }, encoding: 'utf8', timeout: 20_000 },
   );
   assert.equal(run.signal, null, 'the watcher answers at its first poll and does not sleep');
   const answer = path.join(box.mem, 'decisions', `issue-${issue}.answer.md`);

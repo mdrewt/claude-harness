@@ -1,16 +1,116 @@
 #!/bin/bash
 # mr-ask-drew SLUG --question "..." [--root "..."] [--recommend "..."] [--alts "..."] [--context "..."]
-#             [--body-file FILE] [--blocking]
-# Opens a standardized DECISION issue on github (repo mdrewt/claude-harness) so Drew gets a push
+#             [--body-file FILE] [--title "..."] [--repo OWNER/NAME] [--blocking] [--dry-run]
+# Opens a standardized DECISION issue on github (default repo mdrewt/monster-realm) so Drew gets a push
 # notification, a readable brief, and a comment box. --blocking additionally writes
 # $MEM/.blocked-on-human (wake_file = the answer transcript mr-decision-watch will write) and
 # spawns the watcher. ALWAYS exits 0; on gh failure prints ASK-DREW-UNAVAILABLE — caller falls
 # back to the plain .blocked-on-human flow. (Drew-approved channel 2026-07-26.)
+# mr-ask-drew --comment N --body-file FILE [--repo OWNER/NAME] [--dry-run]
+#   posts a SYSTEM comment on decision issue N: the body is prefixed with <!--mr-system-->, which
+#   mr-decision-watch and mr-situation skip, so a loop comment never reads as the operator's answer
+#   (the operator and the loop post as the same login). Repo: --repo, else decisions/issue-N.url,
+#   else mdrewt/monster-realm. Prints ASK-DREW-COMMENT-OK or ASK-DREW-UNAVAILABLE.
+# --dry-run (both modes): print each gh call (ASK-DREW-DRYRUN <argv>) and the body; call nothing,
+#   write nothing. --selftest: sandboxed with a stub gh; rc 1 on failure.
 set -u
 unset MR_FORCE MR_TICK_DRYRUN MR_OPERATOR_RUN MR_EVENT_SRC 2>/dev/null || true   # lp-09: this setsid-spawns mr-decision-watch, which can fire a later tick
 export PATH="$PATH:/home/mdrewt/.asdf/shims:/home/mdrewt/bin"
 MEM=/home/mdrewt/projects/ai-apps/claude-harness/memory/projects
 REPO=mdrewt/monster-realm  # default = where Drew looks (2026-07-27); --repo overrides (process/infra issues -> claude-harness)
+MARK='<!--mr-system-->'
+if [ "${1:-}" = "--selftest" ]; then
+  /usr/bin/python3 - "$(readlink -f "$0")" <<'PYSELF'
+import os, shutil, subprocess, sys, tempfile
+self_path = sys.argv[1]; fails = []
+def check(ok, name, info=""):
+    if not ok: fails.append(name); print("ASK-DREW-SELFTEST-FAIL %s %s" % (name, str(info)[:500]))
+root = tempfile.mkdtemp(prefix="mr-ask-drew-st-")
+try:
+    mem = os.path.join(root, "mem"); bindir = os.path.join(root, "bin")
+    os.makedirs(os.path.join(mem, "decisions")); os.makedirs(bindir)
+    lines = open(self_path, encoding="utf-8").read().split("\n")
+    at = [i for i, l in enumerate(lines) if l.startswith("MEM=")]
+    check(len(at) == 1, "one-mem-line", at)
+    lines[at[0]] = "MEM=" + mem
+    tool = os.path.join(mem, "mr-ask-drew"); open(tool, "w").write("\n".join(lines))
+    log = os.path.join(root, "gh.log")
+    # The stub logs its argv and a copy of any --body-file, and answers like gh.
+    open(os.path.join(bindir, "gh"), "w").write(
+        '#!/bin/bash\necho "ARGV $*" >> "%s"\nprev=""; for a in "$@"; do [ "$prev" = --body-file ] && { echo "BODY<<"; cat "$a"; echo ">>BODY"; } >> "%s"; prev="$a"; done\n'
+        'case "$1 $2" in "issue create") echo https://github.com/mdrewt/monster-realm/issues/42;;'
+        ' "issue comment") echo https://github.com/x/y/issues/5#issuecomment-1;; esac\n' % (log, log))
+    os.chmod(os.path.join(bindir, "gh"), 0o755)
+    env = dict(os.environ, PATH=bindir + ":/usr/bin:/bin", HOME=root, MR_NO_EVENT_BRIDGE="1")
+    def run(*a):
+        if os.path.exists(log): os.remove(log)
+        r = subprocess.run(["bash", tool] + list(a), env=env, capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout, open(log).read() if os.path.exists(log) else ""
+    body = os.path.join(root, "b.md"); open(body, "w").write("Builder: filed the fork; building the uncontested half.\n")
+    rc, so, gl = run("--comment", "5", "--body-file", body, "--dry-run")
+    check(rc == 0 and gl == "", "dry-run-calls-nothing", gl)
+    check("ASK-DREW-DRYRUN gh issue comment 5 --repo mdrewt/monster-realm --body-file " in so
+          and "<!--mr-system-->\nBuilder: filed the fork" in so, "dry-run-shows-call-and-body", so)
+    open(os.path.join(mem, "decisions", "issue-5.url"), "w").write("https://github.com/mdrewt/claude-harness/issues/5\n")
+    rc, so, gl = run("--comment", "5", "--body-file", body)
+    check(rc == 0 and "ARGV issue comment 5 --repo mdrewt/claude-harness --body-file " in gl, "comment-repo-from-url-file", gl)
+    check("BODY<<\n<!--mr-system-->\nBuilder: filed the fork" in gl and "ASK-DREW-COMMENT-OK issue=5" in so, "comment-marked", (so, gl))
+    open(body, "w").write("  <!--mr-system-->\nalready marked\n")
+    rc, so, gl = run("--comment", "5", "--body-file", body, "--repo", "mdrewt/x")
+    check(gl.count("<!--mr-system-->") == 1 and "--repo mdrewt/x" in gl, "marker-not-doubled", gl)
+    rc, so, gl = run("--comment", "5", "--body-file", os.path.join(root, "missing.md"))
+    check(rc == 0 and "ASK-DREW-UNAVAILABLE" in so and gl == "", "missing-body-refused", (so, gl))
+    rc, so, gl = run("s-1", "--question", "Pick it, don't wait", "--recommend", "(a)", "--dry-run")
+    check(rc == 0 and gl == "" and "ASK-DREW-DRYRUN gh issue create --repo mdrewt/monster-realm --title 'DECISION(s-1): Pick it, don'\\''t wait '"
+          " --label decision --body-file /tmp/mr_ask_" in so and "## Recommendation\n(a)" in so
+          and os.listdir(os.path.join(mem, "decisions")) == ["issue-5.url"], "create-dry-run", so)
+    # `--dry-run` as an option VALUE is data, not the flag: these calls are real (stub) gh calls.
+    rc, so, gl = run("s-2", "--question", "--dry-run", "--recommend", "(a)")
+    check("ARGV issue create --repo mdrewt/monster-realm --title DECISION(s-2): --dry-run" in gl and "ASK-DREW-OK issue=42" in so
+          and "ASK-DREW-DRYRUN" not in so, "dry-run-value-is-data", (so, gl))
+    open(body, "w").write("note\n")
+    rc, so, gl = run("--comment", "5", "--repo", "--dry-run", "--body-file", body)
+    check("ARGV issue comment 5 --repo --dry-run --body-file " in gl and "ASK-DREW-DRYRUN" not in so, "comment-dry-run-value-is-data", (so, gl))
+    rc, so, gl = run("s-1", "--question", "Pick one?", "--blocking")
+    check("ASK-DREW-OK issue=42" in so and os.path.exists(os.path.join(mem, "decisions", "issue-42.url"))
+          and "wake_issue=42" in open(os.path.join(mem, ".blocked-on-human")).read(), "create-real-stub", (so, gl))
+finally:
+    shutil.rmtree(root, ignore_errors=True)
+print("ASK-DREW-SELFTEST-FAIL %d" % len(fails) if fails else "ASK-DREW-SELFTEST-OK 11")
+sys.exit(1 if fails else 0)
+PYSELF
+  exit $?
+fi
+DRY=0   # set by the option parsers below, so an option VALUE that reads `--dry-run` never counts
+# gh, or under --dry-run its exact argv in place of the call (an arg with other than plain characters
+# is single-quoted, so the line pastes back into a shell).
+ghc(){
+  if [ "$DRY" != 1 ]; then gh "$@"; return; fi
+  local out="gh" a
+  for a in "$@"; do
+    if [[ "$a" =~ ^[A-Za-z0-9_./:=@,+%-]+$ ]]; then out+=" $a"; else out+=" '${a//\'/\'\\\'\'}'"; fi
+  done
+  echo "ASK-DREW-DRYRUN $out"
+}
+if [ "${1:-}" = "--comment" ]; then
+  CN="${2:-}"; shift 2 2>/dev/null || shift $#
+  BF=""; CREPO=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --body-file) BF="${2:-}"; shift 2 2>/dev/null || shift $#;; --repo) CREPO="${2:-}"; shift 2 2>/dev/null || shift $#;;
+    --dry-run) DRY=1; shift;; *) echo "ASK-DREW-BADARG $1"; exit 0;;
+  esac; done
+  case "$CN" in ''|*[!0-9]*) echo "ASK-DREW-UNAVAILABLE --comment needs an issue number"; exit 0;; esac
+  [ -n "$BF" ] && [ -f "$BF" ] || { echo "ASK-DREW-UNAVAILABLE --comment needs an existing --body-file"; exit 0; }
+  [ -z "$CREPO" ] && [ -f "$MEM/decisions/issue-$CN.url" ] && CREPO=$(sed "s|https://github.com/||;s|/issues/.*||" "$MEM/decisions/issue-$CN.url")
+  CREPO="${CREPO:-$REPO}"
+  BODY=$(mktemp /tmp/mr_ask_XXXX.md)
+  { sed -n '/[^[:space:]]/{p;q}' "$BF" | grep -q "^[[:space:]]*$MARK" || echo "$MARK"; cat "$BF"; } > "$BODY"
+  if [ "$DRY" = 1 ]; then ghc issue comment "$CN" --repo "$CREPO" --body-file "$BODY"; echo "--- body ---"; cat "$BODY"; rm -f "$BODY"; exit 0; fi
+  URL=$(gh issue comment "$CN" --repo "$CREPO" --body-file "$BODY" 2>/dev/null)
+  rm -f "$BODY"
+  case "$URL" in https://*) echo "ASK-DREW-COMMENT-OK issue=$CN url=$URL";; *) echo "ASK-DREW-UNAVAILABLE gh issue comment failed";; esac
+  exit 0
+fi
 S="${1:?slug}"; shift
 Q=""; ROOT=""; REC=""; ALTS=""; CTX=""; BF=""; BLOCKING=0; TFLAG=""
 while [ $# -gt 0 ]; do case "$1" in
@@ -18,7 +118,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --alts) ALTS="$2"; shift 2;; --context) CTX="$2"; shift 2;; --body-file) BF="$2"; shift 2;;
   --repo) REPO="$2"; shift 2;;
   --title) TFLAG="$2"; shift 2;;
-  --blocking) BLOCKING=1; shift;; *) echo "ASK-DREW-BADARG $1"; exit 0;;
+  --blocking) BLOCKING=1; shift;; --dry-run) DRY=1; shift;; *) echo "ASK-DREW-BADARG $1"; exit 0;;
 esac; done
 [ -n "$Q" ] || [ -n "$BF" ] || { echo "ASK-DREW-UNAVAILABLE no question"; exit 0; }
 BODY=$(mktemp /tmp/mr_ask_XXXX.md)
@@ -28,15 +128,20 @@ if [ -n "$BF" ] && [ -f "$BF" ]; then cp "$BF" "$BODY"; else
     echo "## Recommendation"; echo "${REC:-(none)}"; echo
     echo "## Alternatives"; echo "${ALTS:-(none listed — non-exhaustive)}"; echo
     echo "## Additional context"; echo "${CTX:-(none)}"; echo
-    echo "---"; echo "_Answer by commenting (or closing) this issue. A watcher polls every 5 min; your first comment (or close) resumes the loop. Slice/topic: \`$S\`._"
+    echo "---"; echo "_Answer by commenting (or closing) this issue. A watcher polls every 5 min until the issue is closed; each comment you post wakes the loop, and closing without a comment accepts the recommendation. Slice/topic: \`$S\`._"
   } > "$BODY"
 fi
-gh label create decision --repo "$REPO" --color 5319e7 --description "Operator decision needed" --force >/dev/null 2>&1
 if [ -n "$TFLAG" ]; then TSRC="$TFLAG"
 elif [ -n "$Q" ]; then TSRC="$Q"
 elif [ -n "$BF" ] && [ -f "$BF" ]; then TSRC=$(grep -m1 -E "^#+ |^[^[:space:]]" "$BF" | sed "s/^#* *//")
 else TSRC="(untitled — caller bug: no --title/--question/--body-file)"; fi
 TITLE="DECISION($S): $(echo "$TSRC" | tr '\n' ' ' | head -c 90)"
+if [ "$DRY" = 1 ]; then
+  ghc label create decision --repo "$REPO" --color 5319e7 --description "Operator decision needed" --force
+  ghc issue create --repo "$REPO" --title "$TITLE" --label decision --body-file "$BODY"
+  echo "--- body ---"; cat "$BODY"; rm -f "$BODY"; exit 0
+fi
+gh label create decision --repo "$REPO" --color 5319e7 --description "Operator decision needed" --force >/dev/null 2>&1
 URL=$(gh issue create --repo "$REPO" --title "$TITLE" --label decision --body-file "$BODY" 2>/dev/null)
 rm -f "$BODY"
 case "$URL" in

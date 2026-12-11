@@ -1,15 +1,130 @@
 #!/bin/bash
-# mr-decision-watch ISSUE_NUM SLUG — zero-token decision watcher. Launch DETACHED.
-# Polls the DECISION github issue every 5 min (7-day cap). Answered = closed OR any comment by
-# the operator. On answer: writes $MEM/decisions/issue-N.answer.md (this IS the wake_file the
-# blocker points at), clears a matching .blocked-on-human, fires a pending event for an
-# immediate tick. gh failures degrade to longer sleeps, never crash. (Companion of mr-ask-drew.)
+# mr-decision-watch ISSUE_NUM SLUG [REPO] — zero-token decision watcher. Launch DETACHED.
+# Polls the DECISION github issue every 5 min (7-day cap) until the issue is CLOSED. An operator
+# comment is one by the operator's login whose body does not start with <!--mr-system--> (the loop's
+# own comments, posted by `mr-ask-drew --comment`, carry that marker and never count). Each poll that
+# finds operator comments newer than the newest already in $MEM/decisions/issue-N.answer.md rewrites
+# that file (the wake_file the blocker points at; every operator comment so far), clears a matching
+# .blocked-on-human, and fires a pending event for an immediate tick naming the new comments. Closed:
+# one last read; an event only for comments not yet reported, or, when the operator never commented,
+# "closed without comment" (the recommendation is accepted); then exit. The answer file's `### <ts>`
+# headings are the watermark, so a restarted watcher does not report a comment twice. gh failures
+# degrade to longer sleeps, never crash; an event carries at most 16 KB of transcript.
+# --selftest: sandboxed (stub gh, sandbox MEM), rc 1 on failure. MR_DECWATCH_POLL_S / _MAX_POLLS
+# exist for that selftest. (Companion of mr-ask-drew.)
 set -u
 exec 9>&- 2>/dev/null || true
 unset MR_FORCE MR_TICK_DRYRUN MR_OPERATOR_RUN MR_EVENT_SRC 2>/dev/null || true
 export PATH="$PATH:/home/mdrewt/.asdf/shims:/home/mdrewt/bin"
 MEM=/home/mdrewt/projects/ai-apps/claude-harness/memory/projects
 OPERATOR=mdrewt
+if [ "${1:-}" = "--selftest" ]; then
+  /usr/bin/python3 - "$(readlink -f "$0")" <<'PYSELF'
+import glob, json, os, shutil, subprocess, sys, tempfile, time
+self_path = sys.argv[1]; fails = []
+def check(ok, name, info=""):
+    if not ok: fails.append(name); print("DECWATCH-SELFTEST-FAIL %s %s" % (name, str(info)[:500]))
+SYS = {"author": {"login": "mdrewt"}, "body": "<!--mr-system-->\nbuilder: filed the fork", "createdAt": "2026-12-01T00:00:00Z"}
+OP1 = {"author": {"login": "mdrewt"}, "body": "Take (b).", "createdAt": "2026-12-02T00:00:00Z"}
+OTHER = {"author": {"login": "someone-else"}, "body": "me too", "createdAt": "2026-12-02T01:00:00Z"}
+SYS2 = {"author": {"login": "mdrewt"}, "body": "  <!--mr-system--> builder: ack", "createdAt": "2026-12-03T00:00:00Z"}
+OP2 = {"author": {"login": "mdrewt"}, "body": "Also (c).", "createdAt": "2026-12-04T00:00:00Z"}
+def view(state, comments): return json.dumps({"state": state, "title": "DECISION(s): q", "body": "Recommendation: (a)", "comments": comments})
+OPH = {"author": {"login": "mdrewt"}, "body": "Take (b).\n### Rationale\nbecause\n### B\nmore", "createdAt": "2026-12-02T00:00:00Z"}
+def scenario(tag, views, blocked=True, pre_answer=None, ro_decisions=False, poll="1", sleep_stub=False):
+    root = tempfile.mkdtemp(prefix="mr-decwatch-st-")
+    try:
+        mem = os.path.join(root, "mem"); bindir = os.path.join(root, "bin")
+        os.makedirs(os.path.join(mem, "pending-events")); os.makedirs(bindir)
+        lines = open(self_path, encoding="utf-8").read().split("\n")
+        at = [i for i, l in enumerate(lines) if l.startswith("MEM=")]
+        check(len(at) == 1, tag + ":one-mem-line", at)
+        lines[at[0]] = "MEM=" + mem
+        open(os.path.join(mem, "mr-decision-watch"), "w").write("\n".join(lines))
+        # The tick stub keeps a copy of each event it is fired with.
+        open(os.path.join(mem, "mr-native-tick.sh"), "w").write('#!/bin/bash\ncp "$1" "%s/fired.$(date +%%s%%N)"\n' % root)
+        for i, v in enumerate(views): open(os.path.join(root, "view.%d.json" % i), "w").write(v)
+        open(os.path.join(bindir, "gh"), "w").write(
+            '#!/bin/bash\nn=$(cat "%s/n" 2>/dev/null || echo 0); echo $((n+1)) > "%s/n"\n'
+            'f="%s/view.$n.json"; [ -f "$f" ] && cat "$f" || exit 1\n' % (root, root, root))
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        if sleep_stub:   # records each sleep instead of sleeping
+            open(os.path.join(bindir, "sleep"), "w").write('#!/bin/bash\necho "$*" >> "%s/slept"\n' % root)
+            os.chmod(os.path.join(bindir, "sleep"), 0o755)
+        n = str(800000 + os.getpid() % 90000)
+        if pre_answer is not None:
+            os.makedirs(os.path.join(mem, "decisions"))
+            open(os.path.join(mem, "decisions", "issue-%s.answer.md" % n), "w").write(pre_answer)
+        if ro_decisions:   # the answer file stays writable; nothing new can be created beside it
+            os.chmod(os.path.join(mem, "decisions"), 0o555)
+        if blocked:
+            open(os.path.join(mem, ".blocked-on-human"), "w").write("DECISION(s) pending: x wake_issue=%s wake_file=y\n" % n)
+        env = dict(os.environ, PATH=bindir + ":/usr/bin:/bin", HOME=root, MR_DECWATCH_POLL_S=poll,
+                   MR_DECWATCH_MAX_POLLS=str(len(views) + 1))
+        env.pop("MR_NO_EVENT_BRIDGE", None)
+        r = subprocess.run(["bash", os.path.join(mem, "mr-decision-watch"), n, "s", "mdrewt/x"], env=env,
+                           capture_output=True, text=True, timeout=60)
+        time.sleep(0.5)
+        fired = [open(p).read() for p in sorted(glob.glob(os.path.join(root, "fired.*")))]
+        ans = os.path.join(mem, "decisions", "issue-%s.answer.md" % n)
+        res = {"rc": r.returncode, "polls": int(open(os.path.join(root, "n")).read()), "fired": fired,
+               "answer": open(ans).read() if os.path.exists(ans) else None,
+               "blocked": os.path.exists(os.path.join(mem, ".blocked-on-human")),
+               "slept": open(os.path.join(root, "slept")).read().split() if os.path.exists(os.path.join(root, "slept")) else [],
+               "stderr": r.stderr[-300:]}
+        try: os.rmdir("/tmp/mr_decwatch_%s.lock.d" % n)
+        except OSError: pass
+        return res
+    finally:
+        try: os.chmod(os.path.join(root, "mem", "decisions"), 0o755)
+        except OSError: pass
+        shutil.rmtree(root, ignore_errors=True)
+# 1. Keeps watching past the first answer; one event per newer operator comment; exits on close.
+r = scenario("multi", [view("OPEN", [SYS]), view("OPEN", [SYS, OP1, OTHER]), view("OPEN", [SYS, OP1, OTHER]),
+                       view("OPEN", [SYS, OP1, OTHER, SYS2, OP2]), view("CLOSED", [SYS, OP1, OTHER, SYS2, OP2])])
+check(r["polls"] == 5 and r["rc"] == 0, "multi:polls-until-closed", r["polls"])
+check(len(r["fired"]) == 2, "multi:one-event-per-new-comment", r["fired"])
+if len(r["fired"]) == 2:
+    check("Take (b)." in r["fired"][0] and "Also (c)." not in r["fired"][0] and "new operator comments: 1" in r["fired"][0],
+          "multi:first-event", r["fired"][0])
+    check("Also (c)." in r["fired"][1] and "new operator comments: 1" in r["fired"][1], "multi:second-event", r["fired"][1])
+a = r["answer"] or ""
+check("Take (b)." in a and "Also (c)." in a and "mr-system" not in a and "me too" not in a, "multi:transcript", a)
+check(not r["blocked"], "multi:blocker-cleared")
+# 2. Only the loop's own comment, then closed: the recommendation is accepted, once.
+r = scenario("close", [view("OPEN", [SYS]), view("CLOSED", [SYS])])
+check(r["polls"] == 2 and len(r["fired"]) == 1 and "closed without comment" in (r["fired"] or [""])[0], "close:accepts", r)
+# 3. A restarted watcher does not report what the answer file already holds; gh failures do not crash it.
+r = scenario("fail", ["not json", view("OPEN", [OP1])], blocked=False)
+check(r["rc"] == 0 and len(r["fired"]) == 1, "fail:survives-bad-read", r)
+r = scenario("restart", [view("OPEN", [SYS, OP1]), view("OPEN", [SYS, OP1, OP2])], blocked=False,
+             pre_answer="# DECISION ANSWER\n\n### 2026-12-02T00:00:00Z\nTake (b).\n")
+check(len(r["fired"]) == 1 and "Also (c)." in r["fired"][0] and "new operator comments: 1" in r["fired"][0], "restart:no-repeat", r)
+# 4. An operator comment with markdown headings (`### Rationale`, `### B`) is not a watermark: a later
+#    comment still wakes the loop. The old max over `### <anything>` read "Rationale" > any timestamp.
+r = scenario("headings", [view("OPEN", [OPH]), view("OPEN", [OPH, OP2]), view("CLOSED", [OPH, OP2])])
+check(len(r["fired"]) == 2 and "Also (c)." in (r["fired"] + ["", ""])[1], "headings:later-comment-fires", r)
+#    ... and an answer file written before the sidecar existed is read for its ISO headings only.
+r = scenario("restart-headings", [view("OPEN", [OPH, OP2])], blocked=False,
+             pre_answer="# DECISION ANSWER\n\n### 2026-12-02T00:00:00Z\nTake (b).\n### Rationale\nbecause\n### B\nmore\n")
+check(len(r["fired"]) == 1 and "new operator comments: 1" in (r["fired"] or [""])[0], "restart-headings:iso-only", r)
+# 5. The answer file cannot be rewritten (no temp file can be created beside it): the old fail-safe
+#    holds: a failure marker in the answer file, the wake event fired once, and no repeat each poll.
+r = scenario("writefail", [view("OPEN", [OP1]), view("OPEN", [OP1]), view("CLOSED", [OP1])],
+             pre_answer="", ro_decisions=True)
+check(r["rc"] == 0 and r["polls"] == 3 and len(r["fired"]) == 1
+      and "transcript-write-failed" in (r["fired"] or [""])[0] and "new operator comments: 1" in (r["fired"] or [""])[0]
+      and "transcript-write-failed" in (r["answer"] or "") and not r["blocked"], "writefail:marker-and-wake", r)
+# 6. MR_DECWATCH_POLL_S that is not a positive number falls back to the 300 s default (it crashed the
+#    `set -u` arithmetic, or spun on gh at 0).
+for bad_poll in ("abc", "0", ""):
+    r = scenario("poll-guard", [view("OPEN", []), view("OPEN", [])], blocked=False, poll=bad_poll, sleep_stub=True)
+    check(r["rc"] == 0 and r["polls"] == 3 and r["slept"] == ["300", "300"], "poll-guard:%r" % bad_poll, r)
+print("DECWATCH-SELFTEST-FAIL %d" % len(fails) if fails else "DECWATCH-SELFTEST-OK 9 scenarios")
+sys.exit(1 if fails else 0)
+PYSELF
+  exit $?
+fi
 N="${1:?issue}"; S="${2:?slug}"
 # A run starts this watcher from its slice worktree, which is deleted when the slice merges; gh
 # cannot run from a directory that is gone, and every later poll would fail.
@@ -22,41 +137,98 @@ LOCKD="/tmp/mr_decwatch_$N.lock.d"
 mkdir "$LOCKD" 2>/dev/null || { OP=$(cat "$LOCKD/pid" 2>/dev/null); [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null && grep -q mr-decision-watch "/proc/$OP/cmdline" 2>/dev/null && exit 0; rm -rf "$LOCKD"; mkdir "$LOCKD" || exit 0; }
 echo $$ > "$LOCKD/pid"
 trap 'rm -rf "$LOCKD"' EXIT
+# Selftest knobs, guarded: a non-numeric or zero poll would crash `set -u` arithmetic or spin on gh.
+POLL=${MR_DECWATCH_POLL_S:-300}; case "$POLL" in ''|*[!0-9]*) POLL=300 ;; esac; POLL=$((10#$POLL)); [ "$POLL" -ge 1 ] || POLL=300
+MAXP=${MR_DECWATCH_MAX_POLLS:-0}; case "$MAXP" in ''|*[!0-9]*) MAXP=0 ;; esac; MAXP=$((10#$MAXP))
 DEADLINE=$(( $(date +%s) + 7*24*3600 ))
-FAILS=0
+FAILS=0; POLLS=0
+ANS="$MEM/decisions/issue-$N.answer.md"
+SEENF="$MEM/decisions/issue-$N.seen"   # the watermark: createdAt of the newest operator comment reported
+MEMSEEN=""                             # the same, in memory: holds when the sidecar cannot be written
+mkdir -p "$MEM/decisions"
+fire(){ # $1 = event headline tail; $2 = optional marker line said before the transcript
+  [ -f "$MEM/.native-supervisor-disabled" ] && return 0
+  local EV="$MEM/pending-events/$S.decision.md" EVT
+  EVT="$EV.building.$$"
+  { echo "EVENT src=decision slice=$S at=$(date -u +%Y-%m-%dT%H:%M:%SZ) — operator answered DECISION issue #$N ($1)"
+    [ -n "${2:-}" ] && echo "$2"
+    echo "--- answer transcript (all operator comments so far: $ANS) ---"; head -c 16384 "$ANS" 2>/dev/null
+  } > "$EVT" && mv "$EVT" "$EV"
+  MR_EVENT_SRC=decision setsid /bin/bash "$MEM/mr-native-tick.sh" "$EV" >/dev/null 2>&1 &
+}
 while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+  POLLS=$((POLLS+1))
   J=$(gh issue view "$N" --repo "$REPO" --json state,title,body,comments 2>/dev/null) || J=""
-  if [ -z "$J" ]; then FAILS=$((FAILS+1)); sleep $(( FAILS > 6 ? 1800 : 300 )); continue; fi
-  FAILS=0
-  ANSWERED=$(printf '%s' "$J" | /usr/bin/python3 -c '
-import json,sys
-try: d=json.load(sys.stdin)
-except Exception: print("no"); raise SystemExit
-ops=[c for c in d.get("comments",[]) if c.get("author",{}).get("login")=="'"$OPERATOR"'" and not c.get("body","").lstrip().startswith("<!--mr-system-->")]
-print("yes" if d.get("state")=="CLOSED" or ops else "no")' 2>/dev/null || echo no)
-  if [ "$ANSWERED" = "yes" ]; then
-    mkdir -p "$MEM/decisions"
-    printf '%s' "$J" | /usr/bin/python3 -c '
-import json,sys
-d=json.load(sys.stdin)
-out=["# DECISION ANSWER — issue '"$N"' ("+d.get("state","?")+")","","## Question (issue title)",d.get("title",""),"","## Operator response(s)"]
-ops=[c for c in d.get("comments",[]) if c.get("author",{}).get("login")=="'"$OPERATOR"'" and not c.get("body","").lstrip().startswith("<!--mr-system-->")]
-if ops:
-    for c in ops: out += ["", "### "+c.get("createdAt",""), c.get("body","")]
-else:
-    out += ["(closed without comment — treat the Recommendation in the issue body as accepted)","","## Issue body (for the recommendation)", d.get("body","")]
-open("'"$MEM"'/decisions/issue-'"$N"'.answer.md","w",encoding="utf-8").write("\n".join(out)+"\n")' 2>/dev/null \
-      || { echo "answered (transcript-write-failed) state-only" > "$MEM/decisions/issue-$N.answer.md"; }
-    grep -q "wake_issue=$N\b" "$MEM/.blocked-on-human" 2>/dev/null && rm -f "$MEM/.blocked-on-human"
-    if [ ! -f "$MEM/.native-supervisor-disabled" ]; then
-      EV="$MEM/pending-events/$S.decision.md"; EVT="$EV.building.$$"
-      { echo "EVENT src=decision slice=$S at=$(date -u +%Y-%m-%dT%H:%M:%SZ) — operator answered DECISION issue #$N"
-        echo "--- answer transcript ---"; cat "$MEM/decisions/issue-$N.answer.md"
-      } > "$EVT" && mv "$EVT" "$EV"
-      MR_EVENT_SRC=decision setsid /bin/bash "$MEM/mr-native-tick.sh" "$EV" >/dev/null 2>&1 &
+  # One python pass prints `<OK|WRITEFAIL> <state> <new operator comments> <operator comments ever>
+  # <newest createdAt|->` and, when there is something new to report, rewrites the answer file and the
+  # watermark. WRITEFAIL: it could not write them (the event still fires, with a failure marker).
+  # Unreadable JSON prints ERR. Only ISO createdAt values are compared: an answer file's `### <line>`
+  # can come from inside an operator's comment (`### Rationale`), so the answer file is a watermark
+  # source only for files written before the sidecar existed, and then only its ISO headings.
+  R=""
+  [ -n "$J" ] && R=$(printf '%s' "$J" | /usr/bin/python3 -c '
+import json,os,re,sys
+n,ans,op,seenf,memseen=sys.argv[1:6]
+try:
+    d=json.load(sys.stdin)
+    if not isinstance(d,dict): raise ValueError
+except Exception:
+    print("ERR"); raise SystemExit
+ISO=r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z"
+def iso(x):
+    x=str(x or "").strip()
+    return x if re.fullmatch(ISO,x) else ""
+ops=[c for c in d.get("comments") or [] if isinstance(c,dict) and (c.get("author") or {}).get("login")==op
+     and not str(c.get("body") or "").lstrip().startswith("<!--mr-system-->")]
+seen=iso(memseen)
+try: seen=max(seen,iso(open(seenf,encoding="utf-8").read()))
+except OSError:
+    try: seen=max([seen]+re.findall(r"(?m)^### ("+ISO+r")$",open(ans,encoding="utf-8").read()))
+    except OSError: pass
+new=[c for c in ops if iso(c.get("createdAt"))>seen]
+newest=max([iso(c.get("createdAt")) for c in ops]+[""])
+closed=d.get("state")=="CLOSED"
+status="OK"
+if new or (closed and not ops):
+    out=["# DECISION ANSWER — issue "+n+" ("+str(d.get("state","?"))+")","","## Question (issue title)",str(d.get("title","")),"","## Operator response(s)"]
+    if ops:
+        for c in ops: out += ["", "### "+str(c.get("createdAt","")), str(c.get("body",""))]
+    else:
+        out += ["(closed without comment — treat the Recommendation in the issue body as accepted)","","## Issue body (for the recommendation)", str(d.get("body",""))]
+    try:
+        for path,text in ((ans,"\n".join(out)+"\n"),(seenf,newest+"\n")):
+            tmp=path+".tmp.%d"%os.getpid(); open(tmp,"w",encoding="utf-8").write(text); os.replace(tmp,path)
+    except Exception:
+        status="WRITEFAIL"
+print(status,("CLOSED" if closed else "OPEN"),len(new),len(ops),newest or "-")' "$N" "$ANS" "$OPERATOR" "$SEENF" "$MEMSEEN" 2>/dev/null)
+  case "$R" in
+    OK\ *|WRITEFAIL\ *) FAILS=0 ;;
+    *)
+      # Python itself failed on a readable view: the old fail-safe for a close (state-only marker + wake).
+      if [ -n "$J" ] && [ -z "$R" ] && printf '%s' "$J" | grep -q '"state" *: *"CLOSED"'; then
+        echo "answered (transcript-write-failed) state-only: issue #$N CLOSED; read it: gh issue view $N --repo $REPO --comments" > "$ANS" 2>/dev/null
+        grep -q "wake_issue=$N\b" "$MEM/.blocked-on-human" 2>/dev/null && rm -f "$MEM/.blocked-on-human"
+        fire "issue CLOSED; the watcher could not parse it" "answered (transcript-write-failed) state-only: read the issue (gh issue view $N --repo $REPO --comments)"
+        exit 0
+      fi
+      FAILS=$((FAILS+1)); R="" ;;
+  esac
+  if [ -n "$R" ]; then
+    read -r WS ST NEW EVER NEWEST <<< "$R"
+    if [ "$NEW" -gt 0 ] || { [ "$ST" = CLOSED ] && [ "$EVER" = 0 ]; }; then
+      [ "$NEWEST" != "-" ] && MEMSEEN="$NEWEST"
+      grep -q "wake_issue=$N\b" "$MEM/.blocked-on-human" 2>/dev/null && rm -f "$MEM/.blocked-on-human"
+      if [ "$NEW" -gt 0 ]; then WHAT="new operator comments: $NEW"; else WHAT="closed without comment"; fi
+      MARKER=""
+      if [ "$WS" = WRITEFAIL ]; then
+        MARKER="answered (transcript-write-failed) state-only: $WHAT, issue $ST; read them: gh issue view $N --repo $REPO --comments"
+        echo "$MARKER" > "$ANS" 2>/dev/null
+      fi
+      fire "$WHAT; issue $ST" "$MARKER"
     fi
-    exit 0
+    [ "$ST" = CLOSED ] && exit 0
   fi
-  sleep 300
+  [ "$MAXP" -gt 0 ] && [ "$POLLS" -ge "$MAXP" ] && exit 0
+  sleep $(( FAILS > 6 ? POLL*6 : POLL ))
 done
 exit 0

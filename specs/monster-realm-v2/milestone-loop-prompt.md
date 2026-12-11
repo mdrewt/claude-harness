@@ -33,6 +33,16 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
    the real dependency chain (rule → reducer → client), not just file-disjointness; every slice is a
    `### <id> — <title>` heading under one `## Slices` heading (the close census and
    `closable_milestones` read only that section) · Risks/decisions.
+   Every slice's type line ends with its size, `type: … · tier: … · size: S|M|L`, the tier set
+   by `docs/routing.md` §Model: hard only on `size:` M or L, netcode/predictor design or
+   measurement-gated criteria, an open decision or cross-slice criterion conflict, or a type that
+   fixes it (design, interface/ownership refactor); else routine, on any surface.
+   A kill criterion labels each gate it names **SAFETY** (a regression nobody accepts: the slice
+   merges switched off or parks) or **TRADE-OFF** (a cost the operator may accept). Each
+   TRADE-OFF gate carries the operator's ruling on a miss, asked before launch: "accept the miss"
+   (a build whose only misses are TRADE-OFF gates ships switched on) or "hold" (it merges switched
+   off with the flip pushed on branch `<slice>-flip`, and the follow-up that lands it is a
+   routine cherry-pick slice).
    A feature slice's `touches:` lists the files its design names and every file a sibling slice
    also edits, because fan-out reads it. The pins and callers that only a build-time measurement
    (a probe, a red test, a compile error) reveals are added by the build itself
@@ -152,6 +162,9 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
 - Every open residual `mr-residual-history related` lists for the milestone's paths is a criterion
   or a named deferral; every flow that spans two or more slices has a journey criterion.
 - Every new mechanism names the existing pattern it follows or why it diverges.
+- Every slice states `size:` and a `tier:` by `docs/routing.md`; every kill gate is SAFETY or
+  TRADE-OFF, each TRADE-OFF gate with its ruled miss disposition; no player-visible or privacy
+  "X or Y" left open in a criterion.
 - Risks/decisions recorded; PLAN §9 line updated; no contradictions left in live files.
 - Every `blocked:` names its lifting event, who lifts it and a fallback; every follow-up is a
   tracked row: an edit this run cannot make (outside its `touches:`, or a loop-control file such
@@ -180,7 +193,9 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
 ## When to ask the operator
 
 Only at a genuine fork that is theirs (scope/ambition, contested game design, gameplay feel with no
-disciplined default). Otherwise pick the disciplined default, state it in Risks/decisions, and
+disciplined default). An EARS line that offers "X or Y" where the choice changes what a player
+sees or touches privacy is one: file it at once (`memory/projects/mr-ask-drew`) and spec only the
+uncontested half, the rest `blocked: decision #N (fallback: X)`. Otherwise pick the disciplined default, state it in Risks/decisions, and
 keep moving — flagged, so they can object. Internal code design is never theirs (step 2, structure
 pass).
 

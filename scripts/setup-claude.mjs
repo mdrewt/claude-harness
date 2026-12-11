@@ -19,6 +19,7 @@ import {
   rmSync,
   symlinkSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -191,6 +192,14 @@ try {
       '  VENDOR-DRIFT ~/.claude/settings.json registers cbm-session-reminder — retired per docs/DECISIONS.md "Code intelligence"; remove the SessionStart entries (a cbm install/update re-adds them)',
     );
   }
+  for (const hook of ['cbm-subagent-reminder', 'cbm-code-discovery-gate']) {
+    if (settings.includes(hook)) {
+      failures++;
+      console.log(
+        `  VENDOR-DRIFT ~/.claude/settings.json registers ${hook} — a cbm install/update re-adds its SubagentStart/PreToolUse hooks; remove the entries and keep cbm's install_hooks=false (docs/DECISIONS.md "Code intelligence")`,
+      );
+    }
+  }
   if (settings.includes('mcp__codegraph__*')) {
     failures++;
     console.log(
@@ -210,6 +219,26 @@ try {
     );
   }
 } catch {}
+// cbm's own config (in its _config.db, read through its CLI): an update can reset it. The harness
+// needs no vendor hooks, no auto-indexing of whatever directory a session opens, and worktrees
+// refused unless indexed on purpose (mr-cg-index --cbm keeps those out of the shared store).
+try {
+  const out = execFileSync('codebase-memory-mcp', ['config', 'list'], {
+    encoding: 'utf8',
+    timeout: 20000,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const want = { install_hooks: 'false', ignore_worktrees: 'true', auto_index: 'false' };
+  for (const [key, val] of Object.entries(want)) {
+    const m = out.match(new RegExp(`^\\s*${key}\\s*=\\s*(\\S+)`, 'm'));
+    if (!m || m[1] !== val) {
+      failures++;
+      console.log(
+        `  VENDOR-DRIFT codebase-memory-mcp config ${key}=${m ? m[1] : '?'} (want ${val}) — run: codebase-memory-mcp config set ${key} ${val}`,
+      );
+    }
+  }
+} catch {} // binary absent: nothing to check
 try {
   const userClaudeMd = readFileSync(join(CLAUDE, 'CLAUDE.md'), 'utf8');
   const noteAt = userClaudeMd.indexOf('Code intelligence routing');

@@ -6,8 +6,26 @@ Two independent dials — *which model* and *how much effort/orchestration*.
 | Tier   | Use for |
 |--------|---------|
 | Sonnet | high-volume subagent work: adversarial probing, research |
-| Opus   | implementation, review, verification verdicts, loop decisions, planning, judging, audits; the tester (effort medium) on every tier |
+| Opus   | routine-tier implementation, review, verification verdicts, loop decisions, planning, judging, audits; the tester (effort medium) on every tier |
 | Fable  | hard-tier implementation |
+
+A rooted build is **hard** (Fable) only when ANY of these holds: the spec's `size:` is M or L; it is
+netcode/predictor design, or its criteria are measurement-gated (the A0 rig, byte or latency
+budgets); a decision or a cross-slice criterion conflict is open; it resumes a no-progress park or
+a failed attempt. Everything else is **routine** (Opus at high), on any surface: size-S fixes with a
+closed spec, decision-driven flag flips, dependency-only ci-fixes. A slice with no `size:` keeps the
+surface rule (schema, reducer, netcode or security surface = hard). The surface still decides the
+lenses (`reducer-security-auditor`, `desync-guard`), the merge audit's `--tier hard` read, and the
+builder's mandatory plan review and lens-fix re-read; the wrapper still escalates a failing routine
+run's final attempt to Fable. Fixed by type, whatever the size: a `type: design` slice and an
+interface or ownership refactor are hard, a `type: docs` slice routine; a move refactor follows its
+size (`standards/spec-driven.md` §Refactor slices).
+
+Spec authors state `size:` (S/M/L) on every slice and write `tier:` by this rule; the spec's
+`tier:` is what the launcher uses. The supervisor applies the rule itself only to a slice with no
+`size:` and to a resume after a no-progress park or a failed attempt. Measured per tier for two
+weeks from 2026-12-11 (cost, attempts, follow-up fix slices) by the method below, split by the
+effort arm (`EFFORT_ARM` on each ATTEMPT line), since the effort A/B started the same day.
 
 Rule: raise a role's tier when its billed cost is small and its output gates what merges or what
 gets built next (reviewer, verifier, the supervisor tick). Keep the cheaper tier where volume is
@@ -28,6 +46,9 @@ price ratio between tiers; the fable price in `mr-budget-config.json` is an esti
 - Policy: default low/medium; **high** for features/reviews; **max / ultracode**
   for architecture, interface and ownership changes, gnarly debugging, security. A
   `type: refactor` move slice runs at the tier its spec states.
+- Builder main sessions: the launch passes the routed effort; only the wrapper applies the effort
+  A/B arm, on fresh launches (`$MEM/mr-effort-ab`; DECISIONS "Builder effort is an A/B experiment
+  with a pre-registered stop rule").
 
 ## Orchestration
 - **`ultracode`** — max effort + dynamic multi-step workflow with auto subagents.
