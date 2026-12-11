@@ -1260,11 +1260,57 @@ after: [wr261204-w]
   fallback is `wr261204-w`'s behaviour: the tick drain, with exact stops on even links only and
   today's response time.
 
+Build note (wr261204-x): Outcome: the accept path is built, tested and NOT in use. The paired A0 run
+(base 14f936cb beside an Accept build, same seeds, 125 walks a cell, the walk with a turn) drew
+alike on a local link, and on 100 and 150 ms each way the Accept build's watcher drew the walker
+half a tile past its corner in 190 of 227 walks against 0 of 500 on the base (26 to 29 % of steps
+drawn in 180 ms or less); the four slow Accept cells ended early in a wild battle after a corner
+overrun. So game_core::MOVE_APPLY ships as Tick (the kill criterion of the plan), x.8 to x.12 and
+x.14 are deferred to wr261204-x2, and the flip to Accept belongs to the change that makes the client
+send a held walk's steps by the slide's end. PROTOCOL_VERSION was still raised to 12 as the spec
+orders (MIN_CLIENT_PROTOCOL stays 11; the two wire entries are identical), although under Tick
+character.move_started_at_ms keeps its old meaning: the slice that turns Accept on must decide
+whether the meaning change needs its own number. Numbers and method: docs/remote-timeline.md
+'Applied at accept: measured, not in use'; rig copy: gates/wr261204-x.a0-rig.
+
+Build note (wr261204-x): Plan deltas against the spec's contract. Schema: move_intent also carries
+prev_slot_start_ms (the lock allowance counts the latest two slots) and an index on zone_id (the
+schema snapshot's zoning rule wants every zone_id column indexed; nothing reads it); last_position
+carries ready_at_ms (the latest slot's end, so a rejoin does not reset the slot chain; seeded slot =
+clamp(ready_at, now, now+750)); new types PendingEffect and EffectKind; stepped_since_press is
+declared and always false. game-core adds EFFECT_LEAD_MS, MAX_SLOT_LEAD_MS (a previous slot ending
+more than 750 ms ahead is ignored: the clock stepped back), move_kind, effect_is_early,
+effect_due_ms, future_slots. Behaviour under Accept: an input that finds a due pending warp is spent
+on the arrival (seq accepted, nothing applied on the tile arrived on); a character that owes a warp
+is 'moving' even after its slot started, so x.16's 'never refuse once both slots have started' has
+that one exception, at most about 50 ms long (until the next tick); only the LAST connection's
+disconnect drops a pending warp (x.13 read with x.15); a row that still holds queued inputs stays on
+the queue path, where an input sent under a pending relocation is appended as on master, not
+refused; a rejoin inside 200 ms of the disconnect can have its first input refused 'too early';
+TOO_EARLY_MS lets a client hold three moves still to begin at a battle start (allowance 0), one more
+than MAX_INPUTS_IN_FLIGHT. No native-vs-wasm parity case covers next_slot: the parity suite calls
+predict_move only and no client code calls next_slot yet.
+
+Build note (wr261204-x): Under Accept a standing player can stay 'moving' for as long as it sends a
+turn or a bump every 150 ms (each takes a slot, so the latest slot keeps starting more than
+EFFECT_LEAD_MS ahead): every PvP challenge and trade request aimed at it is refused, an NPC it talks
+to is pinned because the tick keeps a moving owner's conversation at any distance and in any zone,
+and 'moving' is answered before range is judged, so a far caller learns the target is mid-walk.
+Red-team PoC: 200 of 200 probes refused over 30 s with the tile unchanged. Not reachable while
+MOVE_APPLY is Tick.
+
+Build note (wr261204-x): For the slice that makes the client date its own moves: the server's apply,
+kind, date sequence (apply_move, move_kind, next_slot, then the slot start in place of apply_move's
+stamp) and the 'free from' slot of a seeded row live in server-module/src/movement.rs; a client that
+needs them must get them from one game-core function exported through client-wasm, with a
+native-vs-wasm parity case, and not rebuild them in TypeScript. The client also has no text for the
+refusals 'moving', 'too early' and 'effect pending'.
+
 ### wr261204-x2 — held steps are sent at the slide's end, two at most unsettled
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/net/connection.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/net/connection.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md, game-core/src/world.rs
 after: [wr261204-x]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (ruling M6). Movement design §5, §17 slice
@@ -1289,6 +1335,15 @@ after: [wr261204-x]
   the predicted slide onto that tile to end plus one frame, capped at `STEP_MS` + `TURN_MS` + two
   frames after the row arrives, and a press made meanwhile is replayed once at release. Amend DECISIONS "Held keys: commit threshold and warp continuity"
   (the cadence sender replaces one in flight plus the slow-link step; `TURN_MS`).
+- Added 2026-12-11 from decision issue monster-realm#974: `wr261204-x` merged (#973) with
+  `MOVE_APPLY = Tick`. This slice turns `MOVE_APPLY` (`game-core/src/world.rs`, and the test there that
+  pins it) to `Accept` together with the cadence sender,
+  repeats the paired A0 run (base beside the head, same seeds) and gates it at no walk drawn past its
+  corner on any link. It carries `wr261204-x`'s deferred x.8–x.12 and x.14 (residuals
+  `R-wr261204-x-wr261204-x.8` … `.12`, `.14`) with the numbers `wr261204-x` recorded in
+  `docs/remote-timeline.md` "Applied at accept: measured, not in use", and decides whether the new
+  meaning of `character.move_started_at_ms` needs its own `PROTOCOL_VERSION`. Kill criterion as
+  `wr261204-x`'s: worse than a bound → merge with `Tick`, or park with the numbers.
 
 - **wr261204-x2.1:** WHEN the own predicted slide ends while a direction has been held for
   `HOLD_COMMIT_MS` or more, THE CLIENT SHALL send `Step(d)` on that frame, never with more than two
