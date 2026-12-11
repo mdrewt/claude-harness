@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "type": "stdio",
+      "command": "codegraph",
+      "args": ["serve", "--mcp"],
+      "env": {"CODEGRAPH_MCP_TOOLS": "explore,node,callers,callees"}
+    },
+    "codebase-memory-mcp": {
+      "command": "/home/mdrewt/.local/bin/codebase-memory-mcp",
+      "args": ["--tool-profile=analysis"]
+    }
+  }
+}

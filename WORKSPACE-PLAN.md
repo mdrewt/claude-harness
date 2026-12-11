@@ -165,7 +165,7 @@ Documented in `docs/workflow-loops.md`; invoked via `/loop`.
 - **Loops, not prompts.** A fixed structure runs each cycle with an **evaluable success metric** (tests + lint clean, honestly green). Per Karpathy: a loop you cannot evaluate cannot be safely automated — hence a real, behavior-executing test suite is a prerequisite, not an add-on.
 - **PRERRR:** Plan → Refine → Execute → Review → Refactor → Repeat, with explicit **review gates** between Execute and Refactor (the `reviewer`/`verifier` subagents).
 - **Spec-first entry:** the loop starts from a Spec Kit task, not a freeform prompt.
-- **Parallelism via git worktrees.** Claude Code's native worktree isolation (`isolation: worktree` in subagent frontmatter) lets specialist agents work without colliding. Roles: **coordinator** (decomposes), **specialist** (implements in an isolated worktree), **verifier** (gates merge). Merges are sequential.
+- **Parallelism via git worktrees.** Claude Code's native worktree isolation (`isolation: worktree` in subagent frontmatter) lets parallel builders work without colliding. Roles: **coordinator** (decomposes), **builder** (the orchestrating session; implements in an isolated worktree), **verifier** (gates merge). Merges are sequential.
 
 ### Subagents
 
@@ -222,7 +222,7 @@ The coordinator picks a collaboration pattern **per task**, based on value, risk
 
 ### Model
 - **Sonnet:** the high-volume subagent work: tests from criteria, adversarial probing, research.
-- **Opus:** implementation, review and verification verdicts, loop decisions, planning, judging.
+- **Opus:** routine-tier implementation, review and verification verdicts, loop decisions, planning, judging.
 - **Fable:** hard-tier implementation.
 - **Heuristic:** human-in-the-loop work can drop a tier.
 
@@ -365,7 +365,7 @@ A new project:
 A new feature (the loop):
 
 1. `/loop <task>` starts from a Spec Kit task (not a freeform prompt).
-2. `planner` decomposes; `tester` writes failing tests from acceptance criteria; specialist implements in an isolated worktree; `verifier` runs tests + security gates; `reviewer` checks correctness/smells/over-engineering.
+2. `planner` decomposes; `tester` writes failing tests from acceptance criteria; the orchestrating session (builder) implements in an isolated worktree (seeding its code index first, `code-intel` skill); `verifier` gates test integrity (reads the full-gate log where the project writes one, else runs the CI gate) + security; `reviewer` checks correctness/smells/over-engineering.
 3. On a design decision that meets the bar, `/decision` records it; memory cards update at task close (the changelog is generated from commits on demand).
 4. Merge only when CI is green **honestly** (`standards/testing-tdd.md`: nothing weakened or quarantined to pass, security clean).
 

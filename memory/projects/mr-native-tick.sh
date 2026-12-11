@@ -564,7 +564,15 @@ PREAMBLE_EOF
 # became a spawn-level bypass credential. The tick alone converts (src=manual AND MR_FORCE=1)
 # into MR_OPERATOR_RUN=1 for THIS invocation; mr-launch.sh unsets it for rooted runs.
 OPTOK=(); [ "${OPRUN:-0}" = "1" ] && OPTOK=(MR_OPERATOR_RUN=1)
-env -u MR_FORCE -u MR_SLICE -u MR_EVENT_SRC "${OPTOK[@]}" timeout 5400 claude --model "$SUP_MODEL" --effort "$SUP_EFFORT" --dangerously-skip-permissions \
+# HEADLESS LOADOUT (efficiency audit 2026-12-11; DECISIONS "Headless runs load only the tools they use"). A tick made 0 Skill and 0 MCP calls, yet loaded
+# ~100 skill listings, the claude.ai connectors, every MCP server in scope and the auto-memory
+# index: measured first-turn context 58.2k -> 43.1k tokens without them. TICK_ENV/TICK_FLAGS carry
+# all of it: no claude.ai connectors, no auto-memory, MCP = the empty $MEM/mr-tick-mcp.json only, no
+# skills or slash commands. The MCP pair is left out if that file is missing (old loadout, no fail).
+TICK_ENV=(ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1)
+TICK_FLAGS=(--disable-slash-commands)
+[ -r "$MEM/mr-tick-mcp.json" ] && TICK_FLAGS+=(--strict-mcp-config --mcp-config "$MEM/mr-tick-mcp.json")
+env -u MR_FORCE -u MR_SLICE -u MR_EVENT_SRC "${TICK_ENV[@]}" "${OPTOK[@]}" timeout 5400 claude --model "$SUP_MODEL" --effort "$SUP_EFFORT" --dangerously-skip-permissions "${TICK_FLAGS[@]}" \
   --append-system-prompt "$AUTH_PREAMBLE" \
   --output-format stream-json --verbose \
   -p "$(cat "$PROMPTF")" >> "$TLOG" 2>&1
@@ -732,5 +740,10 @@ PYRL
     powershell.exe -NoProfile -Command "(New-Object -ComObject WScript.Shell).Popup('Claude CLI in WSL is logged out - Monster Realm supervisor is paused. Run: claude /login', 0, 'MR Supervisor', 48)" >/dev/null 2>&1 &
   fi
 fi
+# AFTER-MERGE SWEEP (mr-wt-clean, 2026-12-11). The session may have merged slices: remove their
+# worktrees (only loop-owned, clean, merged-PR-covered ones) and refresh the canonical code-intel
+# indexes when a main checkout moved. Code, not a prompt step; bounded; never fatal; one log line.
+WTC=$(timeout 900 "$MEM/mr-wt-clean" --apply 2>>"$MEM/mr-wt-clean.log" | grep -E '^WT-CLEAN ' | tail -1)
+log "${WTC:-WT-CLEAN no-output (timeout or error; see mr-wt-clean.log)}"
 rm -f "$PROMPTF"
 exit 0

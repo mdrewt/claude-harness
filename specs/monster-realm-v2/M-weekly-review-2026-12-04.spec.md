@@ -1412,7 +1412,7 @@ after: [wr261204-x]
 
 ### wr261204-x3 — the build applies steps at accept and sends held steps at the slide's end
 
-type: feature · tier: hard
+type: feature · tier: routine · size: S
 category: netcode-determinism · severity: MED
 touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-x2]
@@ -1425,6 +1425,12 @@ after: [wr261204-x2]
   watcher is somewhat worse on jittery links until wr261204-y lands". The watcher cost on jittery
   links is accepted until `wr261204-y2` draws from change events; x2.3, x2.7, x2.9, x2.10 and x2.12
   stay deferred to `wr261204-y2`.
+- Re-tiered 2026-12-11 from hard to routine, size S, under the harness tier rule (`docs/routing.md`
+  §Model, operator-approved 2026-12-11): the slice turns two decided switches and retitles docs; its
+  criteria are a pinning unit test, a vitest and three e2e suites at `--repeat-each=10`, with no A0-rig
+  or byte/latency gate (`wr261204-x2`'s paired run is its measurement); the decision is closed (#977);
+  it is not a resume. Its netcode surface still brings `desync-guard` and the merge audit's
+  `--tier hard` read.
 - Contract: `game_core::MOVE_APPLY = Accept` (and the test in `game-core/src/world.rs` that pins
   it) and the `VITE_MR_MOVE_SENDER` default `'cadence'` (unset or empty → cadence; `'ack'` still
   selects the ack-paced sender until `wr261204-z` deletes it) turn in one change. No new rig run:

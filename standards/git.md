@@ -8,7 +8,8 @@ These drive SemVer and the generated changelog.
 ## Branches & worktrees
 - `main` is protected. Work on `feat/...`, `fix/...` branches.
 - Parallel agent work uses **git worktrees** (one isolated worktree per
-  specialist agent) so agents never collide. Merges are sequential, gated by
+  builder — the orchestrating session; seed the worktree's code index first,
+  `code-intel` skill) so agents never collide. Merges are sequential, gated by
   the verifier.
 
 ## Merging

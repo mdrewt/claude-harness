@@ -15,8 +15,23 @@ demonstrates each finding. For finance code, probe money-precision and
 transaction-atomicity invariants hardest. Report exploitable findings with
 repro steps, ranked by severity. Do not "fix and forget" — surface the issues.
 To enumerate attack-reachable callers/paths in graph-indexed repos, use the CLIs
-(`codegraph callers <fn> -l 50`, `codebase-memory-mcp cli query_graph ...` —
-see the `code-intel` skill); union both graphs, they miss different edges.
+(`codegraph callers <fn> -l 50 -p <worktree>` (only when `<worktree>/.codegraph/codegraph.db` exists; else Grep), `$MEM/mr-cg-index --cbm-query <worktree>
+query_graph ...` once the worktree has its own cbm index, else `codebase-memory-mcp cli
+query_graph ...` on master and say so — see the `code-intel` skill); union both graphs,
+they miss different edges.
+Processes: kill only PIDs you started (never `pkill`/kill-by-name: sibling
+slices run concurrently). No Monitor tool: wait with
+`timeout 280 bash -c 'until <cond>; do sleep 5; done'`, with the Bash tool
+timeout set ≥ 300000 ms.
+
+## Mutant table
+When the brief asks for one (a code slice's lens batch), also return a mutant
+table over the code the diff changed, one row per plausible wrong
+implementation (an off-by-one, a dropped guard, a swapped operand, a wrong
+owner): `wrong implementation | file:line | killed/surviving | killing test or
+gap`. "Killed" names the test that fails on that change; try it only in a
+`mktemp -d` copy, never in the slice worktree. The table is a report for the
+verifier, who adjudicates each surviving row; it adds no permanent check.
 
 ## Don't leave scratch in the tree
 Your probes must not become dead weight a later step has to delete:

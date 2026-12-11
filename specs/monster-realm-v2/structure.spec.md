@@ -23,7 +23,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   doc-only PR that edits this file. Ids are never reused.
 - **Section shape:** heading `### st-<n> — <title>`; then the lines
   `type: refactor · tier: routine` (a move), `type: refactor · tier: hard` (an interface or
-  ownership change) `type: design · tier: hard` or `type: docs · tier: routine`, `touches:`, `after: [...]`, and `blocked: <reason>` while an operator
+  ownership change) `type: design · tier: hard` or `type: docs · tier: routine`, each ending
+  `· size: S|M|L` (`standards/spec-driven.md`; a refactor always takes its spec'd tier), `touches:`, `after: [...]`, and `blocked: <reason>` while an operator
   decision is open; then what moves (exported symbols, never line numbers), each pin with its
   disposition, the tests that already cover the moved behaviour, and id-led `SHALL` criteria
   whose checks are test-runner invocations (a `type: docs` section moves no code: its criteria

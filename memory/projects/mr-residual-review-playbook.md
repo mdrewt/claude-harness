@@ -6,8 +6,8 @@ and writes one report plus its verdict file. It changes no code, no spec and no 
 supervisor applies the report after merging it.
 
 ## Launch (supervisor)
-When the bundle's `residual_review.due` is true (cadence and limits: `mr-residual-review.json`), the
-residual share launches `rv-<utc>`: routine tier, `type: docs`, touches
+When the bundle's `residual_review.due` is true (cadence and limits: `mr-residual-review.json`) and its
+`pending_clusters` is empty (After merge 2), the residual share launches `rv-<utc>`: routine tier, `type: docs`, touches
 `memory/projects/residual-reviews/` (a harness slice; its gate is `mr-selfcheck`), target_desc "follow
 `$MEM/mr-residual-review-playbook.md`". A parked or failed rv run is resumed under its own id, never
 relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
@@ -45,27 +45,41 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
    follow-ups of follow-ups — list it for a wontfix or a fold instead). Rank: security-privacy and
    data-integrity, then what a player sees (gameplay, ux-a11y, netcode-determinism), then content, then
    loop-ops. Per cluster write the section BODY in `residuals.spec.md`'s format: `type: feature ·
-   tier: routine|hard`, a measured `touches:` (grep, never guess), the `category · severity` line, the
-   ids it closes, EARS criteria — one per row, each testable as an ordinary test — and a `Tests:` line.
+   tier: routine|hard · size: S|M|L` (tier by `docs/routing.md` §Model), a measured `touches:` (graph callers,
+   union of both graphs, plus a grep; never guess), the `category · severity` line, the ids it closes, EARS criteria — one per row, each testable as an ordinary test — and a `Tests:` line.
 4. **Folds.** A STILL-REAL row that an unbuilt milestone slice should absorb: name the slice.
 
 ## Deliverable (the run's harness worktree)
 - `memory/projects/residual-reviews/<slice>.md`: a table (id · severity · category · verdict ·
-  evidence), the ranked cluster bodies, the fold list, and one summary line (checked N, FIXED a,
-  STILL-REAL b, OBSOLETE c, UNSURE d, clusters k).
+  evidence), the ranked cluster bodies, each under a `### Cluster <id> — <title>` heading, the fold
+  list, and one summary line (checked N, FIXED a, STILL-REAL b, OBSOLETE c, UNSURE d, clusters k).
 - `memory/projects/residual-reviews/<slice>.verdicts.json`:
-  `{"reviewed_at": "<utc>", "verdicts": {"<id>": "FIXED|STILL-REAL|OBSOLETE|UNSURE", …}}` — every row
-  this review gave a verdict. Later reviews and the bundle's `unreviewed` count read it.
+  `{"reviewed_at": "<utc>", "verdicts": {"<id>": "FIXED|STILL-REAL|OBSOLETE|UNSURE", …}, "clusters": […]}`
+  — every row this review gave a verdict, and every cluster it proposed (`[]` when none). Later reviews
+  and the bundle's `unreviewed` count read the verdicts; the bundle's `residual_review.pending_clusters`
+  reads the clusters, never the markdown. One object per cluster, ranked (`id` and `rows` required):
+  `{"id": <n, as in its heading>, "title": "…", "rows": ["<lead id>", "<residual id>", …],
+  "severity": "<highest of its rows>", "proposed_slice_tier": "routine|hard", "rationale": "<one line>"}`,
+  plus `"supersedes": ["<rv-run>#<id>", …]` when it replaces an earlier review's unbuilt cluster. A
+  cluster's key is `<this slice>#<id>`.
 - A doc-only PR `docs(residuals): <slice> — …`. Do not run `mr-gates residuals disposition|promote|close`
   and do not edit `residuals.spec.md` or any milestone spec: those are the supervisor's.
 
-## After merge (supervisor; each step is one tick's action)
-1. **The merge tick — dispositions only.** Re-check at least two FIXED and one OBSOLETE verdict against
+## After merge (supervisor; each step is one tick's action, bar step 2's composite)
+1. **The merge tick — dispositions first.** Re-check at least two FIXED and one OBSOLETE verdict against
    the cited evidence (all of them when any fails); a verdict that does not hold is STILL-REAL. MED/LOW
    FIXED: `mr-gates residuals disposition --id R --as fixed --reason '#<PR> <test>'`; OBSOLETE: `--as
    wontfix --reason 'obsolete: <what removed it>'`. HIGH/CRITICAL: one NON-blocking `mr-ask-drew`
    listing their verdicts; nothing is dispositioned until it is answered, then each with `--operator-issue <N>`.
-2. **The next tick — clusters.** Per cluster: `mr-gates residuals promote --id <lead>`, then replace
+2. **Clusters** — the merge tick as a composite (supervisor prompt), else the next tick; until done the
+   bundle lists them as `residual_review.pending_clusters` and no new rv launches (a cluster stops being
+   pending once a row is promoted, targeted or named in a corpus spec, no row is open, or it is declined
+   or superseded; a run whose clusters cannot be read is listed in `clusters_unparsed`: read its report). First re-validate
+   each against `origin/master`: re-read every row's cited `file:line` (a row now fixed or owned leaves
+   the cluster) and re-measure `touches:` for a cluster over ~7 days old. A cluster that no longer
+   holds is declined, or superseded by the cluster or slice that covers it:
+   `$MEM/mr-situation --decline-cluster <rv-run>#<id> --reason "<why>" [--superseded-by <cluster|slice>]`.
+   Per kept cluster: `mr-gates residuals promote --id <lead>`, then replace
    only the generated section's BODY with the proposed one (keep its `### rb-N — …` heading and its
    `after:`/`residual:` line, which `close` keys on), and `mr-record queue-add`; one doc-only chore PR.
    Folds: `mr-gates notes add --slice S --text … --residual R`, only for a slice not in flight.

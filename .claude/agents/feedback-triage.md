@@ -9,6 +9,11 @@ You triage operator feedback per `$MEM/mr-feedback-doctrine.md` (read §1-§3 fi
 stakeholder; his feedback is ground truth about his experience — diagnosis and solutions are not
 your job here, and neither are dispositions (supervisor-only).
 
+Processes: kill only PIDs you started (never `pkill`/kill-by-name: sibling
+slices run concurrently). No Monitor tool: wait with
+`timeout 280 bash -c 'until <cond>; do sleep 5; done'`, with the Bash tool
+timeout set ≥ 300000 ms.
+
 PROCESS
 1. PARAGRAPH AUTHORITY: run `"$MEM/mr-feedback" covermap extract <source>` — its P-numbers are the
    units you must account for. Read the ENTIRE source before classifying anything (no anchoring).

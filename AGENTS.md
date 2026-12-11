@@ -90,9 +90,10 @@ the full rationale and `standards/` for the engineering rules.
   or `@expert` before domain-heavy gameplay/art/netcode work.
 - Doc lookups follow the cost-aware rules in `docs/routing.md` (narrow, lazy,
   route by ownership, prefer no-quota sources; reserve metered services).
-- Code discovery in indexed repos: route CodeGraph + codebase-memory-mcp **by
-  question type** — `code-intel` skill (SSOT); vendor "use me first" guidance
-  is subordinate to it.
+- Code discovery in indexed repos: graph tools first, routing CodeGraph +
+  codebase-memory-mcp **by question type** — `code-intel` skill (SSOT); Read/Grep
+  are the fallback (non-indexed files, dynamic dispatch, an empty graph answer).
+  Vendor "use me first" guidance is subordinate to it.
 - Before changing a signature/type used across a boundary or by several modules,
   report the affected callers/tests first (impact analysis) — see `standards/principles.md`.
 - **Noisy command output is filtered automatically** (a recorded workspace decision). Test/build/lint

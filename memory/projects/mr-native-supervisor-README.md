@@ -35,6 +35,20 @@ exempt from that floor only).
   the supervisor's `git worktree remove --force` call, for sandboxes a finished run named.
 - Deletions are appended to `mr-clean-scratch.log` (untracked). Exit 1 = a named target stayed.
 
+## After-merge sweep (`mr-wt-clean`)
+The tick wrapper runs `mr-wt-clean --apply` after every supervisor session (one `WT-CLEAN ...`
+log line). It removes a slice worktree `<repo>/.claude/worktrees/<slice>` only when the slice has a
+MERGED ledger row, no runner lock, is not in-flight, has no live process inside, is clean and
+unlocked, holds no ignored path outside the regenerable set (`target`, `node_modules`, `dist`, `pkg`,
+test reports, `__pycache__`, the index dirs — a `.env` or local notes keep it) and no
+assume-unchanged/skip-worktree entry, and a merged PR's head contains its HEAD; at most 3 per run,
+unforced `git worktree remove` + `prune`. Each detail line is logged as it happens
+(`mr-wt-clean.log`); an index refresh that would not fit the tick's 900 s timeout waits a run. Worktrees with no ledger row (interactive/operator work) are never touched. The
+worktree's own `.codegraph/` and `.codebase-memory/` indexes are gitignored and go with it. When a
+main checkout's HEAD moved, its CodeGraph index is synced and its cbm index rebuilt. Stray
+unregistered directories and cbm projects whose root is gone are only listed (`WT-CLEAN-STRAY`,
+`WT-CLEAN-ORPHAN-CBM`) for a human. Run it without `--apply` to see what it would do.
+
 ## Health signals (all in `memory/projects/`)
 `.native-supervisor-heartbeat` (fresh = ticks running) · `.native-supervisor-last-success` /
 `-last-failure` · `mr-native-tick.log` (one DECISION/SKIP line per tick; grammar below) · `mr-state.json`
@@ -355,3 +369,14 @@ Decisions and evidence: the harness `docs/DECISIONS.md` (five entries dated 2026
 sanctioned chain-mutex take/heartbeat/reap pair — they agree on one `owner.json` schema so a tick
 never hand-rolls the lock file) · the guard-bash hook (blocks destructive commands incl. the flag
 file; `mr-clean-scratch` is the recursive delete it leaves open) · `supervisor-disable-teeth.sh` (kill-switch selftest) · the tick's flock + chain mutex pair.
+
+## Effort A/B (2026-12-11)
+
+`mr-launch.sh` asks `mr-effort-ab assign` for a fresh launch's effort when the routed effort is
+`high`: an even sha256 of the slice id runs `medium`, an odd one `high`. Resumes, `ci-fix-*`, `rv-*`,
+`close-*`, design/docs slices, slices of unknown type (fail closed), the content tier and the final-attempt Fable escalation are excluded. The arm
+lands on the ATTEMPT line as `EFFORT_ARM=` and once in `mr-effort-ab.jsonl` (untracked). The
+supervisor never picks an arm. A launch can opt out with `"effort_forced": true` in its vars; any
+routed effort other than `high` also counts as forced. The switch, the arm size and the stop rule
+are in `mr-effort-ab.json`; `mr-effort-ab report` prints the comparison and the stop-rule reading
+(pre-registration: `docs/DECISIONS.md`).

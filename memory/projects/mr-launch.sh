@@ -13,10 +13,17 @@
 # first attempt continues that session (its context holds the work in progress) when its transcript
 # is on disk, and falls back to a new session from the brief when it is not or the CLI cannot resume
 # it; the fallback is one line in the pass log (RESUME-FALLBACK / RESUME-FAILED).
+# 2026-12-11 (efficiency audit): every `claude` call carries the headless loadout (CLAUDE_HEADLESS:
+# two code-intel MCP servers, non-game plugins and synced skills off); a fresh launch at the default
+# effort runs at the mr-effort-ab arm (EFFORT_ARM=medium|high|off on every ATTEMPT line).
 # Caller MUST launch detached: setsid bash mr-launch.sh <slice> [model] [effort] & disown
 set -u
 exec 9>&- 2>/dev/null || true   # drop inherited tick-flock fd (prevents lock wedge)
 unset MR_FORCE MR_TICK_DRYRUN MR_OPERATOR_RUN MR_EVENT_SRC 2>/dev/null || true   # operator-forced-ness and its token must NOT propagate to rooted runs or event ticks (pause semantics; fire_event re-sets MR_EVENT_SRC explicitly)
+# A tick runs with auto-memory off (mr-native-tick.sh TICK_ENV) and spawns this wrapper via mr-spawn,
+# so the variable arrives here; builders keep auto-memory ON (they read topic files). fire_event's
+# tick sets it again itself. Pinned by mr-selfcheck (gates-automemory-*).
+unset CLAUDE_CODE_DISABLE_AUTO_MEMORY 2>/dev/null || true
 # lp-gates: MR_SLICE binds a session to its acceptance ledger for the Stop hook. It is
 # PREFIX-SCOPED on each `claude` invocation below and deliberately NOT exported at script scope:
 # fire_event() spawns mr-native-tick.sh with this wrapper's environment, so a script-scope export
@@ -29,6 +36,7 @@ MAX_ATTEMPTS=3
 HARNESS=/home/mdrewt/projects/ai-apps/claude-harness
 PROJDIR="$HARNESS/projects/monster-realm"  # cwd for rooted runs: project-level .claude (31 domain skills, desync-guard, reducer-security-auditor) is only discovered from inside PROJ; harness .claude still inherited via ancestor walk (probe-verified 2026-07-26)
 MEM=$HARNESS/memory/projects
+export MEM   # builders and their lens subagents call $MEM/mr-cg-index (agent defs name it so)
 # lp-00 repo routing. $4 is authoritative (mr-spawn passes it, derived from declared touches via
 # mr-repo-of); absent, fall back to the lock, then to `project` — so a hand-run mr-launch.sh keeps
 # its pre-lp-00 behaviour exactly. RUNDIR is the cwd (and therefore which .claude is discovered);
@@ -66,6 +74,35 @@ toolchain_line(){   # one line after the ATTEMPT=1 marker: what the run's shell 
     printf "node=%s just=%s cargo=%s spacetime=%s" "${n:-none}" "${j:-none}" "${c:-none}" "${s:-none}"' 2>/dev/null)
   echo "TOOLCHAIN ${v:-unresolved} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
 }
+# HEADLESS LOADOUT (efficiency audit 2026-12-11; DECISIONS "Headless runs load only the tools they use"). A rooted run loaded the interactive loadout:
+# the claude.ai connectors, every MCP server in scope (three gitmcp doc servers and the user-scope
+# spacetimedb-docs-v2-6-0: 0 calls across 5 builds, and both serve the wrong SpacetimeDB version),
+# the synced non-game plugins and the synced claude.ai skill listings. Every `claude` invocation
+# below carries "${CLAUDE_HEADLESS[@]}": MCP = only codegraph + codebase-memory-mcp
+# ($MEM/mr-headless-mcp.json); off = every synced plugin (engineering, productivity,
+# cowork-plugin-management, pdf-viewer: no monster-realm use), the built-in plugin-authoring (Claude
+# Code mods) and each synced `anthropic-skills:*` skill (office documents, browsers, art). Kept on:
+# skills (builders call Skill 3-5 times a build), auto-memory (they read topic files), and the other
+# built-in plugins: agents-md loads AGENTS.md, the rules SSOT of both repos; telemetry, privacy,
+# verbs and easel are CLI internals with no listing to save. A piece whose input is missing is left
+# out, so a missing file degrades to the old loadout instead of failing the launch.
+export ENABLE_CLAUDEAI_MCP_SERVERS=false   # the claude.ai connectors; fire_event's tick inherits it and sets it itself
+CLAUDE_HEADLESS=()
+[ -r "$MEM/mr-headless-mcp.json" ] && CLAUDE_HEADLESS+=(--strict-mcp-config --mcp-config "$MEM/mr-headless-mcp.json")
+HEADLESS_SETTINGS=$(/usr/bin/python3 -c '
+import glob, json, os
+home = os.path.expanduser("~")
+plugins = {"%s@synced" % n: False for n in ("engineering", "productivity", "cowork-plugin-management", "pdf-viewer")}
+for m in glob.glob(home + "/.claude/plugins/synced/*/manifest.json"):
+    try:
+        plugins.update({"%s@synced" % p["name"]: False for p in json.load(open(m)).get("plugins", []) if p.get("name")})
+    except Exception:
+        pass
+plugins["cc-plugin-plugin-authoring@builtin"] = False
+off = {"anthropic-skills:" + os.path.basename(os.path.dirname(p)): "off"
+       for p in glob.glob(home + "/.claude/skills/synced/*/*/SKILL.md")}
+print(json.dumps({"enabledPlugins": plugins, "skillOverrides": off}, sort_keys=True, separators=(",", ":")))' 2>/dev/null)
+[ -n "$HEADLESS_SETTINGS" ] && CLAUDE_HEADLESS+=(--settings "$HEADLESS_SETTINGS")
 
 fire_event(){ # $1=src(done|crash) $2=headline
   [ "${MR_NO_EVENT_BRIDGE:-0}" = "1" ] && return 0
@@ -154,6 +191,31 @@ esac
 PHASE=""; PHASES_RUN=0; A_TOTAL=0; PHASE_PENDING=""
 LAUNCH_MODEL="$MODEL"; LAUNCH_EFFORT="$EFFORT"   # a phase starts on these: an escalation is the phase's own
 TIER=$(/usr/bin/python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('tier') or 'routine')" "/tmp/mr_pass_$S.vars.json" 2>/dev/null || echo routine)
+# EFFORT A/B (efficiency audit 2026-12-11; DECISIONS "Builder effort is an A/B experiment"). A FRESH launch at the default
+# effort (`high`) asks for its arm and runs at it; `off` keeps the passed effort. Not asked when the
+# effort was forced: any other effort, or `"effort_forced": true` in the vars. A resume is off: a
+# credit-stop session ($5), a parked worktree (vars resume_block/resume_session) or, decided by the
+# tool, a slice the ledger shows already ran. Every later session of this launch (auto-resume,
+# fallback, phase advance) keeps the effort set here; the final-attempt Fable escalation stays high.
+# EFFORT_ARM ends every ATTEMPT line.
+EFFORT_ARM=off
+if [ "$EFFORT" = high ]; then
+  read -r _forced _resume _vtype < <(/usr/bin/python3 -c '
+import json, re, sys
+try:
+    v = json.load(open(sys.argv[1]))
+    v = v if isinstance(v, dict) else {}
+except Exception:
+    v = {}
+forced = 1 if v.get("effort_forced") is True else 0
+resume = 1 if (sys.argv[2] or v.get("resume_block") or v.get("resume_session")) else 0
+t = re.sub(r"[^a-z-]", "", str(v.get("type") or ""))
+print(forced, resume, t)' "/tmp/mr_pass_$S.vars.json" "${5:-}" 2>/dev/null)
+  if [ "${_forced:-0}" = 0 ]; then
+    _arm=$(timeout 30 "$MEM/mr-effort-ab" assign --slice "$S" --tier "$TIER" --type "${_vtype:-}" --resume "${_resume:-1}" --repo "$REPO" 2>/dev/null | head -1)
+    case "$_arm" in medium|high) EFFORT_ARM="$_arm"; EFFORT="$_arm"; LAUNCH_EFFORT="$_arm" ;; esac
+  fi
+fi
 ARM=$(timeout 30 "$MEM/mr-phase-ab" assign --slice "$S" --repo "$REPO" --tier "$TIER" 2>/dev/null | head -1)
 case "$ARM" in phased|control) : ;; *) ARM=off ;; esac
 if [ "$ARM" = phased ]; then
@@ -208,11 +270,11 @@ model_fallback() {
   record_session
   FELL_BACK=1; from="$MODEL"; MODEL="$fb"
   sid=$(grep -ao '"session_id":"[^"]*"' "$L" | tail -1 | cut -d'"' -f4)
-  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT FALLBACK-FROM=$from session=${sid:-none} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT FALLBACK-FROM=$from session=${sid:-none} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) EFFORT_ARM=$EFFORT_ARM" >>"$L"
   pos=$(stat -c %s "$L" 2>/dev/null || echo 0)
   if [ -n "$sid" ]; then
     P="The ${scope} usage limit refused this session (the CLI said to switch models). Under the operator's fallback rule it now continues on ${MODEL} at the same tier and effort; nothing about your task changed. Re-verify the worktree and branch state (git status, git log) — the step that was cut off may be half-done — then continue the brief from where you left off. Terminal state is unchanged: PR OPEN with local ci green; NEVER run gh pr merge (supervisor-only).$(resume_note)"
-    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions --resume "$sid" \
+    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" --resume "$sid" \
       -p "$P $MASTER_RULE" \
       --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>>"$E"
     RC=$?
@@ -222,7 +284,7 @@ model_fallback() {
     fi
   fi
   if [ -z "$sid" ]; then
-    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions -p "$(new_prompt)" \
+    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" -p "$(new_prompt)" \
       --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>>"$E"
     RC=$?
   fi
@@ -245,10 +307,10 @@ if [ -n "$RSID" ] && [ ! -s "$HOME/.claude/projects/$(printf '%s' "$RUNDIR" | se
 fi
 if [ -n "$RSID" ]; then
   PRIOR=$("$MEM/mr-cost-sum" --session "$RSID" 2>/dev/null); case "$PRIOR" in ''|-) PRIOR=0 ;; esac
-  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT REPO=$REPO RUNDIR=$RUNDIR PRREPO=$PRREPO RESUME=$RSID PRIOR=$PRIOR${PHASE:+ PHASE=$PHASE} ARM=$ARM TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT REPO=$REPO RUNDIR=$RUNDIR PRREPO=$PRREPO RESUME=$RSID PRIOR=$PRIOR${PHASE:+ PHASE=$PHASE} ARM=$ARM TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) EFFORT_ARM=$EFFORT_ARM" >>"$L"
   toolchain_line; TC_DONE=1
   P="Your session was stopped by a usage limit, not by a failure, and the limit has reset. Stop flags are cleared. Re-verify the worktree and branch state (git status, git log) — uncommitted changes are from the step that was cut off — then continue the brief from where you left off. Terminal state is unchanged: PR OPEN with local ci green; NEVER run gh pr merge (supervisor-only).$(resume_note)"
-  ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions --resume "$RSID" \
+  ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" --resume "$RSID" \
     -p "$P $MASTER_RULE" \
     --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>"$E"
   RC=$?
@@ -259,11 +321,11 @@ if [ -n "$RSID" ]; then
   fi
 fi
 if [ -z "$RSID" ]; then
-echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT REPO=$REPO RUNDIR=$RUNDIR PRREPO=$PRREPO${PHASE:+ PHASE=$PHASE} ARM=$ARM TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT REPO=$REPO RUNDIR=$RUNDIR PRREPO=$PRREPO${PHASE:+ PHASE=$PHASE} ARM=$ARM TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) EFFORT_ARM=$EFFORT_ARM" >>"$L"
 [ "${TC_DONE:-0}" = 1 ] || { toolchain_line; TC_DONE=1; }
 [ -n "$RSID_WHY" ] && echo "RESUME-FALLBACK $RSID_WHY — this is a new session from the brief TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
 start_phase
-( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions -p "$(new_prompt)" \
+( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" -p "$(new_prompt)" \
   --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>"$E"
 RC=$?
 fi
@@ -307,8 +369,8 @@ while [ "$A" -lt "$MAX_ATTEMPTS" ] \
   SID=$(grep -o '"session_id":"[^"]*"' "$L" | tail -1 | cut -d'"' -f4)
   [ -n "$SID" ] || break
   { [ -f "/tmp/mr_stop_$S" ] || [ -f /tmp/mr_stop_all ]; } && break   # mechanical gate before EVERY spawn (cost-watch review cond i)
-  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
-  ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions --resume "$SID" \
+  echo "ATTEMPT=$A MODEL=$MODEL EFFORT=$EFFORT TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) EFFORT_ARM=$EFFORT_ARM" >>"$L"
+  ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" --resume "$SID" \
     -p "$P $MASTER_RULE" \
     --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>>"$E"
   RC=$?
@@ -330,9 +392,9 @@ if [ "$ARM" = phased ] && [ "$RC" -eq 0 ] && [ "$PHASES_RUN" -lt 2 ] \
     else
       A_TOTAL=$((A_TOTAL + A)); A=1; PHASE="$NEXT"; PHASES_RUN=$((PHASES_RUN + 1))
       EFFORT="$LAUNCH_EFFORT"; [ "$FELL_BACK" = 1 ] || MODEL="$LAUNCH_MODEL"
-      echo "ATTEMPT=$A PHASE=$PHASE MODEL=$MODEL EFFORT=$EFFORT TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
+      echo "ATTEMPT=$A PHASE=$PHASE MODEL=$MODEL EFFORT=$EFFORT TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) EFFORT_ARM=$EFFORT_ARM" >>"$L"
       start_phase
-      ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions -p "$(new_prompt)" \
+      ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" claude --model "$MODEL" --effort "$EFFORT" --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" -p "$(new_prompt)" \
         --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>>"$E"
       RC=$?
       model_fallback
@@ -354,7 +416,7 @@ if grep -q "cost-cap" "/tmp/mr_stop_$S.reason" 2>/dev/null && [ "$RC" -ne 0 ] &&
   if [ -n "$WSID" ]; then
     echo "COST-CAP-WRAP start TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
     WRAPP="Cost-cap shutdown ($ACT). Do NOT start new work, new scope, or ANY new subagents (the stop flag is active and stays active). If .git/index.lock is stale in the worktree, remove it. Commit all WIP on the slice branch as wip($S): cost-cap park, push the branch, then write the handoff (mr-record handoff): state of work, exactly what remains, and the SIZING LESSON — why this slice exceeded its cap. Any local-model summary you include must be labeled UNVERIFIED advisory. Then stop. NEVER run gh pr merge."
-    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" timeout 900 claude --model "$MODEL" --effort low --dangerously-skip-permissions --resume "$WSID" -p "$WRAPP" \
+    ( cd "$RUNDIR" && PATH="$RUN_PATH" MR_PHASE="$PHASE" MR_PHASE_T0="$(date +%s)" MR_SLICE="$S" timeout 900 claude --model "$MODEL" --effort low --dangerously-skip-permissions "${CLAUDE_HEADLESS[@]}" --resume "$WSID" -p "$WRAPP" \
       --add-dir "$OTHERDIR" --output-format stream-json --verbose ) </dev/null >>"$L" 2>>"$E" || true
     echo "COST-CAP-WRAP end rc=$? TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
   fi

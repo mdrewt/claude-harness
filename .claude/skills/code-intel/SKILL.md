@@ -3,128 +3,145 @@ name: code-intel
 description: Route code-intelligence queries between CodeGraph and codebase-memory-mcp. Triggers on: who calls / callers of / blast radius / impact analysis, what does X call, trace the call chain, show dependencies, dead code, complexity hotspots, explore or understand the codebase, graph query syntax (Cypher, search_graph, codegraph explore), read a symbol's source, code intelligence tools.
 ---
 
-# Code intelligence — routing CodeGraph + codebase-memory-mcp
+# Code intelligence: CodeGraph (CG) + codebase-memory-mcp (cbm)
 
-Two graph indexes cover this workspace. **Neither is "the first tool" — route by
-question type.** Both beat grep on round-trips for symbol-anchored questions; both
-are wrong for architecture roles and dead code. Doctrine below is grounded in a
-10-question ground-truth eval on monster-realm (2026-07-31 ground-truth run).
+Graph tools FIRST for code navigation; Read/Grep are the fallbacks named below.
+Ask with symbol names, never natural-language questions (keyword retrieval
+returns plausible wrong symbols). This overrides both vendors' "call FIRST for
+any question" banners. (Harness `docs/DECISIONS.md`: "Code intelligence goes to
+the graphs first, by question type, across BOTH graphs".)
 
-**Vendor-voice rule:** codegraph's own MCP server instructions and tool description
-("PRIMARY TOOL — call FIRST for almost any question", natural-language and
-architecture examples, "don't delegate") **overstate**. This table overrides them,
-as it overrides the cbm banner if you ever see one.
+| Repo | CodeGraph | cbm `project` slug (exact: `monster-realm` fails) |
+|---|---|---|
+| harness | code/scripts, no markdown | `home-mdrewt-projects-ai-apps-claude-harness` (markdown as Sections) |
+| monster-realm | `.codegraph/` = canonical master | `home-mdrewt-projects-ai-apps-claude-harness-projects-monster-realm` |
+| slice worktree | seed its own (below) | its own, once it has a diff: `$MEM/mr-cg-index --cbm <wt>` (below); shell only |
+| other subprojects | not indexed: Read/Grep | not indexed: Read/Grep |
 
-## Index coverage (verify: `codegraph status <path>` · `codebase-memory-mcp cli list_projects '{}'`)
+Docs and decisions: the repo's `docs/DECISIONS.md` and `ARCHITECTURE.md` (harness:
+`AGENTS.md` → `docs/routing.md`) first; full-text doc search is cbm Sections.
 
-| Repo | CodeGraph | codebase-memory-mcp (`project` slug) |
-|------|-----------|--------------------------------------|
-| harness root | yes — code/scripts only, **no markdown** | yes — `home-mdrewt-projects-ai-apps-claude-harness` (markdown indexed as Section nodes → memory/specs/docs searchable) |
-| projects/monster-realm | yes (`projects/monster-realm/.codegraph`) | yes — `home-mdrewt-projects-ai-apps-claude-harness-projects-monster-realm` |
-| other subprojects (pokemon-mmo, realm-generator*, gate-*) | no | no (index on demand at the canonical path) |
+## Slice worktrees
 
-## Routing table
+`$MEM` = `~/.claude/harness/memory/projects` (loop builds export it; elsewhere set
+it or spell the path).
+
+1. Right after `git worktree add`: `$MEM/mr-cg-index <worktree>` (copies the
+   canonical index in and syncs, ~3 s).
+2. After each edit batch, and before dispatching a subagent that will query:
+   `codegraph sync <worktree>` (~1 s).
+3. Query with `-p <worktree>` (CLI) or `projectPath: "<worktree>"` (MCP); a
+   subagent uses the worktree path its brief names.
+
+**Seeded** = `<worktree>/.codegraph/codegraph.db` exists (Glob or `test -s`);
+the directory alone proves nothing (the harness tracks `.codegraph/.gitignore`).
+**Trap:** an unseeded worktree silently answers from the nearest index above it,
+the canonical master, so answers about the slice's own code are stale with no
+error. Not seeded: seed it; no worktree named, or `mr-cg-index` printed any
+`CG-INDEX-*` line but SEEDED/PRESENT: Read/Grep for the slice's code, and a builder names that in
+the PR's `not-verified:`.
+
+**cbm in a worktree: the diff decides.** Until the slice has changed code, the
+canonical cbm index (refreshed by `mr-wt-clean` in the tick where the main
+checkout advances) is the
+slice's code. Once it has, and before the review/lens batch of a code slice,
+build the worktree's own: `$MEM/mr-cg-index --cbm <worktree>` (~5 s, no tokens;
+`CBM-INDEX-OK ... project=<slug>`). Query it from a shell with
+`$MEM/mr-cg-index --cbm-query <worktree> <tool> --flag value ...` (it adds
+`--project`); re-run `--cbm` after an edit batch, because CLI indexing is not
+watched. The index lives in the worktree's gitignored `.codebase-memory/` and is
+deleted with the worktree. The session's cbm MCP tools read only the shared
+store, so an MCP-only subagent gets the worktree's CodeGraph plus canonical cbm,
+and names that limit when a caller list matters. Never point MCP
+`index_repository` at a worktree: that writes the shared store, and
+`delete_project` is denied to agents. `CBM-QUERY-NO-INDEX` means no index was
+built: a builder builds one; a lens subagent uses canonical cbm and says so.
+`CBM-INDEX-FAILED`/`REFUSED`: canonical cbm + the worktree's CodeGraph + Grep,
+named in `not-verified:` — never a silent fallback, never a retry loop.
+
+## Routing
 
 | Question | Route |
-|----------|-------|
-| Read/understand symbol X + neighborhood | CodeGraph: `codegraph node X` (best single call: source + calls + called-by) or `codegraph explore "<symbol bag>"` — verbatim line-numbered source, Edit-safe |
-| Who calls X? / blast radius | **Union BOTH graphs**: cbm `query_graph` Cypher callers **+** `codegraph callers X -l 50`. CG verifiably misses Rust qualified-path calls (`game_core::f(...)`); cbm's 0.8.1 index dropped cross-module edges until the 0.9.0 rebuild fixed them — the union is cheap insurance against either side regressing. **Additionally grep** when X can be invoked dynamically — TS callbacks / `on*` properties / DI closures / e2e `window` hooks / Rust trait objects — both graphs are blind there |
-| What does X call (pipeline orientation) | `codegraph callees X` or cbm Cypher (both verified accurate) |
-| Text/content search | cbm `search_code` (grep + graph dedup, definitions ranked first) or plain Grep |
-| Complexity / hot-path metrics | cbm `query_graph` on Function props (`complexity`, `linear_scan_in_loop`, …) — **always** filter `NOT f.file_path CONTAINS 'pixi.min'` and `NOT ... '.claude/worktrees'` |
-| Docs/specs/decisions | Per-repo decision docs first (monster-realm: `docs/DECISIONS.md` + `ARCHITECTURE.md`; harness: `AGENTS.md` → `docs/routing.md`; domain research: `docs/research/INDEX.md` + `/consult`). Full-text doc search: cbm Sections. CodeGraph indexes **no markdown** |
-| Architecture roles / module map | Read `AGENTS.md` / `ARCHITECTURE.md`. Do **not** use either tool's architecture output (cbm's is pixi.min/worktree-polluted; CG's is keyword flail) |
-| Dead code | **Neither** (100% false-positive rate on dynamic dispatch). Use compiler/coverage tooling |
-| Natural-language "how does X work" | Don't ask either graph a question. Find symbol names first — Grep keywords, or cbm `search_graph {"query":"..."}` (BM25) to convert words → candidate symbols (expect noise, ignore ranking) — then symbol-bag |
+|---|---|
+| Read symbol X | shell: `codegraph node X -p <wt>`; no shell: MCP `codegraph_node` (`symbol`, `includeCode: true`, `projectPath`), else `codegraph_explore` with a symbol bag, `maxFiles` 1–3 |
+| Who calls X / blast radius | UNION of CG callers (`codegraph callers X -l 50 -p <wt>`, or MCP `codegraph_callers` with `limit: 50`) and cbm Cypher callers, plus Grep when X can be invoked dynamically (TS callbacks, `on*` props, DI closures, e2e `window` hooks, trait objects) |
+| What X calls | `codegraph callees X -p <wt>` / MCP `codegraph_callees` |
+| File outline | `codegraph node -f <file> --symbols-only -p <wt>` |
+| Text search | cbm `search_code` or Grep |
+| Words to symbol names | Grep, or cbm `search_graph {query}` (BM25, noisy), then a symbol bag |
+| Complexity metrics | cbm `query_graph` on Function props; exclude `pixi.min` and `.claude/worktrees` paths |
+| Architecture roles, dead code | neither graph: read `AGENTS.md`/`ARCHITECTURE.md`; compiler/coverage tooling |
 
-## Freshness (wrong-answer prevention — read before trusting results)
+MCP `codegraph_node`/`callers`/`callees` are served only where the server runs
+with `CODEGRAPH_MCP_TOOLS` (headless builds: `$MEM/mr-headless-mcp.json`);
+interactive sessions serve `codegraph_explore` alone. There, no-shell callers =
+explore's call path and blast radius UNION cbm Cypher callers (+ Grep): explore's
+blast-radius list is not exhaustive.
 
-- **CodeGraph:** the file watcher lives ONLY in the per-project MCP daemon
-  (`serve --mcp`, spawned for the session's own root). **Cross-project queries
-  (`projectPath` to another repo) and CLI-only workflows read an unwatched
-  index** — run `codegraph status <abs-path>` first (it reports Pending Changes
-  reliably) and `codegraph sync <abs-path>` if pending (~36 ms/file).
-- **codebase-memory-mcp (0.9.0):** treat the graph as a snapshot. The 0.9.0
-  `auto_watch=true` watcher lives only in a resident MCP server process —
-  verified 2026-07-31 that CLI one-shots still serve stale data ≥16 s after an
-  edit, so the discipline is unchanged: `detect_changes` probes dirtiness
-  (10 ms); re-index is cheap and incremental (`index_repository`). **Never
-  trust `get_code_snippet` or line numbers after local edits without
-  re-indexing** — it silently applies stale line ranges to the live file and
-  returns skewed source.
-- **Both graphs track the canonical checkout.** For a pinned review clone,
-  an older SHA, or a `.claude/worktrees/<slice>` tree: use Read/Grep only.
-  Never index worktree paths (pollutes the cache; build-loop doctrine).
+Read/Grep are the fallback for: non-indexed content (markdown, configs, RON,
+fixtures, generated bindings), dynamic dispatch, a graph error or empty result,
+and a narrow line range after a graph pointed there.
 
-## Inline vs subagent (payload-aware)
+Why the union: the two graphs' extractors disagree at the edges. CodeGraph
+1.6.7 now finds Rust qualified-path callers (`game_core::f(...)`: re-measured
+2026-12-11 on `is_deletion_due`, `pvp_forfeit_outcome`), which was the original
+reason; keep the union until a ground-truth re-run shows one graph alone is
+complete.
 
-Inline in the main session: the **compact** calls — cbm `query_graph` /
-`get_code_snippet` (0.25–2 KB), `codegraph node` / `callers` / `callees`
-(0.2–4 KB), or ONE capped `codegraph explore --max-files 2..4` when it replaces
-Reads you'd otherwise do. Survey-shaped work, repeated uncapped explores
-(13–27 KB each, ~half padding), or cbm `search_graph`/`get_architecture` dumps
-(32–113 KB) → `researcher` subagent (it has graph tools).
+## Payload
 
-## Call syntax (verified against live tools)
+- `explore` output is padded with blast-radius noise (one symbol at
+  `--max-files 1`: 11.5 KB). Prefer `node`/`callers`/`callees`, CLI or MCP
+  (0.2–4 KB); explores take a symbol bag and `maxFiles` 1–3.
+- Never run an uncapped or survey-shaped explore inline, nor cbm
+  `get_architecture` dumps or `search_graph` raised past its default output
+  cap: hand surveys to a `researcher`.
 
-CodeGraph CLI (from repo dir, or pass the path):
+## Commands (verified: codegraph 1.6.7, cbm 0.13.0)
+
 ```
-codegraph node <symbol>                  # source + calls + called-by (ambiguity handled)
-codegraph node -f <file> [--symbols-only]# file read w/ line numbers | cheap outline
-codegraph explore "<symbol bag>" [--max-files N] [-p <path>]
-codegraph callers <symbol> -l 50         # ALWAYS -l 50: default 20 truncates silently
-codegraph callees <symbol>
-codegraph status [path] / sync [path] / files / query <term> [-k kind]
+codegraph node <sym> [-f <file>] -p <path>      # source + calls + called-by
+codegraph node -f <file> [--offset N --limit N | --symbols-only] -p <path>
+codegraph callers <sym> -l 50 -p <path>         # ALWAYS -l 50: default 20 truncates silently
+codegraph callees <sym> -p <path>
+codegraph explore "<sym bag>" --max-files 2 -p <path>
+codegraph status <path> | codegraph sync <path>
+S=home-mdrewt-projects-ai-apps-claude-harness-projects-monster-realm
+codebase-memory-mcp cli query_graph --project $S --query 'MATCH (c)-[:CALLS]->(f:Function {name: "X"}) RETURN c.name, c.file_path'
+codebase-memory-mcp cli search_code --project $S --pattern '<text>' --path-filter '^server-module/' --limit 5   # literal; a regex needs --regex true
+codebase-memory-mcp cli get_code_snippet --project $S --qualified-name <qn>
+codebase-memory-mcp cli trace_path --project $S --function-name <name> --direction inbound --depth 3
+codebase-memory-mcp cli index_status --project $S         # indexed_at = snapshot time
+codebase-memory-mcp cli detect_changes --project $S --scope files   # checkout vs its base branch
+$MEM/mr-cg-index --cbm <wt>                                # the worktree's own cbm index (~5 s)
+$MEM/mr-cg-index --cbm-query <wt> query_graph --query '<cypher>'   # read tools only, --project added
 ```
-MCP: `codegraph_explore {query, maxFiles, projectPath}` — **always pass
-`projectPath` when the target repo ≠ session root** (otherwise it silently
-answers "No relevant code found" from the wrong index).
+MCP tools take the same arguments as JSON (snake_case). cbm CLI: a call can
+stall: timeout ≥ 60 s, retry a stall. Errors go to stderr; never `2>/dev/null`.
+An ambiguous short name returns `suggestions`: pick a `qualified_name`.
 
-codebase-memory-mcp (CLI one-shots ≡ MCP, byte-identical output; `project` slug
-REQUIRED on every query — get it from `list_projects`):
-```
-codebase-memory-mcp cli list_projects '{}'
-codebase-memory-mcp cli query_graph '{"project":"<slug>","query":"MATCH (c)-[:CALLS]->(f:Function {name: \"X\"}) RETURN c.name, c.file_path"}'
-codebase-memory-mcp cli get_code_snippet '{"project":"<slug>","qualified_name":"<qn-or-unique-short-name>"}'
-codebase-memory-mcp cli search_code '{"project":"<slug>","pattern":"<regex>","limit":5,"path_filter":"^server-module/"}'
-codebase-memory-mcp cli trace_path '{"project":"<slug>","function_name":"<exact>","mode":"calls","direction":"inbound","depth":3}'
-codebase-memory-mcp cli detect_changes '{"project":"<slug>"}'
-codebase-memory-mcp cli index_repository '{"repo_path":"/abs/canonical/path"}'
-```
-Latency: warm 5–90 ms. **First cbm CLI call of a session can take ~40 s** (cold
-start), and rare ~40 s MID-session stalls occur too (daemon contention) — keep
-a generous timeout (≥ 60 s) on every cbm CLI call and treat a stall as
-retryable, not tool failure. Errors go to stderr; don't `2>/dev/null` or empty
-stdout looks like success. 0.9.0 prints a stderr deprecation warning for the
-raw-JSON arg form above (still works, clean JSON on stdout — not an error; a
-future release moves to flags/stdin).
+## Freshness and safety
 
-## Safety
-
-- `delete_project` is deny-listed at user level and excluded from allowlists —
-  deletion is manual, with a human-visible reason (see `security` skill's
-  no-wildcard-allowlist rule; rooted runs bypass permissions, so this doctrine
-  is the protection there).
-- Re-index only canonical checkouts, post-merge (never worktrees; never mid-edit
-  as a "fix" for weird results — diagnose staleness with `detect_changes` first).
-- cbm `auto_index` is set `false` (it indexed whatever cwd the MCP server
-  inherited — that's how `/mnt/c/WINDOWS/system32` got indexed). Freshness is
-  explicit and session-owned: probe at run start (`detect_changes` /
-  `codegraph status`), re-index post-merge (build-loop step 10). No automatic
-  mechanism keeps cbm fresh.
+- cbm is a snapshot: never trust `get_code_snippet` or line numbers for a file
+  edited since its index (stale ranges are applied to the live file silently).
+  The canonical checkouts are re-indexed by `mr-wt-clean` once their HEAD moves; a
+  worktree only via `mr-cg-index --cbm`. `delete_project` is denied to agents,
+  so never `index_repository` a worktree, scratch or `/tmp` path into the shared
+  store.
+- CG's file watcher lives only in a session's own MCP daemon; CLI and
+  `projectPath` reads are unwatched: `codegraph status` shows pending changes,
+  `codegraph sync` clears them. On an "edited since the last index sync" banner,
+  Read the files it lists.
+- Pinned review clones and older SHAs have no index: graphs may locate
+  candidate symbols in the canonical checkout; cite only what you Read in the clone.
 
 ## Gotchas
 
-- **CG blast radius asserts "1 caller / no covering tests" yet callers exist** → qualified-path Rust calls (`game_core::f(...)`) aren't resolved as CALLS edges. **Avoid:** never trust single-graph caller lists; union per routing table.
-- **CG `callers` list looks complete but misses the production caller** → silent default `-l 20` truncation. **Avoid:** always `-l 50`.
-- **CG NL question returns plausible-looking wrong symbols (even fabricated flows)** → keyword retrieval, not semantic. **Avoid:** symbol-bag queries only.
-- **cbm results polluted by minified symbols** → the indexed `pixi.min.mjs` vendor bundle (4k+ nodes) skews BM25 ranking, degree hubs, and architecture output. 0.9.0's `trace_path` now refuses ambiguous short names (returns suggestions), which mitigates the worst collision-callee garbage — still use qualified names + path filters.
-- **cbm `search_graph` with a text `query` ignores `max_degree`/filters silently** → BM25 mode overrides structural filters. **Avoid:** don't combine; use `query_graph` for structural precision.
-- **Three pattern syntaxes:** `search_graph` `name_pattern`/`qn_pattern` = regex, `file_pattern` = **glob** (regex silently returns 0); `search_code` `path_filter` = regex, `file_pattern` = glob. **Avoid:** check which param you're using.
-- **cbm `search_graph` `direction` param accepted but inert** → not in the real schema. **Avoid:** fan-in/fan-out via `query_graph` Cypher.
-- **Grep/Glob hook injects symbols from the wrong repo** → the cbm PreToolUse augmenter resolves the project from **cwd**, not the searched path. **Avoid:** ignore injected symbols whose repo ≠ the path you grepped.
-- **`{"error":"project not found"}` with a correct-looking name** → query tools need the exact `list_projects` slug; there is no cwd resolution in 0.8.1. (Promoted from wsl-harness-exec.)
-- **cbm answers reflect old code with no error** → snapshot staleness (0.9.0's auto_watch only helps a resident MCP server, never CLI one-shots — verified). **Avoid:** `detect_changes` probe; re-index post-merge; never trust snippets on a dirty tree.
-- **`manage_adr` is NOT the repo's ADRs** → it's the tool's own per-project memo inside the index db (`adr_present:false` despite the repo's real decision docs); its `sections` filter on get is ignored.
-- **`ingest_traces` accepts and discards** → unimplemented stub. Don't build on it.
-- **Vendor updates resurrect stale doctrine** → `codebase-memory-mcp install`/`update` re-adds its SessionStart banner + rewrites its skill; `codegraph install --refresh`/upgrade restores its settings wildcard and may rewrite `~/.claude/CLAUDE.md`. **Avoid:** run `just setup-claude --check` after any vendor install/update — it fails on all four resurrection modes (banner re-registration, skill-marker loss, codegraph wildcard return, routing-note loss).
+- `project not found`: wrong slug; use the table's (`list_projects`).
+- `search_graph`: `name_pattern` is a regex (anchor `^Name$`); `file_pattern` is
+  a glob, and without a wildcard a path substring; a text `query` honours
+  `label`/`file_pattern` (0.13.0). Use `query_graph` for structure.
+- cbm's vendor hooks are retired; if one injects symbols (it resolves the
+  project from cwd), that is vendor drift: run `just setup-claude --check`.
+- A vendor install/update resurrects its banner or skill: run
+  `just setup-claude --check`.

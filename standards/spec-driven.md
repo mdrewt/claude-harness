@@ -54,7 +54,12 @@ optional. Omit empty sections — never fill with filler.
 - No implementation task starts without an accepted spec + acceptance criteria.
 - Tasks are small slices: a feature slice is one mergeable behavior; a refactor
   slice is one mergeable structural change with behavior unchanged (§Refactor
-  slices).
+  slices). Every slice states its size at the end of its type line,
+  `type: … · tier: … · size: S|M|L`, and its author sets `tier:` from the size
+  by `docs/routing.md` §Model; the launcher uses `tier:` as written. A design
+  slice and an interface or ownership refactor are `hard` and a docs slice
+  `routine` whatever the size; a move refactor is `routine` unless its size is
+  M or L. A slice with no `size:` is routed by the surface it touches.
 - Acceptance criteria are the source for the `tester` subagent's tests.
 - A slice that adds an interface another slice, its own tests or the client calls
   states that contract in its section (names, signatures, data shapes): the tests
@@ -117,8 +122,9 @@ is genuinely better, and says so.
 A refactor slice changes where code lives or how modules reach each other, and
 nothing a user or a caller can observe. Its spec section carries, beside
 `touches:`, the line `type: refactor · tier: routine` (a move) or
-`type: refactor · tier: hard` (an interface or ownership change); `tier:` is
-the routing tier its launcher uses. Its PR title is
+`type: refactor · tier: hard` (an interface or ownership change), ending
+`· size: S|M|L` (§Rules); `tier:` is the routing tier its launcher uses (an
+interface or ownership change is hard whatever the size, a move by its size). Its PR title is
 `refactor(<scope>): <slice id> — <what moved>`, so the squash subject on the
 default branch identifies it. How it is verified is `testing-tdd.md`
 §Behavior-preserving changes.
@@ -176,7 +182,8 @@ until the first slice built on it merges. It is for a question several slices
 depend on or where sound designs differ; a choice that affects one small move
 is one line in that slice's spec section.
 
-A design slice is marked `type: design · tier: hard`. It changes no code, so it
+A design slice is marked `type: design · tier: hard` (hard whatever its
+`size:`). It changes no code, so it
 has no red run, no tester and `moved-tests: none`. Its `touches:` are
 `docs/DECISIONS.md` and one plan file, `docs/refactors/<topic>.md`. It reads
 the affected code in full and has a `judge` score at least two alternatives,

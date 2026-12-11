@@ -1,0 +1,619 @@
+#!/usr/bin/python3
+''''exec /usr/bin/python3 "$0" "$@" # '''
+# ^ POLYGLOT INTERPRETER GUARD (lp-11a). `bash <this file>` would otherwise interpret the python
+# source as shell and EXECUTE any backticked prose in it as commands. Python reads this line as a
+# no-op string; sh/bash re-execs the file under python3. Statically enforced by mr-selfcheck.
+"""mr-effort-ab — the builder-effort experiment (medium vs high): assignment and report.
+
+WHY (efficiency audit 2026-12-11; DECISIONS "Builder effort is an A/B experiment", operator-approved, pre-registered)
+-------------------------------------------------------------------------------
+Every builder main session runs at effort high. Whether medium builds the same slices as well for
+less credit is measured, not assumed: fresh launches of the hard (fable) and routine (opus) tiers
+get an arm chosen from the slice id alone, so the split is deterministic and cannot be steered.
+
+POPULATION
+  Builder MAIN sessions only (subagent effort is unchanged), fresh launches only. Off (the passed
+  effort is kept) for: a resume of any kind (`--resume 1`: credit-stop session, parked worktree,
+  or a slice the ledger shows already ran — a relaunch after a failure or park), `ci-fix-*`,
+  `rv-*` residual reviews, `close-*` milestone closes, a `type:` that is not a building type
+  (INCLUDE_TYPES; design and docs are out, and so is an UNKNOWN type: no `--type` and no spec
+  section or `type:` line for the slice, e.g. a harness slice specced elsewhere — fail closed), any
+  tier but hard/routine (content already runs medium), an arm whose tier is full, the window
+  closed, or the switch off. The wrapper's final-attempt escalation to
+  Fable is always high and never asks. mr-launch.sh asks only when the passed effort is the
+  default `high` and the vars do not carry `"effort_forced": true`.
+ARM
+  sha256(slice id) even -> medium, odd -> high. Recorded once per slice (the first fresh launch);
+  every later launch of that slice is a relaunch and runs off, and its cost still counts toward the
+  slice's arm (intent to treat).
+STOP RULE (pre-registered)
+  Per tier: `per_arm_target` (10) slices per arm, or `max_days` (21) after `started_utc`, whichever
+  first; then assignment stops. Adopt medium for a tier when its mean cost per slice is at least
+  `adopt_if_cost_lower_pct` (10) % below high's AND no quality metric is worse (mean attempts,
+  park rate, mr-audit FLAGGED rate, follow-up rate); otherwise revert to high. A follow-up is a
+  ci-fix-* run whose ledger notes name the slice, or a residual filed against it (another source's
+  row naming it, first disclosed after its merge) or reopened (a row it closed going back to open),
+  within `followup_days` (7) of its merge; mr-residuals.jsonl is append-only, last row per id wins.
+  UNMEASURED: lens BLOCKER/MAJOR counts are never recorded mechanically (read the PRs' Lenses
+  sections), and the residual half of the follow-up metric when mr-residuals.jsonl is unreadable.
+  While any pre-registered metric is UNMEASURED the report will not print ADOPT-MEDIUM: it prints
+  HOLD-ADOPT-MEDIUM until it is re-run with `--accept-unmeasured` after the reading by hand.
+
+STATE
+  mr-effort-ab.json   (tracked)  {enabled, started_utc, per_arm_target, max_days,
+                                  adopt_if_cost_lower_pct, followup_days}; `enabled` is the kill switch
+  mr-effort-ab.jsonl  (gitignored, append-only) one `assign` row per slice, plus the runtime
+                      switch rows `disabled`/`enabled` (`disable`/`enable` below): the experiment
+                      is OFF while the config says enabled=false OR the newest switch row is
+                      `disabled`, so flipping it never dirties the tracked config. `enable` only
+                      undoes a runtime `disable`; it cannot turn on what the config has off.
+  Reads: monster-realm-usage-ledger.jsonl (mixed schemas; every cost-carrying row of the slice at
+  or after its assignment is its spend: FINISHED/CRASHED session rows and CORRECTION rows),
+  mr-residuals.jsonl (follow-ups) and the spec corpus for a slice's `type:`.
+
+COMMANDS (always rc 0 except --selftest failures; `assign` prints `off` on any error)
+  assign --slice S --tier T [--type Y] --resume 0|1 [--repo R]  -> medium | high | off
+         (flock; --type empty or absent: read from the slice's spec section)
+  report [--json] [--accept-unmeasured]
+                    per tier per arm (pooled, then split by repo: project / harness): n, merged,
+                    mean/median cost, attempts, launches, park rate, FLAGGED rate, follow-ups;
+                    the UNMEASURED metrics; then the stop-rule status per tier (pooled)
+  disable [--reason T] | enable    the runtime kill switch (a row in the jsonl)
+  --selftest
+"""
+import datetime
+import fcntl
+import glob
+import hashlib
+import json
+import os
+import re
+import statistics
+import sys
+import tempfile
+import time
+
+# SELF-LOCATING (like mr-phase-ab): state lives beside the copy that runs.
+MEM = os.path.dirname(os.path.realpath(os.path.abspath(__file__)))
+SPECS = os.path.join(os.path.dirname(os.path.dirname(MEM)), "specs", "monster-realm-v2")
+SLICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+TIERS = ("hard", "routine")
+ARMS = ("medium", "high")
+EXCLUDE_PREFIX = ("ci-fix-", "rv-", "close-")
+# The building types in the spec corpus. Anything else, design/docs included, is off, and so is an
+# unknown (empty) type: a slice the experiment cannot classify is never put in it.
+INCLUDE_TYPES = ("feature", "refactor", "fix", "renames", "test", "perf")
+RAN = ("FINISHED", "CRASHED", "PARKED")
+DEFAULT_CFG = {"enabled": False, "started_utc": "", "per_arm_target": 10, "max_days": 21,
+               "adopt_if_cost_lower_pct": 10, "followup_days": 7}
+
+
+def now():
+    try:
+        return float(os.environ["MR_EFFORT_AB_NOW"])
+    except (KeyError, ValueError):
+        return time.time()
+
+
+def iso(e):
+    return datetime.datetime.fromtimestamp(e, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def epoch(s):
+    try:
+        return datetime.datetime.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except Exception:
+        return None
+
+
+def arm_of(slice_):
+    """The deterministic arm: sha256 of the slice id, even -> medium, odd -> high."""
+    return "medium" if int(hashlib.sha256(slice_.encode()).hexdigest(), 16) % 2 == 0 else "high"
+
+
+class Ctx:
+    def __init__(self, mem=MEM, specs=SPECS):
+        self.mem, self.specs = mem, specs
+        self.cfg_path = os.path.join(mem, "mr-effort-ab.json")
+        self.rows_path = os.path.join(mem, "mr-effort-ab.jsonl")
+
+    def cfg(self):
+        try:
+            c = json.load(open(self.cfg_path))
+            return dict(DEFAULT_CFG, **(c if isinstance(c, dict) else {}))
+        except Exception:
+            return dict(DEFAULT_CFG)
+
+    def rows(self):
+        out = []
+        try:
+            for line in open(self.rows_path, errors="replace"):
+                try:
+                    r = json.loads(line)
+                    if isinstance(r, dict):
+                        out.append(r)
+                except Exception:
+                    continue
+        except OSError:
+            pass
+        return out
+
+    def append(self, row):
+        row = dict(row, ts=iso(now()), v=1)
+        with open(self.rows_path, "a") as fh:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+        return row
+
+    def lock(self):
+        fh = open(self.rows_path + ".lock", "a")
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        return fh
+
+    def enabled(self, rows=None):
+        """Config `enabled` AND the newest runtime switch row is not `disabled`."""
+        rows = self.rows() if rows is None else rows
+        sw = [r.get("kind") for r in rows if r.get("kind") in ("disabled", "enabled")]
+        return bool(self.cfg().get("enabled")) and not (sw and sw[-1] == "disabled")
+
+    def residuals(self):
+        """mr-residuals.jsonl as {id: [rows in file order]}, or None when it cannot be read."""
+        out = {}
+        try:
+            fh = open(os.path.join(self.mem, "mr-residuals.jsonl"), errors="replace")
+        except OSError:
+            return None
+        with fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(r, dict) and r.get("id"):
+                    out.setdefault(str(r["id"]), []).append(r)
+        return out
+
+    def ledger(self):
+        out = []
+        try:
+            for line in open(os.path.join(self.mem, "monster-realm-usage-ledger.jsonl"), errors="replace"):
+                try:
+                    r = json.loads(line)
+                    if isinstance(r, dict) and r.get("ts"):
+                        out.append(r)
+                except Exception:
+                    continue
+        except OSError:
+            pass
+        return out
+
+
+def spec_type(ctx, slice_):
+    """The slice's `type:` from its spec section, '' when the section has none or there is none."""
+    head = re.compile(r"^###\s+%s(\s|$)" % re.escape(slice_))
+    for p in sorted(glob.glob(os.path.join(ctx.specs, "*.md"))):
+        try:
+            lines = open(p, errors="replace").read().split("\n")
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            if head.match(line):
+                for nxt in lines[i + 1:i + 8]:
+                    if nxt.startswith("### "):
+                        break
+                    m = re.search(r"\btype:\s*([a-z-]+)", nxt)
+                    if m:
+                        return m.group(1)
+                return ""
+    return ""
+
+
+def assigned(rows):
+    out = {}
+    for r in rows:
+        if r.get("kind") == "assign" and r.get("slice") and r["slice"] not in out:
+            out[r["slice"]] = r
+    return out
+
+
+def _outcome(r):
+    return str(r.get("outcome", "")).strip().upper()
+
+
+def ran_before(ledger, slice_):
+    return any(r.get("slice") == slice_ and _outcome(r).startswith(RAN) for r in ledger)
+
+
+def window_open(cfg):
+    start = epoch(cfg.get("started_utc"))
+    return start is not None and now() >= start and now() - start <= float(cfg["max_days"]) * 86400
+
+
+def cmd_assign(ctx, slice_, tier, type_, resume, repo=""):
+    if not SLICE_RE.match(slice_ or "") or resume != "0":
+        return "off"
+    if tier not in TIERS or slice_.startswith(EXCLUDE_PREFIX):
+        return "off"
+    cfg = ctx.cfg()
+    if not cfg.get("enabled") or not window_open(cfg):
+        return "off"
+    t = type_ if type_ else spec_type(ctx, slice_)
+    if t not in INCLUDE_TYPES:
+        return "off"   # design/docs, or unknown: fail closed
+    lk = ctx.lock()
+    try:
+        rows = ctx.rows()
+        if not ctx.enabled(rows):
+            return "off"
+        if slice_ in assigned(rows) or ran_before(ctx.ledger(), slice_):
+            return "off"   # a relaunch: its first launch is the one the experiment describes
+        arm = arm_of(slice_)
+        full = sum(1 for r in assigned(rows).values() if r.get("tier") == tier and r.get("arm") == arm)
+        if full >= int(cfg["per_arm_target"]):
+            return "off"
+        ctx.append({"kind": "assign", "slice": slice_, "arm": arm, "tier": tier, "type": t, "repo": repo})
+        return arm
+    finally:
+        lk.close()
+
+
+def _cost(r):
+    if isinstance(r.get("cost_usd"), bool):
+        return None   # float(True) is 1.0: a malformed row must not read as a dollar
+    try:
+        v = float(r.get("cost_usd"))
+        return v if v == v and v not in (float("inf"), float("-inf")) else None
+    except (TypeError, ValueError):
+        return None
+
+
+TERMINAL = ("closed", "dispositioned")
+
+
+def residual_followups(slice_, t0, m0, horizon, res):
+    """(filed, reopened) residual ids against the slice. Filed: another source's row names the slice
+    and the id was first disclosed after its merge, within the horizon. Reopened: a row the slice
+    owned (its own disclosure or a residual promoted to it) went closed/dispositioned and a later row
+    reopened it, the close dated between the slice's start and the horizon (rows carry no reopen
+    date)."""
+    pat = re.compile(r"(^|[^A-Za-z0-9-])%s([^A-Za-z0-9-]|$)" % re.escape(slice_))
+    filed, reopened = set(), set()
+    for rid, rs in res.items():
+        first = rs[0]
+        txt = "%s %s" % (first.get("title") or "", first.get("reason") or "")
+        d0 = epoch(first.get("disclosed_at")) or 0
+        if first.get("source_slice") != slice_ and pat.search(txt) and m0 < d0 <= horizon:
+            filed.add(rid)
+        owned = any(r.get("source_slice") == slice_ or r.get("promoted_slice") == slice_ for r in rs)
+        if not owned:
+            continue
+        for a, b in zip(rs, rs[1:]):
+            if a.get("status") in TERMINAL and b.get("status") not in TERMINAL:
+                when = epoch(a.get("closed_at") or a.get("dispositioned_at")) or 0
+                if t0 <= when <= horizon:
+                    reopened.add(rid)
+    return filed, reopened
+
+
+def slice_metrics(slice_, t0, ledger, cfg, res=None):
+    own = [r for r in ledger if r.get("slice") == slice_ and (epoch(r.get("ts")) or 0) >= t0]
+    cost = sum(c for c in (_cost(r) for r in own) if c is not None)
+    sessions = [r for r in own if _outcome(r).startswith(("FINISHED", "CRASHED"))]
+    attempts = 0
+    for r in sessions:
+        m = re.search(r"ATTEMPTS=(\d+)", str(r.get("outcome", "")))
+        try:
+            attempts += int(m.group(1)) if m else int(r.get("attempts") or 1)
+        except (TypeError, ValueError):
+            attempts += 1
+    merged = [r for r in own if _outcome(r).startswith("MERGED")]
+    parked = any(_outcome(r).startswith("PARKED") for r in own)
+    flagged = any(str(r.get(k, "")).strip().upper().startswith("FLAGGED")
+                  for r in merged for k in ("orchestration_audit", "gating_test_audit"))
+    cifix, filed, reopened = 0, set(), set()
+    if merged:
+        m0 = epoch(merged[0].get("ts")) or 0
+        horizon = m0 + float(cfg["followup_days"]) * 86400
+        pat = re.compile(r"(^|[^A-Za-z0-9-])%s([^A-Za-z0-9-]|$)" % re.escape(slice_))
+        cifix = len({r.get("slice") for r in ledger
+                     if str(r.get("slice", "")).startswith("ci-fix-") and m0 < (epoch(r.get("ts")) or 0) <= horizon
+                     and pat.search(str(r.get("notes", "")))})
+        if res:
+            filed, reopened = residual_followups(slice_, t0, m0, horizon, res)
+    return {"slice": slice_, "cost": round(cost, 4), "launches": len(sessions), "attempts": attempts,
+            "merged": bool(merged), "parked": parked, "flagged": flagged,
+            "followups": cifix + len(filed) + len(reopened), "followup_cifix": cifix,
+            "followup_residuals": sorted(filed | reopened), "ended": bool(merged) or parked}
+
+
+def _mean(xs):
+    return round(statistics.mean(xs), 4) if xs else None
+
+
+def _median(xs):
+    return round(statistics.median(xs), 4) if xs else None
+
+
+def summarize(ms):
+    ended = [m for m in ms if m["ended"]]
+    rate = lambda k: round(sum(1 for m in ended if m[k]) / len(ended), 3) if ended else None
+    costs = [m["cost"] for m in ended]
+    return {"n": len(ms), "ended": len(ended), "merged": sum(1 for m in ms if m["merged"]),
+            "mean_cost": _mean(costs), "median_cost": _median(costs),
+            "mean_attempts": _mean([m["attempts"] for m in ended]),
+            "launches": sum(m["launches"] for m in ms), "park_rate": rate("parked"),
+            "flagged_rate": rate("flagged"), "followup_rate": _mean([m["followups"] for m in ended])}
+
+
+def unmeasured(res):
+    """The pre-registered metrics this report cannot compute, each with what to do instead."""
+    out = {"lens_blocker_major": "not recorded mechanically: read the PRs' Lenses sections"}
+    if res is None:
+        out["followup_residual"] = "mr-residuals.jsonl unreadable: follow-ups count ci-fix runs only"
+    return out
+
+
+def stop_status(cfg, rows_tier, summ, unmeas=None, accept_unmeasured=False):
+    """(state, reading) for one tier: COLLECTING / DUE plus the pre-registered reading when due."""
+    target = int(cfg["per_arm_target"])
+    start = epoch(cfg.get("started_utc"))
+    day = (now() - start) / 86400 if start else 0
+    full = all(sum(1 for r in rows_tier if r.get("arm") == a) >= target for a in ARMS)
+    all_ended = all(summ[a]["ended"] == summ[a]["n"] for a in ARMS)
+    timed_out = day > float(cfg["max_days"])
+    if not ((full and all_ended) or timed_out):
+        return ("COLLECTING medium %d/%d high %d/%d ended (target %d per arm), day %.1f of %s"
+                % (summ["medium"]["ended"], summ["medium"]["n"], summ["high"]["ended"], summ["high"]["n"],
+                   target, day, cfg["max_days"]), None)
+    med, high = summ["medium"], summ["high"]
+    why = "target reached" if full and all_ended else "window closed (day %.1f)" % day
+    if not med["ended"] or not high["ended"] or not high["mean_cost"]:
+        return ("DUE (%s)" % why, "REVERT-HIGH: an arm has no ended slice, so medium cannot be shown cheaper")
+    lower = (high["mean_cost"] - med["mean_cost"]) / high["mean_cost"] * 100
+    worse = [k for k in ("mean_attempts", "park_rate", "flagged_rate", "followup_rate")
+             if (med[k] or 0) > (high[k] or 0)]
+    if lower >= float(cfg["adopt_if_cost_lower_pct"]) and not worse:
+        if unmeas and not accept_unmeasured:
+            return ("DUE (%s)" % why, "HOLD-ADOPT-MEDIUM: mean cost %.1f%% lower and no computed quality metric "
+                    "worse, but UNMEASURED: %s. Check those by hand, then re-run `report --accept-unmeasured`"
+                    % (lower, "; ".join("%s (%s)" % kv for kv in sorted(unmeas.items()))))
+        return ("DUE (%s)" % why, "ADOPT-MEDIUM: mean cost %.1f%% lower, no computed quality metric worse%s"
+                % (lower, " (UNMEASURED accepted by hand: %s)" % ", ".join(sorted(unmeas)) if unmeas else ""))
+    return ("DUE (%s)" % why, "REVERT-HIGH: mean cost %.1f%% lower (need >= %s%%)%s"
+            % (lower, cfg["adopt_if_cost_lower_pct"], ("; worse on " + ", ".join(worse)) if worse else ""))
+
+
+REPOS = ("project", "harness")
+
+
+def report(ctx, accept_unmeasured=False):
+    cfg, rows, ledger, res = ctx.cfg(), ctx.rows(), ctx.ledger(), ctx.residuals()
+    a = assigned(rows)
+    unmeas = unmeasured(res)
+    out = {"enabled": ctx.enabled(rows), "config_enabled": bool(cfg.get("enabled")), "window_open": window_open(cfg),
+           "unmeasured": unmeas, "tiers": {}}
+    for tier in TIERS:
+        rows_tier = [r for r in a.values() if r.get("tier") == tier]
+        per, by_repo = {}, {}
+        for arm in ARMS:
+            ms = [dict(slice_metrics(r["slice"], epoch(r.get("ts")) or 0, ledger, cfg, res), arm=arm,
+                       repo=str(r.get("repo") or "unknown"))
+                  for r in rows_tier if r.get("arm") == arm]
+            per[arm] = dict(summarize(ms), slices=ms)
+            for repo in sorted(set(REPOS) | {m["repo"] for m in ms}):
+                by_repo.setdefault(repo, {})[arm] = summarize([m for m in ms if m["repo"] == repo])
+        state, reading = stop_status(cfg, rows_tier, per, unmeas, accept_unmeasured)
+        out["tiers"][tier] = {"arms": per, "repos": by_repo, "state": state, "reading": reading}
+    return out
+
+
+def render(rep):
+    lines = ["EFFORT-AB enabled=%s (config %s) window_open=%s" % (rep["enabled"], rep["config_enabled"], rep["window_open"])]
+    for k, why in sorted(rep["unmeasured"].items()):
+        lines.append("UNMEASURED %s: %s" % (k, why))
+    cols = ("n", "ended", "merged", "mean_cost", "median_cost", "mean_attempts", "launches", "park_rate",
+            "flagged_rate", "followup_rate")
+    for tier, t in rep["tiers"].items():
+        lines.append("tier=%s (pooled; the stop rule reads this)" % tier)
+        for arm in ARMS:
+            s = t["arms"][arm]
+            lines.append("  %-6s " % arm + " ".join("%s=%s" % (c, s[c]) for c in cols))
+        for repo, arms in t["repos"].items():
+            for arm in ARMS:
+                s = arms[arm]
+                lines.append("  %s/%-6s " % (repo, arm) + " ".join("%s=%s" % (c, s[c]) for c in cols))
+        lines.append("  stop-rule: %s" % t["state"])
+        if t["reading"]:
+            lines.append("  reading: %s" % t["reading"])
+    return "\n".join(lines)
+
+
+def _arg(argv, name):
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
+
+
+def main(argv, ctx=None):
+    ctx = ctx or Ctx()
+    cmd = argv[0] if argv else ""
+    if cmd == "assign":
+        print(cmd_assign(ctx, _arg(argv, "--slice"), _arg(argv, "--tier"), _arg(argv, "--type"),
+                         _arg(argv, "--resume") or "1", _arg(argv, "--repo")))
+    elif cmd == "report":
+        rep = report(ctx, accept_unmeasured="--accept-unmeasured" in argv)
+        print(json.dumps(rep, indent=1, sort_keys=True) if "--json" in argv else render(rep))
+    elif cmd in ("disable", "enable"):
+        lk = ctx.lock()
+        try:
+            ctx.append({"kind": cmd + "d", "reason": " ".join(_arg(argv, "--reason").split())[:300]})
+            print("EFFORT-AB-%s enabled=%s" % (cmd.upper() + "D", ctx.enabled()))
+        finally:
+            lk.close()
+    else:
+        print("usage: mr-effort-ab assign --slice S --tier T [--type Y] --resume 0|1 [--repo R] | "
+              "report [--json] [--accept-unmeasured] | disable [--reason T] | enable | --selftest")
+    return 0
+
+
+def selftest():
+    bad, ran = [], []
+
+    def check(name, cond):
+        ran.append(name)
+        if not cond:
+            bad.append(name)
+
+    import contextlib
+    import io
+
+    def run(ctx, *argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            main(list(argv), ctx)
+        return buf.getvalue().strip()
+
+    # slice ids by arm (deterministic): pick enough of each
+    meds = [s for s in ("s%d" % i for i in range(200)) if arm_of(s) == "medium"]
+    highs = [s for s in ("s%d" % i for i in range(200)) if arm_of(s) == "high"]
+    check("parity-rule", arm_of("x") == ("medium" if int(hashlib.sha256(b"x").hexdigest(), 16) % 2 == 0 else "high"))
+    check("both-arms-occur", len(meds) > 20 and len(highs) > 20)
+    with tempfile.TemporaryDirectory() as d:
+        mem, specs = os.path.join(d, "mem"), os.path.join(d, "specs")
+        os.makedirs(mem)
+        os.makedirs(specs)
+        open(os.path.join(specs, "M-a.spec.md"), "w").write(
+            "## Slices\n### %s — design\ntype: design · tier: hard\n### %s — docs\ntype: docs · tier: routine\n"
+            "### %s — feature\ntype: feature · tier: hard\n" % (meds[0], meds[1], meds[2]))
+        T0 = 1800000000
+        cfg = {"enabled": True, "started_utc": iso(T0), "per_arm_target": 2, "max_days": 21,
+               "adopt_if_cost_lower_pct": 10, "followup_days": 7}
+        json.dump(cfg, open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        ctx = Ctx(mem, specs)
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 3600)
+        A = lambda s, tier="hard", type_="feature", resume="0", repo="project": run(
+            ctx, "assign", "--slice", s, "--tier", tier, "--type", type_, "--resume", resume, "--repo", repo)
+        check("resume-off", A(meds[3], resume="1") == "off")
+        check("resume-missing-is-off", run(ctx, "assign", "--slice", meds[3], "--tier", "hard") == "off")
+        check("content-off", A(meds[3], tier="content") == "off")
+        check("tier-missing-off", A(meds[3], tier="") == "off")
+        check("ci-fix-off", A("ci-fix-20261211T0000") == "off")
+        check("spec-design-off", A(meds[0], type_="") == "off")
+        check("spec-docs-off", A(meds[1], tier="routine", type_="") == "off")
+        check("given-type-docs-off", A(meds[3], type_="docs") == "off")
+        check("bad-slice-off", A("../x") == "off")
+        # fail closed: no --type and no spec section, or a type that is not a building type
+        check("unknown-type-off", A(meds[3], type_="") == "off")
+        check("unlisted-type-off", A(meds[3], type_="chore") == "off")
+        check("rv-off", A("rv-20261211t1148z") == "off")
+        check("close-off", A("close-m25") == "off")
+        check("nothing-recorded-for-off", ctx.rows() == [])
+        check("spec-feature-medium", A(meds[2], type_="") == "medium")
+        check("high-arm", A(highs[0]) == "high")
+        check("recorded-once", len(ctx.rows()) == 2 and ctx.rows()[0]["type"] == "feature")
+        check("relaunch-off", A(meds[2]) == "off" and len(ctx.rows()) == 2)
+        with open(os.path.join(mem, "monster-realm-usage-ledger.jsonl"), "w") as fh:
+            fh.write(json.dumps({"ts": iso(T0 - 50), "slice": highs[1], "outcome": "FINISHED(EXIT=0 ATTEMPTS=1)", "cost_usd": 3}) + "\n")
+            fh.write("not json\n")
+        check("ran-before-off", A(highs[1]) == "off")
+        check("routine-separate", A(meds[3], tier="routine") == "medium")
+        check("hard-medium-2", A(meds[4], repo="harness") == "medium")
+        check("arm-full-off", A(meds[5]) == "off")
+        check("other-arm-open", A(highs[2]) == "high")
+        json.dump(dict(cfg, enabled=False), open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        check("disabled-off", A(highs[3], tier="routine") == "off")
+        json.dump(cfg, open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 - 10)
+        check("before-start-off", A(highs[3], tier="routine") == "off")
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 22 * 86400)
+        check("window-closed-off", A(highs[3], tier="routine") == "off")
+        # the runtime switch: a jsonl row, the tracked config untouched; enable undoes only a runtime disable
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 3600)
+        cfg_before = open(os.path.join(mem, "mr-effort-ab.json")).read()
+        check("switch-disable", run(ctx, "disable", "--reason", "operator stop").startswith("EFFORT-AB-DISABLED enabled=False"))
+        check("switch-disabled-off", A(highs[4], tier="routine") == "off")
+        check("switch-config-untouched", open(os.path.join(mem, "mr-effort-ab.json")).read() == cfg_before)
+        check("switch-enable", run(ctx, "enable").startswith("EFFORT-AB-ENABLED enabled=True"))
+        check("switch-enabled-on", A(highs[4], tier="routine") == "high")
+        json.dump(dict(cfg, enabled=False), open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        check("switch-cannot-override-config", not ctx.enabled() and A(highs[5], tier="routine") == "off")
+        json.dump(cfg, open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        # report: hard tier has meds[2], meds[4] (medium) and highs[0], highs[2] (high)
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 2 * 86400)
+        check("collecting", "COLLECTING" in report(ctx)["tiers"]["hard"]["state"])
+        led = []
+        t = lambda h: iso(T0 + 3600 + h * 3600)
+        for s, c in ((meds[2], 10.0), (meds[4], 8.0), (highs[0], 20.0), (highs[2], 16.0)):
+            led.append({"ts": t(1), "slice": s, "outcome": "LAUNCHED", "cost_usd": None})
+            led.append({"ts": t(2), "slice": s, "outcome": "FINISHED(EXIT=0 ATTEMPTS=1)", "cost_usd": c, "attempts": 1})
+            led.append({"ts": t(3), "slice": s, "outcome": "MERGED(#1)", "cost_usd": None, "orchestration_audit": "CLEAN",
+                        "gating_test_audit": "CLEAN"})
+        led.append({"ts": t(4), "slice": meds[2], "outcome": "CORRECTION(late spend)", "cost_usd": 1.0})
+        led.append({"ts": t(4), "slice": highs[0], "outcome": "CORRECTION(malformed)", "cost_usd": True})   # not $1
+        led.append({"ts": iso(T0 - 9999), "slice": highs[0], "outcome": "FINISHED", "cost_usd": 99.0})   # before assignment
+        led.append({"ts": t(5), "slice": "SUPERVISOR", "outcome": "tick-ok", "cost_usd": 1.0})
+        open(os.path.join(mem, "monster-realm-usage-ledger.jsonl"), "w").write("\n".join(json.dumps(r) for r in led) + "\n")
+        rep = report(ctx)
+        h = rep["tiers"]["hard"]
+        check("mean-cost", h["arms"]["medium"]["mean_cost"] == 9.5 and h["arms"]["high"]["mean_cost"] == 18.0)
+        check("median-cost", h["arms"]["high"]["median_cost"] == 18.0)
+        check("attempts", h["arms"]["medium"]["mean_attempts"] == 1)
+        # an UNMEASURED metric (lens counts always; residuals here: no file) holds an ADOPT reading
+        check("unmeasured-listed", set(rep["unmeasured"]) == {"lens_blocker_major", "followup_residual"}
+              and "UNMEASURED lens_blocker_major: not recorded mechanically: read the PRs' Lenses sections" in render(rep))
+        check("due-hold-unmeasured", h["state"].startswith("DUE (target reached)") and str(h["reading"]).startswith("HOLD-ADOPT-MEDIUM")
+              and "lens_blocker_major" in h["reading"] and "--accept-unmeasured" in h["reading"])
+        ha = report(ctx, accept_unmeasured=True)["tiers"]["hard"]
+        check("due-adopt-accepted", str(ha["reading"]).startswith("ADOPT-MEDIUM") and "UNMEASURED accepted" in ha["reading"])
+        check("cli-accept-flag", str(json.loads(run(ctx, "report", "--json", "--accept-unmeasured"))["tiers"]["hard"]["reading"]).startswith("ADOPT-MEDIUM"))
+        # split by repo inside the tier (meds[4] ran on the harness); the stop rule stays pooled
+        check("repo-split", h["repos"]["harness"]["medium"]["n"] == 1 and h["repos"]["project"]["medium"]["n"] == 1
+              and h["repos"]["project"]["high"]["n"] == 2 and h["repos"]["harness"]["high"]["n"] == 0
+              and h["repos"]["harness"]["medium"]["mean_cost"] == 8.0 and "harness/medium" in render(rep))
+        check("routine-collecting", rep["tiers"]["routine"]["state"].startswith("COLLECTING"))
+        # a quality metric worse on medium -> revert, even though cheaper
+        led.append({"ts": t(6), "slice": "ci-fix-20990101T0000", "outcome": "LAUNCHED", "notes": "master red after %s merged" % meds[4]})
+        open(os.path.join(mem, "monster-realm-usage-ledger.jsonl"), "w").write("\n".join(json.dumps(r) for r in led) + "\n")
+        h = report(ctx)["tiers"]["hard"]
+        check("followup-counted", h["arms"]["medium"]["followup_rate"] == 0.5)
+        check("worse-reverts", str(h["reading"]).startswith("REVERT-HIGH") and "followup_rate" in h["reading"])
+        # residual follow-ups: filed against a slice by another source after its merge (in window), or
+        # a residual it closed reopened; a forward reference before the merge and a late one do not count
+        dt = lambda h_: iso(T0 + 3600 + h_ * 3600)
+        res = [{"id": "R-o-1", "source_slice": "other", "title": "%s left the parser lax" % highs[0], "reason": "",
+                "disclosed_at": dt(10), "status": "unpromoted"},
+               {"id": "R-o-2", "source_slice": "other", "title": "INTENDED OWNER %s" % highs[0], "reason": "",
+                "disclosed_at": dt(-10), "status": "unpromoted"},
+               {"id": "R-o-3", "source_slice": "other", "title": "late note on %s" % highs[0], "reason": "",
+                "disclosed_at": iso(T0 + 30 * 86400), "status": "unpromoted"},
+               {"id": "R-h-1", "source_slice": highs[2], "title": "own", "disclosed_at": dt(1), "status": "unpromoted"},
+               {"id": "R-h-1", "source_slice": highs[2], "title": "own", "disclosed_at": dt(1), "status": "closed",
+                "closed_at": dt(3)},
+               {"id": "R-h-1", "source_slice": highs[2], "title": "own", "disclosed_at": dt(1), "status": "promoted"}]
+        open(os.path.join(mem, "mr-residuals.jsonl"), "w").write("\n".join(json.dumps(r) for r in res) + "\nnot json\n")
+        rep2 = report(ctx)
+        sl = {m["slice"]: m for m in rep2["tiers"]["hard"]["arms"]["high"]["slices"]}
+        check("residual-filed", sl.get(highs[0], {}).get("followup_residuals") == ["R-o-1"] and sl.get(highs[0], {}).get("followups") == 1)
+        check("residual-reopened", sl.get(highs[2], {}).get("followup_residuals") == ["R-h-1"])
+        check("residual-measured", set(rep2["unmeasured"]) == {"lens_blocker_major"})
+        # a slice still in flight holds the reading until the window closes
+        json.dump(dict(cfg, per_arm_target=3), open(os.path.join(mem, "mr-effort-ab.json"), "w"))
+        check("not-full-collecting", report(ctx)["tiers"]["hard"]["state"].startswith("COLLECTING"))
+        os.environ["MR_EFFORT_AB_NOW"] = str(T0 + 22 * 86400)
+        check("timeout-due", report(ctx)["tiers"]["hard"]["state"].startswith("DUE (window closed"))
+        check("render", "stop-rule:" in run(ctx, "report") and json.loads(run(ctx, "report", "--json"))["tiers"])
+        check("usage", run(ctx).startswith("usage:"))
+        os.environ.pop("MR_EFFORT_AB_NOW", None)
+    if bad:
+        print("EFFORT-AB-SELFTEST-FAIL %s" % " ".join(bad))
+        return 1
+    print("EFFORT-AB-SELFTEST-OK %d" % len(ran))
+    return 0
+
+
+if __name__ == "__main__":
+    if "--selftest" in sys.argv[1:]:
+        sys.exit(selftest())
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:
+        print("EFFORT-AB-ERROR %s: %s" % (type(e).__name__, str(e)[:200]), file=sys.stderr)
+        print("off" if sys.argv[1:2] == ["assign"] else "")
+        sys.exit(0)

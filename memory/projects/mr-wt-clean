@@ -1,0 +1,584 @@
+#!/usr/bin/python3
+''''exec /usr/bin/python3 "$0" "$@" # '''
+# ^ POLYGLOT INTERPRETER GUARD (mr-selfcheck enforces it on every python mr-* tool).
+USAGE = """mr-wt-clean — the after-merge sweep: remove merged loop worktrees, refresh the canonical indexes.
+
+    mr-wt-clean                 report: what --apply would do (changes nothing)
+    mr-wt-clean --apply         do it (mr-native-tick.sh runs this after every supervisor session)
+    mr-wt-clean --apply --max N remove at most N worktrees this run (default 3)
+    mr-wt-clean --selftest
+
+WHY (efficiency audit 2026-12-11). The supervisor's merge step said "remove merged worktrees" in
+prose, and a model step is not a mechanism: 28 game-repo worktrees held 145 GB. Each worktree now
+also carries its own code-intel indexes (.codegraph/, .codebase-memory/ — mr-cg-index), so stale
+worktrees cost disk twice. This step is code, run by the tick wrapper, not by a model.
+
+WHAT IS REMOVED. Only a LOOP-OWNED worktree: <repo>/.claude/worktrees/<slice> of the harness or the
+game repo, where <slice> has a MERGED row in the run ledger. Interactive and operator worktrees
+(no ledger row) are never touched, never listed. A loop worktree is KEPT, and listed, when:
+    a runner lock (.harness-runner.<slice>.lock) exists, or mr-state lists it in-flight/awaiting
+    a live process has its cwd inside it
+    it is locked, has modified or untracked-unignored files, or its HEAD is not kept
+        (mr-clean-scratch's wt_blocker: the same rule as every other worktree removal)
+    its branch has no MERGED pull request whose head contains HEAD (always asked, even when the
+        HEAD is on a remote-tracking branch: a pushed slice is not a merged one)
+    it is detached (no branch to ask about)
+    it holds an ignored path that is not regenerable (anything outside REGENERABLE: a .env, local
+        notes, mutants.out, a settings.local.json — git's own remove would delete it silently)
+    it has index entries flagged assume-unchanged or skip-worktree (status hides edits there)
+Removal is `git worktree remove` WITHOUT --force, then `git worktree prune`. Regenerable ignored
+paths — build output, node_modules, the worktree's own .codegraph/ and .codebase-memory/ indexes —
+go with it; that is what frees the disk, and why the per-worktree cbm index lives inside the
+worktree: nothing here ever calls cbm's delete_project. A check that raises keeps that worktree
+and the sweep goes on. KNOWN LIMIT: ledger rows carry no repo, so a harness worktree whose name
+equals a merged game slice is judged as loop-owned; every other guard still applies to it.
+
+CANONICAL REFRESH. When a main checkout's HEAD differs from the one recorded at the last refresh
+(.mr-wt-clean-state.json), its CodeGraph index is synced (rebuilt when `codegraph status` reports
+reindexRecommended, as after a codegraph upgrade) and its codebase-memory-mcp index rebuilt
+(one CLI run, ~5 s; only when that repo already has a cbm project — this never creates one). A
+failed refresh is reported and retried next run.
+
+STRAYS. A directory under <repo>/.claude/worktrees/ that git does not list as a worktree (an
+interrupted removal leaves one, sometimes with gigabytes of build output) is LISTED
+(WT-CLEAN-STRAY): git can no longer say whether it holds unsaved work, so a human deletes it.
+
+ORPHANS. cbm projects in the shared store whose root directory is gone are LISTED
+(WT-CLEAN-ORPHAN-CBM) for a human to delete; this tool never deletes from the shared store.
+
+OUTPUT. Detail lines WT-CLEAN-{REMOVED,WOULD-REMOVE,KEEP,FAILED,REFRESH,REFRESH-FAILED,STRAY,
+ORPHAN-CBM},
+then one summary line beginning WT-CLEAN, which the tick logs. With --apply each detail line is
+appended to mr-wt-clean.log beside the tool as it happens (a killed run still leaves its trail).
+The run keeps inside BUDGET_S (the tick's `timeout 900` minus a margin): an index refresh that
+would not fit is deferred to the next run, never started and killed. Exit 0 unless the
+environment is unusable (2).
+"""
+import contextlib
+import fcntl
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BUDGET_S = 840          # mr-native-tick.sh runs this under `timeout 900`
+# Ignored paths that are rebuilt by the build itself; any OTHER ignored path keeps the worktree.
+REGENERABLE = {"target", "node_modules", "dist", "pkg", "test-results", "playwright-report",
+               "__pycache__", ".codegraph", ".codebase-memory"}
+
+
+def _lib():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("mr_clean_scratch_lib",
+                                                  os.path.join(HERE, "mr-clean-scratch"))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+LIB = _lib()
+
+
+class Env:
+    """Where the sweep looks and what it calls. --selftest builds its own over temp dirs."""
+
+    def __init__(self):
+        self.mem = HERE
+        self.ledger = os.path.join(HERE, "monster-realm-usage-ledger.jsonl")
+        self.state_json = os.path.join(HERE, "mr-state.json")
+        self.refresh_state = os.path.join(HERE, ".mr-wt-clean-state.json")
+        self.log = os.path.join(HERE, "mr-wt-clean.log")
+        self.cfg = LIB.Cfg()                       # repos + the merged-PR question (gh)
+        self.live_cwd = LIB.live_cwd
+        self.cbm_store = os.environ.get("CBM_CACHE_DIR") or os.path.expanduser(
+            "~/.cache/codebase-memory-mcp")
+        self.run = lambda argv, timeout: subprocess.run(argv, capture_output=True, text=True,
+                                                        timeout=timeout)
+        self.clock = time.monotonic
+
+
+def strays(env, wts, out):
+    registered = {w["path"] for w in wts}
+    n = 0
+    for repo, _default in env.cfg.repos:
+        root = os.path.join(repo, ".claude", "worktrees")
+        try:
+            names = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.realpath(os.path.join(root, name))
+            if os.path.isdir(path) and not os.path.islink(os.path.join(root, name)) \
+                    and path not in registered:
+                n += 1
+                out.append("WT-CLEAN-STRAY %s (not a registered worktree; check and delete by hand)"
+                           % path)
+    return n
+
+
+def merged_slices(ledger):
+    """mr-record's rule (_merged_slices): any row whose outcome starts with MERGED."""
+    out = set()
+    try:
+        for line in open(ledger, errors="replace"):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if str(d.get("outcome") or "").upper().startswith("MERGED") and d.get("slice"):
+                out.add(d["slice"])
+    except OSError:
+        pass
+    return out
+
+
+def busy_slices(env):
+    busy = set()
+    for name in os.listdir(env.mem):
+        if name.startswith(".harness-runner.") and name.endswith(".lock"):
+            busy.add(name[len(".harness-runner."):-len(".lock")])
+    try:
+        st = json.load(open(env.state_json))
+        for key in ("inflight", "awaiting_merge"):
+            for row in st.get(key) or []:
+                if isinstance(row, dict) and row.get("slice"):
+                    busy.add(row["slice"])
+                elif isinstance(row, str):
+                    busy.add(row)
+    except (OSError, ValueError, AttributeError):
+        busy.add("*")      # unreadable state: nothing can be shown idle, so nothing is removed
+    return busy
+
+
+def ignored_blocker(path):
+    """Why the worktree's ignored or index-flagged state forbids removal, or None."""
+    st = LIB.git(path, "--no-optional-locks", "status", "--porcelain", "--ignored=traditional",
+                 "--untracked-files=normal")
+    if st.returncode != 0:
+        return "git status --ignored failed"
+    keep = []
+    for line in st.stdout.splitlines():
+        if not line.startswith("!! "):
+            continue
+        rel = line[3:].strip().strip('"').rstrip("/")
+        if not any(part in REGENERABLE for part in rel.split("/")):
+            keep.append(rel)
+    if keep:
+        return "ignored local state would be lost: %s" % ", ".join(sorted(keep)[:3]) + (
+            " (+%d more)" % (len(keep) - 3) if len(keep) > 3 else "")
+    ls = LIB.git(path, "ls-files", "-v")
+    if ls.returncode != 0:
+        return "git ls-files failed"
+    flagged = [l[2:] for l in ls.stdout.splitlines() if l[:1].islower() or l[:1] == "S"]
+    if flagged:
+        return "assume-unchanged/skip-worktree entries hide edits: %s" % ", ".join(flagged[:3])
+    return None
+
+
+def verdict(w, slice_, busy, env):
+    """None when removable, else why it is kept."""
+    if "*" in busy:
+        return "mr-state.json unreadable — nothing is removed this run"
+    if slice_ in busy:
+        return "slice is running or awaiting merge"
+    pid = env.live_cwd(w["path"])
+    if pid:
+        return "process %d has its cwd inside" % pid
+    why = LIB.wt_blocker(w, env.cfg) or ignored_blocker(w["path"])
+    if why:
+        return why
+    if not w.get("branch"):
+        return "detached HEAD"
+    sha = LIB.git(w["path"], "rev-parse", "--verify", "HEAD").stdout.strip()
+    if not env.cfg.pr_merged(w["repo"], w["branch"], sha):
+        return "no merged PR contains HEAD %s" % sha[:8]
+    return None
+
+
+def sweep(env, apply, max_n, out):
+    merged, busy = merged_slices(env.ledger), busy_slices(env)
+    counts = {"removed": 0, "kept": 0, "failed": 0, "would": 0}
+    wts = LIB.worktrees(env.cfg)
+    for w in wts:
+        if w["main"]:
+            continue
+        parent, slice_ = os.path.split(w["path"])
+        if slice_ not in merged or parent != os.path.realpath(os.path.join(w["repo"], ".claude",
+                                                                          "worktrees")):
+            continue                                   # not loop-owned: never touched
+        try:
+            why = verdict(w, slice_, busy, env)
+        except Exception as e:                    # one odd answer must not starve the others
+            why = "check raised %s: %s" % (type(e).__name__, str(e)[:120])
+        if why:
+            counts["kept"] += 1
+            out.append("WT-CLEAN-KEEP %s — %s" % (w["path"], why))
+            continue
+        if not apply:
+            counts["would"] += 1
+            out.append("WT-CLEAN-WOULD-REMOVE %s (%s)" % (w["path"], w["branch"]))
+            continue
+        if counts["removed"] + counts["failed"] >= max_n:
+            counts["kept"] += 1
+            out.append("WT-CLEAN-KEEP %s — per-run cap %d reached; next run" % (w["path"], max_n))
+            continue
+        try:
+            r = LIB.git(w["repo"], "worktree", "remove", w["path"])
+            LIB.git(w["repo"], "worktree", "prune")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            r = subprocess.CompletedProcess([], -1, "", "%s (a partial tree is listed as STRAY "
+                                            "next run)" % type(e).__name__)
+        if r.returncode == 0 and not os.path.exists(w["path"]):
+            counts["removed"] += 1
+            out.append("WT-CLEAN-REMOVED %s (%s)" % (w["path"], w["branch"]))
+        else:
+            counts["failed"] += 1
+            out.append("WT-CLEAN-FAILED %s rc=%d %s" % (w["path"], r.returncode,
+                                                         (r.stderr or "").strip()[:160]))
+    counts["stray"] = strays(env, LIB.worktrees(env.cfg), out)
+    return counts
+
+
+def cbm_slug(path):
+    return path.strip("/").replace("/", "-")
+
+
+def refresh(env, apply, out, deadline):
+    try:
+        seen = json.load(open(env.refresh_state))
+    except (OSError, ValueError):
+        seen = {}
+    done = 0
+    for repo, _default in env.cfg.repos:
+        if not os.path.isdir(repo):
+            continue
+        head = LIB.git(repo, "rev-parse", "--verify", "HEAD").stdout.strip()
+        if not head or seen.get(repo) == head:
+            continue
+        if not apply:
+            out.append("WT-CLEAN-WOULD-REFRESH %s %s -> %s" % (repo, (seen.get(repo) or "-")[:8],
+                                                                head[:8]))
+            continue
+        if deadline - env.clock() < 330:
+            out.append("WT-CLEAN-REFRESH-DEFERRED %s %s (time budget; next run)" % (repo, head[:8]))
+            continue
+        ok, what = True, []
+        try:
+            if os.path.isfile(os.path.join(repo, ".codegraph", "codegraph.db")):
+                # A sync never clears an extraction-version bump (a codegraph upgrade): rebuild then.
+                st = env.run(["codegraph", "status", "--json", repo], 60)
+                try:
+                    stale = bool(json.loads(st.stdout).get("index", {}).get("reindexRecommended"))
+                except (ValueError, AttributeError):
+                    stale = False
+                verb = "index" if stale else "sync"
+                r = env.run(["codegraph", verb, "-q", repo], 300)
+                ok &= r.returncode == 0
+                what.append("codegraph-%s=%s" % (verb, "ok" if r.returncode == 0 else "rc%d" % r.returncode))
+            if os.path.isfile(os.path.join(env.cbm_store, cbm_slug(repo) + ".db")) and \
+                    deadline - env.clock() < 330:
+                ok, what = False, what + ["cbm=deferred"]
+            elif os.path.isfile(os.path.join(env.cbm_store, cbm_slug(repo) + ".db")):
+                with open(os.path.join(env.cbm_store, ".mr-wt-clean.lock"), "a") as lk:
+                    fcntl.flock(lk, fcntl.LOCK_EX)
+                    r = env.run(["codebase-memory-mcp", "cli", "index_repository",
+                                 "--repo-path", repo], 300)
+                ok &= r.returncode == 0
+                what.append("cbm=%s" % ("ok" if r.returncode == 0 else "rc%d" % r.returncode))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            ok, what = False, what + [type(e).__name__]
+        if ok:
+            seen[repo] = head
+            done += 1
+            out.append("WT-CLEAN-REFRESH %s %s %s" % (repo, head[:8], " ".join(what) or "no-index"))
+        else:
+            out.append("WT-CLEAN-REFRESH-FAILED %s %s %s" % (repo, head[:8], " ".join(what)))
+    if apply:
+        tmp = env.refresh_state + ".tmp.%d" % os.getpid()
+        with open(tmp, "w") as f:
+            json.dump(seen, f, indent=2)
+        os.replace(tmp, env.refresh_state)
+    return done
+
+
+def orphans(env, out):
+    try:
+        r = env.run(["codebase-memory-mcp", "cli", "list_projects", "--format", "json"], 60)
+        projects = json.loads(r.stdout).get("projects") or [] if r.returncode == 0 else []
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return 0
+    n = 0
+    for p in projects:
+        root = p.get("root_path") or ""
+        if root and not os.path.exists(root):
+            n += 1
+            out.append("WT-CLEAN-ORPHAN-CBM %s %s (root gone; delete by hand)" % (p.get("name"), root))
+    return n
+
+
+class Trail(list):
+    """The detail lines; with --apply each is appended to the log the moment it is added."""
+
+    def __init__(self, log):
+        super().__init__()
+        self.log = log
+
+    def append(self, line):
+        super().append(line)
+        if self.log:
+            try:
+                with open(self.log, "a") as f:
+                    f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), line))
+            except OSError:
+                pass
+
+
+def run(argv, env):
+    apply, max_n = "--apply" in argv, 3
+    if "--max" in argv:
+        try:
+            max_n = int(argv[argv.index("--max") + 1])
+        except (IndexError, ValueError):
+            print("WT-CLEAN-ERROR --max needs a number")
+            return 2
+    deadline = env.clock() + BUDGET_S
+    out = Trail(env.log if apply else None)
+    try:
+        c = sweep(env, apply, max_n, out)
+    except RuntimeError as e:          # a repo's worktree list is unreadable
+        print("WT-CLEAN-ERROR %s" % e)
+        return 2
+    refreshed = refresh(env, apply, out, deadline)
+    orph = orphans(env, out)
+    summary = ("WT-CLEAN %s removed=%d would-remove=%d kept=%d failed=%d stray=%d refreshed=%d "
+               "orphan-cbm=%d" % ("apply" if apply else "report", c["removed"], c["would"],
+                                  c["kept"], c["failed"], c["stray"], refreshed, orph))
+    out.append(summary)
+    print("\n".join(out))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
+def selftest():
+    bad, n = [], [0]
+
+    def ck(name, got, want):
+        n[0] += 1
+        if got != want:
+            bad.append("WT-CLEAN-SELFTEST-FAIL %s (got %r want %r)" % (name, got, want))
+
+    T = os.path.realpath(tempfile.mkdtemp(prefix="mr-wt-clean-st."))
+    g = lambda cwd, *a: LIB.git(cwd, "-c", "user.email=t@t", "-c", "user.name=t", *a)
+    repo, mem, store = T + "/proj", T + "/mem", T + "/cbm"
+    os.makedirs(mem)
+    os.makedirs(store)
+    g(T, "init", "-q", "-b", "master", repo)
+    with open(repo + "/.gitignore", "w") as f:
+        f.write("/.codebase-memory/\n/.codegraph/\n/.claude/worktrees/\n/notes.local\n")
+    g(repo, "add", ".gitignore")
+    g(repo, "commit", "-q", "-m", "init")
+    wtroot = repo + "/.claude/worktrees"
+    names = ["a", "b", "c", "d", "e", "f", "h", "i", "j", "k", "o", "p", "q", "r"]
+    for s in names:
+        g(repo, "worktree", "add", "-q", "-b", s, wtroot + "/" + s)
+    g(repo, "worktree", "add", "-q", "-b", "g", T + "/elsewhere/g")
+    g(repo, "worktree", "add", "-q", "--detach", wtroot + "/det")
+    os.makedirs(wtroot + "/stray/target")                                  # unregistered dir
+    open(wtroot + "/b/untracked.txt", "w").close()                          # b: dirty
+    open(mem + "/.harness-runner.c.lock", "w").close()                     # c: runner lock
+    g(repo, "worktree", "lock", wtroot + "/f")                             # f: locked
+    os.makedirs(wtroot + "/j/.codebase-memory/cache")                      # j: ignored index
+    open(wtroot + "/j/.codebase-memory/cache/slug.db", "w").close()
+    with open(wtroot + "/o/notes.local", "w") as f:                        # o: ignored, precious
+        f.write("notes")
+    with open(wtroot + "/p/.gitignore", "a") as f:                         # p: hidden edit
+        f.write("# edit\n")
+    g(wtroot + "/p", "update-index", "--assume-unchanged", ".gitignore")
+    with open(mem + "/ledger.jsonl", "w") as f:                            # d: no ledger row
+        for s in ["a", "b", "c", "e", "f", "g", "h", "i", "j", "k", "o", "p", "q", "r", "det"]:
+            f.write(json.dumps({"slice": s, "outcome": "MERGED"}) + "\n")
+        f.write("not json\n")
+        f.write(json.dumps({"slice": "d", "outcome": "PARKED"}) + "\n")
+    with open(mem + "/state.json", "w") as f:
+        json.dump({"inflight": [{"slice": "i"}], "awaiting_merge": [{"slice": "q"}]}, f)
+
+    calls, asked, clock = [], {}, [0.0]
+    heads = {s: LIB.git(repo, "rev-parse", s).stdout.strip() for s in ["a", "j", "k"]}
+
+    def fake_pr_merged(r, branch, sha):
+        asked[branch] = sha
+        if branch == "r":
+            raise TypeError("'NoneType' object is not iterable")         # r: odd gh answer
+        return branch != "e"                                             # e: no merged PR
+
+    def fake_run(argv, timeout):
+        calls.append(argv)
+        if argv[:3] == ["codegraph", "status", "--json"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps(
+                {"index": {"reindexRecommended": os.path.exists(T + "/cg-stale")}}), "")
+        if argv[:3] == ["codebase-memory-mcp", "cli", "list_projects"]:
+            body = {"projects": [{"name": "gone", "root_path": T + "/no-such-dir"},
+                                 {"name": "here", "root_path": repo}]}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    def mkenv():
+        e = Env.__new__(Env)
+        e.mem, e.ledger, e.state_json = mem, mem + "/ledger.jsonl", mem + "/state.json"
+        e.refresh_state, e.log, e.cbm_store = mem + "/refresh.json", mem + "/wt-clean.log", store
+        e.cfg = LIB.Cfg()
+        e.cfg.repos = [(repo, "master")]
+        e.cfg.pr_merged = fake_pr_merged
+        e.clock = lambda: clock[0]
+        e.live_cwd = lambda p: 4242 if p.endswith("/h") else None        # h: live process
+        e.run = fake_run
+        return e
+
+    def go(*argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = run(list(argv), mkenv())
+        return rc, buf.getvalue().splitlines()
+
+    def kind(lines, path):
+        hit = [l.split()[0] for l in lines if (" %s " % path) in l + " "]
+        return hit[0] if hit else None
+
+    # report mode changes nothing
+    rc, lines = go()
+    ck("report-rc", rc, 0)
+    ck("report-would-remove-a", kind(lines, wtroot + "/a"), "WT-CLEAN-WOULD-REMOVE")
+    ck("report-removes-nothing", os.path.isdir(wtroot + "/a"), True)
+    ck("report-no-refresh-state", os.path.exists(mem + "/refresh.json"), False)
+    ck("report-writes-no-log", os.path.exists(mem + "/wt-clean.log"), False)
+    ck("report-summary", lines[-1].split()[:2], ["WT-CLEAN", "report"])
+
+    # apply, capped at 2 removals
+    rc, lines = go("--apply", "--max", "2")
+    removed = sorted(l.split()[1].rsplit("/", 1)[1] for l in lines if l.startswith("WT-CLEAN-REMOVED"))
+    ck("cap-respected", len(removed), 2)
+    ck("cap-reported", sum("per-run cap" in l for l in lines), 1)
+
+    real_git, removes = LIB.git, []
+
+    def spy_git(cwd, *a):
+        if a[:2] == ("worktree", "remove"):
+            removes.append(a)
+        return real_git(cwd, *a)
+    LIB.git = spy_git
+    try:
+        rc, lines = go("--apply")
+    finally:
+        LIB.git = real_git
+    ck("remove-never-forced", [a for a in removes if "--force" in a or "-f" in a], [])
+    every = sorted(set(removed) | {l.split()[1].rsplit("/", 1)[1] for l in lines
+                                   if l.startswith("WT-CLEAN-REMOVED")})
+    ck("removed-exactly", every, ["a", "j", "k"])
+    for s in ["a", "j", "k"]:
+        ck("gone-%s" % s, os.path.exists(wtroot + "/" + s), False)
+    ck("ignored-index-went-with-j", os.path.exists(wtroot + "/j/.codebase-memory"), False)
+    ck("pruned", "/j\n" in LIB.git(repo, "worktree", "list").stdout + "\n", False)
+    ck("pr-asked-with-worktree-head", {s: asked.get(s) for s in heads}, heads)
+    for s, why in [("b", "uncommitted"), ("c", "running"), ("e", "no merged PR"), ("f", "locked"),
+                   ("h", "process 4242"), ("i", "running"), ("det", "detached"),
+                   ("o", "notes.local"), ("p", "assume-unchanged"), ("q", "awaiting merge"),
+                   ("r", "check raised TypeError")]:
+        line = [l for l in lines if l.startswith("WT-CLEAN-KEEP %s/%s " % (wtroot, s))]
+        ck("kept-%s" % s, bool(line) and why in line[0], True)
+        ck("still-there-%s" % s, os.path.isdir(wtroot + "/" + s), True)
+    ck("operator-d-untouched", os.path.isdir(wtroot + "/d") and kind(lines, wtroot + "/d") is None, True)
+    ck("outside-root-g-untouched", os.path.isdir(T + "/elsewhere/g") and
+       kind(lines, T + "/elsewhere/g") is None, True)
+    ck("stray-listed-not-removed", kind(lines, wtroot + "/stray") == "WT-CLEAN-STRAY" and
+       os.path.isdir(wtroot + "/stray/target"), True)
+    ck("removed-worktrees-not-stray", sum(l.startswith("WT-CLEAN-STRAY") for l in lines), 1)
+    ck("orphan-listed", sum(l.startswith("WT-CLEAN-ORPHAN-CBM gone ") for l in lines), 1)
+    ck("live-root-not-orphan", sum(" here " in l for l in lines), 0)
+    ck("never-deletes-cbm", any("delete_project" in " ".join(a) for a in calls), False)
+    ck("log-appended", os.path.getsize(mem + "/wt-clean.log") > 0, True)
+
+    # refresh: recorded after the first apply; no cbm project in the store → no cbm call
+    ck("refresh-recorded", json.load(open(mem + "/refresh.json")).get(repo) ==
+       LIB.git(repo, "rev-parse", "HEAD").stdout.strip(), True)
+    ck("no-cbm-project-no-index", any(a[:3] == ["codebase-memory-mcp", "cli", "index_repository"]
+                                      for a in calls), False)
+    calls.clear()
+    rc, lines = go("--apply")
+    ck("unchanged-head-no-refresh", sum(l.startswith("WT-CLEAN-REFRESH") for l in lines), 0)
+    open(store + "/" + cbm_slug(repo) + ".db", "w").close()
+    os.makedirs(repo + "/.codegraph")
+    open(repo + "/.codegraph/codegraph.db", "w").close()
+    g(repo, "commit", "-q", "--allow-empty", "-m", "next")
+    rc, lines = go("--apply")
+    ck("new-head-refreshed", sum(l.startswith("WT-CLEAN-REFRESH ") for l in lines), 1)
+    ck("refresh-calls", [a for a in calls if (a[0] == "codegraph" and a[1] != "status")
+                         or a[2:3] == ["index_repository"]],
+       [["codegraph", "sync", "-q", repo],
+        ["codebase-memory-mcp", "cli", "index_repository", "--repo-path", repo]])
+    calls.clear()                                  # an upgraded codegraph: rebuild, not sync
+    open(T + "/cg-stale", "w").close()
+    g(repo, "commit", "-q", "--allow-empty", "-m", "upgraded")
+    rc, lines = go("--apply")
+    ck("stale-index-rebuilt", [a for a in calls if a[0] == "codegraph" and a[1] != "status"],
+       [["codegraph", "index", "-q", repo]])
+    os.unlink(T + "/cg-stale")
+
+    # a refresh that would not fit the time budget is deferred, not started
+    calls.clear()
+    g(repo, "commit", "-q", "--allow-empty", "-m", "later")
+    real_clock_env = mkenv
+
+    def late_env():
+        e = real_clock_env()
+        ticks = iter([0.0] + [BUDGET_S - 100.0] * 50)
+        e.clock = lambda: next(ticks)
+        return e
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run(["--apply"], late_env())
+    lines = buf.getvalue().splitlines()
+    ck("refresh-deferred", sum(l.startswith("WT-CLEAN-REFRESH-DEFERRED ") for l in lines), 1)
+    ck("deferred-no-index-call", [a for a in calls if (a[0] == "codegraph" and a[1] != "status") or
+                                  a[2:3] == ["index_repository"]], [])
+    ck("deferred-not-recorded", json.load(open(mem + "/refresh.json")).get(repo) ==
+       LIB.git(repo, "rev-parse", "HEAD").stdout.strip(), False)
+
+    # unreadable mr-state: nothing removed
+    with open(mem + "/state.json", "w") as f:
+        f.write("{broken")
+    g(repo, "worktree", "add", "-q", "-b", "m", wtroot + "/m")
+    with open(mem + "/ledger.jsonl", "a") as f:
+        f.write(json.dumps({"slice": "m", "outcome": "MERGED"}) + "\n")
+    rc, lines = go("--apply")
+    ck("unreadable-state-keeps", os.path.isdir(wtroot + "/m") and
+       kind(lines, wtroot + "/m") == "WT-CLEAN-KEEP", True)
+
+    LIB.git(repo, "worktree", "unlock", wtroot + "/f")
+    subprocess.run(["rm", "-rf", "--", T], check=False)
+    for line in bad:
+        print(line)
+    if not bad:
+        print("WT-CLEAN-SELFTEST-OK %d" % n[0])
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(USAGE)
+        return 0
+    if argv[:1] == ["--selftest"]:
+        return selftest()
+    unknown = [a for a in argv if a.startswith("-") and a not in ("--apply", "--max")]
+    if unknown:
+        print("WT-CLEAN-ERROR unknown option %s" % unknown[0])
+        return 2
+    return run(argv, Env())
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

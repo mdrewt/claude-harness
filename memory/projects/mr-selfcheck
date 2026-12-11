@@ -1773,7 +1773,7 @@ PYCREDIT
 # outside the allowlisted scratch roots, through a symlink, in a checkout, or a worktree holding
 # unsaved work. The marker's count is parsed so a battery gutted to a bare OK still fails here.
 CS_N=$("$MEM/mr-clean-scratch" --selftest 2>/dev/null | sed -n 's/^CLEAN-SCRATCH-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
-[ "${CS_N:-0}" -ge 75 ] || { echo "SELFCHECK-FAIL mr-clean-scratch selftest (fixtures run: ${CS_N:-none}, floor 75)"; BAD=1; }
+[ "${CS_N:-0}" -ge 76 ] || { echo "SELFCHECK-FAIL mr-clean-scratch selftest (fixtures run: ${CS_N:-none}, floor 76)"; BAD=1; }
 # cost caps + rate-limit arming: the wrapper-side money/limit safety pair.
 "$MEM/mr-cost-watch" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-cost-watch selftest"; BAD=1; }
 # fan-out disjointness: a directory token must overlap a file under it, a glob must overlap its
@@ -1799,6 +1799,30 @@ RS_N=$("$MEM/mr-record" --selftest 2>/dev/null | sed -n 's/^RECORD-SELFTEST-OK \
 [ "${RS_N:-0}" -ge 20 ] || { echo "SELFCHECK-FAIL mr-record selftest (fixtures run: ${RS_N:-none}, floor 20)"; BAD=1; }
 # launch machinery: brief rendering, placeholder integrity, repo routing, probe behavior.
 "$MEM/mr-spawn" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-spawn selftest"; BAD=1; }
+# 2026-12-11 efficiency: effort A/B arms, worktree index seeding, cluster backlog + decision hygiene.
+EA_N=$("$MEM/mr-effort-ab" --selftest 2>/dev/null | sed -n 's/^EFFORT-AB-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${EA_N:-0}" -ge 53 ] || { echo "SELFCHECK-FAIL mr-effort-ab selftest (checks run: ${EA_N:-none}, floor 53)"; BAD=1; }
+CG_N=$("$MEM/mr-cg-index" --selftest 2>/dev/null | sed -n 's/^CG-INDEX-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${CG_N:-0}" -ge 42 ] || { echo "SELFCHECK-FAIL mr-cg-index selftest (checks run: ${CG_N:-none}, floor 42)"; BAD=1; }
+# after-merge sweep: loop worktrees whose merged PR carries HEAD, canonical index refresh.
+WC_N=$("$MEM/mr-wt-clean" --selftest 2>/dev/null | sed -n 's/^WT-CLEAN-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${WC_N:-0}" -ge 56 ] || { echo "SELFCHECK-FAIL mr-wt-clean selftest (checks run: ${WC_N:-none}, floor 56)"; BAD=1; }
+SI_N=$("$MEM/mr-situation" --selftest 2>/dev/null | sed -n 's/^SITUATION-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${SI_N:-0}" -ge 11 ] || { echo "SELFCHECK-FAIL mr-situation selftest (checks run: ${SI_N:-none}, floor 11)"; BAD=1; }
+DW_N=$("$MEM/mr-decision-watch" --selftest 2>/dev/null | sed -n 's/^DECWATCH-SELFTEST-OK \([0-9][0-9]*\) scenarios$/\1/p')
+[ "${DW_N:-0}" -ge 9 ] || { echo "SELFCHECK-FAIL mr-decision-watch selftest (scenarios run: ${DW_N:-none}, floor 9)"; BAD=1; }
+AD_N=$("$MEM/mr-ask-drew" --selftest 2>/dev/null | sed -n 's/^ASK-DREW-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${AD_N:-0}" -ge 11 ] || { echo "SELFCHECK-FAIL mr-ask-drew selftest (checks run: ${AD_N:-none}, floor 11)"; BAD=1; }
+# The tick's lean loadout (DECISIONS "Headless runs load only the tools they use"), pinned statically:
+# the claude call carries TICK_ENV and TICK_FLAGS, which hold the connector/auto-memory switches,
+# --disable-slash-commands and the strict, empty MCP config.
+TK="$MEM/mr-native-tick.sh"
+grep -Eq '"\$\{TICK_ENV\[@\]\}".* claude --model .*"\$\{TICK_FLAGS\[@\]\}"' "$TK" \
+  && grep -Fq 'TICK_ENV=(ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1)' "$TK" \
+  && grep -Fq 'TICK_FLAGS=(--disable-slash-commands)' "$TK" \
+  && grep -Fq 'TICK_FLAGS+=(--strict-mcp-config --mcp-config "$MEM/mr-tick-mcp.json")' "$TK" \
+  && /usr/bin/python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("mcpServers") == {} else 1)' "$MEM/mr-tick-mcp.json" \
+  || { echo "SELFCHECK-FAIL tick-headless-loadout (TICK_ENV/TICK_FLAGS on the tick's claude call; mr-tick-mcp.json empty)"; BAD=1; }
 # lp-04: mr-audit's policy/detector split + the disposition sweep.
 #
 # The one-line house form — `"$MEM/mr-audit" --selftest >/dev/null 2>&1 || BAD=1` — is DELIBERATELY
@@ -3901,6 +3925,19 @@ if lsrc:
         fail("gates-mrslice-coverage",
              "mr-launch.sh has %d `claude` invocation(s) under $RUNDIR but only %d carry a "
              "prefix-scoped MR_SLICE" % (n_claude, n_pref))
+    # Auto-memory: the tick turns it off for itself (CLAUDE_CODE_DISABLE_AUTO_MEMORY=1) and spawns
+    # this wrapper through mr-spawn, so the wrapper must drop it at script scope before any `claude`
+    # call: builders keep auto-memory ON. (The real-wrapper sandbox below asserts the builder env.)
+    m_unset = re.search(r"^unset\s[^\n#]*\bCLAUDE_CODE_DISABLE_AUTO_MEMORY\b", lsrc, re.M)
+    m_first = re.search(r"^\s*\(\s*cd\s+\"\$RUNDIR\"[^\n]*claude\b", lsrc, re.M)
+    if not m_unset:
+        fail("gates-automemory-unset",
+             "mr-launch.sh does not `unset CLAUDE_CODE_DISABLE_AUTO_MEMORY` at script scope; a tick's "
+             "auto-memory-off setting leaks through mr-spawn into every builder")
+    elif m_first and m_unset.start() > m_first.start():
+        fail("gates-automemory-order", "mr-launch.sh unsets CLAUDE_CODE_DISABLE_AUTO_MEMORY after its first `claude` call")
+    if re.search(r"^\s*export\s+[^\n]*\bCLAUDE_CODE_DISABLE_AUTO_MEMORY\b", lsrc, re.M):
+        fail("gates-automemory-exported", "mr-launch.sh exports CLAUDE_CODE_DISABLE_AUTO_MEMORY")
 try:
     tsrc = open(TICK, errors="replace").read()
 except OSError:
@@ -4034,6 +4071,172 @@ echo '{"type":"result","session_id":"'$sid'","total_cost_usd":1.0}'
         fail("phased-advance-after-resume", repr([a[:80] for a in args]))
 sys.exit(bad)
 PYPHASE
+
+# Effort A/B + headless loadout (efficiency audit 2026-12-11; DECISIONS "Builder effort is an A/B experiment" + "Headless runs load only the tools they use"), driven through the REAL
+# mr-launch.sh and the real mr-effort-ab / mr-phase-ab with a stub `claude`, launched with the
+# auto-memory-off variable a tick sets (it reaches builders through mr-spawn). Asserts: every claude
+# call carries --strict-mcp-config, --mcp-config $MEM/mr-headless-mcp.json and --settings, runs with
+# the claude.ai connectors off and auto-memory NOT disabled; a medium-arm slice runs at --effort medium
+# through a one-model fallback and two phase advances; a credit-stop session ($5), a resume block,
+# `effort_forced` and a non-high passed effort keep the passed effort and record no arm; the
+# final-attempt escalation runs at high.
+/usr/bin/python3 - "$MEM" <<'PYEFFORT' || BAD=1
+import datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+MEM = sys.argv[1]
+LIVE_HARNESS = "/home/mdrewt/projects/ai-apps/claude-harness"
+bad = 0
+def fail(name, detail=""):
+    global bad
+    bad = 1
+    print("SELFCHECK-FAIL effort-launch-%s%s" % (name, (": " + detail[:400]) if detail else ""))
+launch = open(os.path.join(MEM, "mr-launch.sh")).read()
+if LIVE_HARNESS not in launch:
+    fail("anchor", "mr-launch.sh no longer names its HARNESS")
+    sys.exit(1)
+arm = lambda s: "medium" if int(hashlib.sha256(s.encode()).hexdigest(), 16) % 2 == 0 else "high"
+meds = [s for s in ("e2e-m%d" % i for i in range(60)) if arm(s) == "medium"]
+highs = [s for s in ("e2e-h%d" % i for i in range(60)) if arm(s) == "high"]
+with tempfile.TemporaryDirectory() as root:
+    tmp = os.path.join(root, "tmp"); harness = os.path.join(root, "harness")
+    hmem = os.path.join(harness, "memory", "projects"); specs = os.path.join(harness, "specs", "monster-realm-v2")
+    rundir = os.path.join(harness, "projects", "monster-realm"); stubs = os.path.join(root, "bin"); home = os.path.join(root, "home")
+    for d in (tmp, hmem, specs, rundir, stubs, home):
+        os.makedirs(d)
+    for f in ("mr-cost-sum", "mr-budget-config.json", "mr-phase-ab", "mr-phase-protocol.md", "mr-effort-ab", "mr-headless-mcp.json"):
+        shutil.copy2(os.path.join(MEM, f), hmem)
+    def phase_ab(enabled):
+        json.dump({"enabled": enabled, "target_completed": 5, "max_assigned": 6, "timeout_days": 21}, open(os.path.join(hmem, "mr-phase-ab.json"), "w"))
+    phase_ab(True)
+    start = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    json.dump({"enabled": True, "started_utc": start, "per_arm_target": 10, "max_days": 21, "adopt_if_cost_lower_pct": 10,
+               "followup_days": 7}, open(os.path.join(hmem, "mr-effort-ab.json"), "w"))
+    open(os.path.join(specs, "M-e.spec.md"), "w").write("## Slices\n" + "".join(
+        "### %s — x\ntype: feature · tier: routine\n" % s for s in meds[:8] + highs[:2]))
+    # mr-interrupted stub: one fable-limit rejection when the claude stub asked for it.
+    open(os.path.join(hmem, "mr-interrupted"), "w").write(
+        '#!/bin/bash\n[ "$1" = rejection ] && [ -e "%s/reject-pending" ] && { rm -f "%s/reject-pending"; echo "REJECTED scope=fable fallback=opus"; }\nexit 0\n' % (root, root))
+    open(os.path.join(hmem, "mr-situation"), "w").write("#!/bin/bash\necho '{\"budget\":{\"fable_ok\":true,\"state\":\"NORMAL\"}}'\n")
+    for n in ("mr-interrupted", "mr-situation"):
+        os.chmod(os.path.join(hmem, n), 0o755)
+    script = os.path.join(root, "launch.sh")
+    open(script, "w").write(launch.replace(LIVE_HARNESS, harness).replace("/tmp/mr_", tmp + "/mr_"))
+    open(os.path.join(stubs, "claude"), "w").write(r'''#!/bin/bash
+R=%(root)s; n=$(cat $R/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > $R/n
+sid=$(printf "%%08d-1111-2222-3333-444444444444" $n)
+args="$*"; echo "$args" | tr "\n" " " >> $R/claude-args; echo >> $R/claude-args
+echo "automem=${CLAUDE_CODE_DISABLE_AUTO_MEMORY-UNSET} claudeai=${ENABLE_CLAUDEAI_MCP_SERVERS-UNSET}" >> $R/claude-env
+S=$(cat $R/slice); model=""; prev=""; for a in "$@"; do [ "$prev" = --model ] && model="$a"; prev="$a"; done
+echo '{"type":"system","subtype":"init","session_id":"'$sid'"}'
+echo '{"type":"assistant","session_id":"'$sid'","message":{"model":"claude-x"}}'
+if [ "$model" = fable ] && [ -e $R/reject-fable-once ]; then rm -f $R/reject-fable-once; touch $R/reject-pending
+  echo '{"type":"result","session_id":"'$sid'","total_cost_usd":0.1}'; exit 1; fi
+if [ -e $R/fail-always ]; then echo "API Error: 529 overloaded (call $n)" >&2; echo '{"type":"result","session_id":"'$sid'","total_cost_usd":0.1}'; exit 1; fi
+if echo "$args" | grep -q "phase \`plan\`\|this session is phase plan"; then echo "NEXT-PHASE: build" > %(hmem)s/monster-realm-$S-phase.md
+elif echo "$args" | grep -q "phase \`build\`\|this session is phase build"; then echo "NEXT-PHASE: finish" > %(hmem)s/monster-realm-$S-phase.md
+else touch $R/pr-open; fi
+echo '{"type":"result","session_id":"'$sid'","total_cost_usd":1.0}'
+''' % {"root": root, "hmem": hmem})
+    open(os.path.join(stubs, "gh"), "w").write('#!/bin/bash\n[ -e "%s/pr-open" ] && echo "feat/$(cat "%s/slice")"\nexit 0\n' % (root, root))
+    open(os.path.join(stubs, "sleep"), "w").write("#!/bin/bash\nexit 0\n")
+    for n in ("claude", "gh", "sleep"):
+        os.chmod(os.path.join(stubs, n), 0o755)
+    env = dict(os.environ, HOME=home, PATH=stubs + ":" + os.environ.get("PATH", ""), MR_NO_EVENT_BRIDGE="1", MR_NO_OLLAMA="1",
+               CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")   # what a tick hands down through mr-spawn
+    for k in ("ENABLE_CLAUDEAI_MCP_SERVERS", "MR_NO_ESCALATE"):
+        env.pop(k, None)
+    MCP = os.path.join(hmem, "mr-headless-mcp.json")
+    def run(slice_, model="opus", effort="high", resume_sid="", vars_extra=None, flags=()):
+        for n in ("claude-args", "claude-env", "pr-open", "n", "reject-fable-once", "reject-pending", "fail-always"):
+            try: os.unlink(os.path.join(root, n))
+            except OSError: pass
+        for f in flags:
+            open(os.path.join(root, f), "w").close()
+        open(os.path.join(root, "slice"), "w").write(slice_)
+        open(os.path.join(tmp, "mr_pass_%s.md" % slice_), "w").write("THE BRIEF\n")
+        json.dump(dict({"slice": slice_, "tier": "routine"}, **(vars_extra or {})), open(os.path.join(tmp, "mr_pass_%s.vars.json" % slice_), "w"))
+        subprocess.run(["bash", script, slice_, model, effort, "project", resume_sid], env=env, capture_output=True, text=True, timeout=180)
+        rd = lambda p: open(p, errors="replace").read() if os.path.exists(p) else ""
+        args = rd(os.path.join(root, "claude-args")).splitlines()
+        return (args, rd(os.path.join(root, "claude-env")).splitlines(), rd(os.path.join(tmp, "mr_pass_%s.log" % slice_)),
+                rd(os.path.join(tmp, "mr_pass_%s.done" % slice_)).strip())
+    flag = lambda a, name: (re.search(r"(?:^| )%s (\S+)" % re.escape(name), a) or [None, None])[1]
+    def loadout(tag, args, envs):
+        for i, a in enumerate(args):
+            if "--strict-mcp-config" not in a.split() or flag(a, "--mcp-config") != MCP or not flag(a, "--settings"):
+                fail(tag + "-headless-flags", "call %d: %s" % (i + 1, a[:200]))
+        if not args or any(e != "automem=UNSET claudeai=false" for e in envs):
+            fail(tag + "-builder-env", "auto-memory must stay on, connectors off: %r" % envs)
+    def assigned():
+        p = os.path.join(hmem, "mr-effort-ab.jsonl")
+        return {r["slice"]: r["arm"] for r in (json.loads(l) for l in open(p)) if r.get("kind") == "assign"} if os.path.exists(p) else {}
+    # A: medium arm, phased (plan -> build -> finish), the fable session refused on its own limit.
+    s = meds[0]
+    args, envs, log, done = run(s, model="fable", flags=("reject-fable-once",))
+    loadout("medium", args, envs)
+    if [flag(a, "--effort") for a in args] != ["medium"] * 4 or [flag(a, "--model") for a in args] != ["fable", "opus", "opus", "opus"]:
+        fail("medium-through-fallback-and-phases", repr([(flag(a, "--model"), flag(a, "--effort")) for a in args]))
+    if len(args) == 4 and "--resume" not in args[1]:
+        fail("fallback-resumes", args[1][:200])
+    att = [l for l in log.splitlines() if l.startswith("ATTEMPT=")]
+    if len(att) != 4 or any(not l.endswith("EFFORT_ARM=medium") for l in att) or "FALLBACK-FROM=fable" not in log \
+            or "ATTEMPT=1 PHASE=build" not in log or "ATTEMPT=1 PHASE=finish" not in log:
+        fail("medium-markers", " | ".join(att)[:400])
+    if assigned().get(s) != "medium":
+        fail("medium-recorded", repr(assigned()))
+    phase_ab(False)
+    # B: the high arm records `high` and runs at high.
+    args, envs, log, done = run(highs[0])
+    loadout("high", args, envs)
+    if [flag(a, "--effort") for a in args] != ["high"] or "EFFORT_ARM=high" not in log or assigned().get(highs[0]) != "high":
+        fail("high-arm", repr([flag(a, "--effort") for a in args]))
+    # C: the passed effort is kept, no arm asked or recorded.
+    for tag, kw, want in (("credit-stop-resume", {"resume_sid": "abcdef12-0000-4000-8000-000000000000"}, "high"),
+                          ("resume-block", {"vars_extra": {"resume_block": "RESUME: parked at tests."}}, "high"),
+                          ("effort-forced", {"vars_extra": {"effort_forced": True}}, "high"),
+                          ("non-high-effort", {"effort": "low"}, "low")):
+        s = next(x for x in meds[1:] if x not in assigned() and not os.path.exists(os.path.join(tmp, "mr_pass_%s.vars.json" % x)))
+        args, envs, log, done = run(s, **kw)
+        loadout(tag, args, envs)
+        att = [l for l in log.splitlines() if l.startswith("ATTEMPT=")]
+        if [flag(a, "--effort") for a in args] != [want] or not att or any(not l.endswith("EFFORT_ARM=off") for l in att) or s in assigned():
+            fail(tag + "-keeps-effort", "%r %r recorded=%s" % ([flag(a, "--effort") for a in args], att[:1], s in assigned()))
+    # D: medium arm, every session fails transiently: attempts 1-2 at medium, the final escalation at high.
+    s = next(x for x in meds[1:] if x not in assigned() and not os.path.exists(os.path.join(tmp, "mr_pass_%s.vars.json" % x)))
+    args, envs, log, done = run(s, flags=("fail-always",))
+    loadout("escalation", args, envs)
+    if [(flag(a, "--model"), flag(a, "--effort")) for a in args] != [("opus", "medium"), ("opus", "medium"), ("fable", "high")] \
+            or "ESCALATED final attempt to fable@high" not in log or done != "EXIT=1 ATTEMPTS=3":
+        fail("final-escalation-high", "%r done=%r" % ([(flag(a, "--model"), flag(a, "--effort")) for a in args], done))
+sys.exit(bad)
+PYEFFORT
+
+# A credit-stop resume restarts at the effort the stopped session ran at (the effort A/B's arm),
+# read from the pass log's last ATTEMPT line: mr-spawn writes the lock before mr-launch picks the
+# arm, so the lock alone would resume a medium-arm slice at high and bill it to the medium arm.
+MR_INTERRUPTED_TMP=$(mktemp -d) /usr/bin/python3 - "$MEM/mr-interrupted" <<'PYSTOPEFF' || BAD=1
+import importlib.machinery, importlib.util, os, shutil, sys
+tmp = os.environ["MR_INTERRUPTED_TMP"]
+ld = importlib.machinery.SourceFileLoader("mr_interrupted_st", sys.argv[1])
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader(ld.name, ld))
+ld.exec_module(m)
+m.TMP = tmp
+bad = 0
+for name, log, lock, want in (
+        ("arm", "ATTEMPT=1 MODEL=fable EFFORT=medium TS=x EFFORT_ARM=medium\nATTEMPT=2 MODEL=opus EFFORT=medium FALLBACK-FROM=fable session=s TS=y EFFORT_ARM=medium\n", {"effort": "high"}, "medium"),
+        ("esc", "ATTEMPT=1 MODEL=opus EFFORT=medium TS=x EFFORT_ARM=medium\nATTEMPT=3 MODEL=fable EFFORT=high TS=z EFFORT_ARM=medium\n", {"effort": "high"}, "high"),
+        ("nolog", None, {"effort": "low"}, "low"),
+        ("junk", "ATTEMPT=1 MODEL=opus EFFORT=bogus TS=x\n", {}, "high"),
+        ("noarm", "ATTEMPT=1 MODEL=fable EFFORT=xhigh TS=x\n", {"effort": "high"}, "high"),
+        ("armoff", "ATTEMPT=1 MODEL=opus EFFORT=medium TS=x EFFORT_ARM=off\n", {"effort": "high"}, "high")):
+    if log is not None:
+        open(os.path.join(tmp, "mr_pass_%s.log" % name), "w").write(log)
+    got = m.stopped_effort(name, lock)
+    if got != want:
+        print("SELFCHECK-FAIL interrupted-resume-effort %s: got %s want %s" % (name, got, want))
+        bad = 1
+shutil.rmtree(tmp, ignore_errors=True)
+sys.exit(bad)
+PYSTOPEFF
 
 # Agent roster drift (scripts/sync-agents.mjs): rooted runs start in the game repo, whose
 # .claude/agents/<name>.md shadows the harness agent of that name, so a stale project copy silently

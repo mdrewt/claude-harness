@@ -26,7 +26,12 @@ documented default (internal design → a `type: design` slice), recorded as
 (write it into the spec or `docs/DECISIONS.md` by PR, then close); one that cannot be consumed
 yet is named in the handoff with the reason, and the tick carries on. On consuming a decision
 answer, CLOSE its issue with a comment starting `<!--mr-system-->`. Game decisions → issues on
-monster-realm; loop/process → claude-harness.
+monster-realm; loop/process → claude-harness. Before closing, and whenever bundle
+`last_answer_at` is later than the answer you consumed (a newer operator comment), re-read the
+thread and re-consume it: the latest operator comment rules. A slice whose only misses were
+TRADE-OFF kill gates ruled "hold" merged switched off, its flip on branch `<slice>-flip` (PR
+body): spec a `tier: routine · size: S` cherry-pick follow-up that lands it ("accept the miss" shipped it ON, no
+follow-up). A SAFETY gate miss is never ruled away this way.
 
 ## HIGH/CRITICAL residual
 For a HIGH/CRITICAL residual in security-privacy or data-integrity (`mr-gates residuals list
@@ -48,11 +53,17 @@ The PR that sections a plan's last listed extraction (or retires a plan with row
 also, in every corpus section whose `blocked:` names that plan's file (`docs/refactors/<plan>.md`),
 adds that slice's id (or the plan's last sectioned `st-` id) to `after:` and deletes the `blocked:` line.
 
+## Harness slice
+**Anti-reaccretion:** a supervisor-launched HARNESS slice may not touch `standards/`,
+`.claude/`, the prompt, CASES, `mr-brief-template.md`, or `build-loop-prompt.md` without a prior
+`mr-ask-drew` approval. A harness slice's gate is `mr-selfcheck` + the touched tools'
+`--selftest`, NOT harness `just ci`.
+
 ## Red checks
 - `master` CI red (or cancelled, none newer) → attempt 1 on a PR-green tree (`headSha^{tree}` =
   `pull/<n>/head^{tree}`, n from the squash subject): ONE `gh run rerun <id> --failed` +
-  `mr-ci-watch --run <id>` (flake → residual); else launch a hard-tier `ci-fix-<utc>` rooted run
-  (revert-first; touches/target from the failing area).
+  `mr-ci-watch --run <id>` (flake → residual); else launch a `ci-fix-<utc>` rooted run (hard;
+  routine when dependency-only; revert-first; touches/target from the failing area).
 - PR checks red on an infra/flaky step → the same ONE rerun + watch + flake residual; attempt 2
   red there → escalate.
 
@@ -72,6 +83,9 @@ unions by title; CHANGELOG regenerates via git cliff).
   at its `tier:` (no resume→hard).
 - Park counter: ~3 no-progress parks → `blocked:` + BLOCKER (credit stops exempt); 3 wrapper
   attempts without PR or documented park → investigate sizing, never a 4th relaunch.
+- A decision park (the run filed `mr-ask-drew`, built the uncontested part, DEFERred the rest):
+  its PR merges normally once its gate is green, the DEFERs recorded; it never counts toward the
+  park counter; relaunching after the answer is not a no-progress-park resume (the spec's tier).
 
 ## Sandbox worktrees
 Sandbox worktrees the finished run NAMED: `git worktree remove --force <path>`, then

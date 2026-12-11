@@ -1,8 +1,162 @@
 #!/bin/bash
 # mr-situation — one-shot JSON state bundle for supervisor ticks. HINTS-ONLY (re-verify before mutating).
 # Contract: ALWAYS rc=0, ALWAYS valid JSON; failures become per-field "error:..." strings.
-# Flags: --fresh (bypass 45s cache) · --no-gh (skip gh calls; for tests)
+# Flags: --fresh (bypass 45s cache) · --no-gh (skip gh calls; for tests) · --selftest (sandboxed; rc 1 on failure)
+# residual_review.pending_clusters: fix clusters merged rv-* runs proposed that nothing took up, each
+#   {cluster: "<rv-run>#<id>", title, severity, tier, rows: its still-open ids}, oldest first, at most
+#   10; pending_clusters_more counts the rest (0 when none). The cluster's body is the run's
+#   residual-reviews/<rv-run>.md `### Cluster <id>` section. clusters_unparsed: runs whose clusters
+#   could not be read (neither a verdicts `clusters` array nor parseable report sections).
+# mr-situation --decline-cluster <rv-run>#<id> --reason "<why>" [--superseded-by <cluster|slice>]
+#   records the supervisor's decline (or supersede) as one row of $MEM/mr-cluster-decisions.jsonl
+#   ({ts, cluster, action: declined|superseded, reason, by}; append-only, gitignored runtime state like
+#   mr-residuals.jsonl) and drops the bundle cache. A later run's cluster may instead list the keys it
+#   replaces in its own `supersedes`. rc 1 on bad arguments; the one mode that writes state (bar the cache).
 MEM=/home/mdrewt/projects/ai-apps/claude-harness/memory/projects
+case "${1:-}" in
+  --decline-cluster)
+    shift
+    /usr/bin/python3 - "$MEM" "$@" <<'PYDECL'
+import datetime, json, re, sys
+mem, args = sys.argv[1], sys.argv[2:]
+key = args.pop(0) if args and not args[0].startswith("--") else ""
+opt = {}
+while args:
+    a = args.pop(0)
+    if a in ("--reason", "--superseded-by") and args: opt[a] = args.pop(0)
+    else: print("CLUSTER-DECISION-BADARG %s" % a); sys.exit(1)
+if not re.match(r"^rv-[A-Za-z0-9]+#\S+$", key) or not opt.get("--reason", "").strip():
+    print("CLUSTER-DECISION-BADARG usage: --decline-cluster <rv-run>#<id> --reason TEXT [--superseded-by X]"); sys.exit(1)
+row = {"ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "cluster": key,
+       "action": "superseded" if opt.get("--superseded-by") else "declined",
+       "reason": " ".join(opt["--reason"].split())[:500], "by": opt.get("--superseded-by")}
+with open(mem + "/mr-cluster-decisions.jsonl", "a", encoding="utf-8") as f:
+    f.write(json.dumps(row) + "\n")
+print("CLUSTER-DECISION-OK %s %s" % (key, row["action"]))
+PYDECL
+    rc=$?; rm -f "$MEM/.situation-cache.json" "$MEM/.situation-cache-nogh.json"; exit $rc ;;
+  --selftest)
+    /usr/bin/python3 - "$(readlink -f "$0")" <<'PYSELF'
+import json, os, shutil, subprocess, sys, tempfile
+self_path = sys.argv[1]; here = os.path.dirname(self_path); fails = []
+def check(ok, name, info=""):
+    if not ok: fails.append(name); print("SITUATION-SELFTEST-FAIL %s %s" % (name, str(info)[:600]))
+root = tempfile.mkdtemp(prefix="mr-situation-st-")
+try:
+    mem = os.path.join(root, "memory", "projects"); corpus = os.path.join(root, "specs", "monster-realm-v2")
+    bindir = os.path.join(root, "bin")
+    for d in (os.path.join(mem, "residual-reviews"), corpus, bindir): os.makedirs(d)
+    lines = open(self_path, encoding="utf-8").read().split("\n")
+    at = [i for i, l in enumerate(lines) if l.startswith("MEM=")]
+    check(len(at) == 1, "one-mem-line", at)
+    lines[at[0]] = "MEM=" + mem
+    open(os.path.join(mem, "mr-situation"), "w").write("\n".join(lines))
+    shutil.copy(os.path.join(here, "mr-gates"), os.path.join(mem, "mr-gates"))
+    def row(rid, status, **kw):
+        d = {"id": rid, "status": status, "severity": "MED", "disclosed_at": "2026-12-01T00:00:00Z"}; d.update(kw)
+        return json.dumps(d)
+    open(os.path.join(mem, "mr-residuals.jsonl"), "w").write("\n".join([
+        row("R-a-1", "unpromoted"), row("R-a-2", "unpromoted"),          # j1#1: pending
+        row("R-b-1", "targeted"), row("R-b-2", "unpromoted"),          # j1#2: owned by a target
+        row("R-c-1", "unpromoted"),                                      # p0#1: named in a spec
+        row("R-d-1", "unpromoted"), row("R-d-1", "closed"),              # p0#2: closed (folded)
+        row("R-e-1", "unpromoted"),                                      # j2#1: pending, supersedes j1#3
+        row("R-f-1", "unpromoted"),                                      # j1#3: superseded
+        row("R-g-1", "unpromoted"),                                      # j2#2: declined
+        row("R-h-1", "unpromoted"),                                      # j2#3: named only in dead sections
+    ]) + "\n")
+    open(os.path.join(mem, "monster-realm-usage-ledger.jsonl"), "w").write("")
+    open(os.path.join(corpus, "residuals.spec.md"), "w").write(
+        "R-h-1 in the preamble owns nothing\n\n### rb-9 — x\n\nresidual: R-c-1\n\n### rb-8 — SUPERSEDED\n\nresidual: R-h-1\n\n"
+        "### rb-7 — retired\n\nblocked: wontfix — replaced\nresidual: R-h-1\n")
+    rr = os.path.join(mem, "residual-reviews")
+    json.dump({"verdicts": {}, "clusters": [
+        {"id": 1, "title": "pending one", "rows": ["R-a-1", "R-a-2"], "severity": "MED", "proposed_slice_tier": "routine", "rationale": "r"},
+        {"id": 2, "title": "promoted one", "rows": ["R-b-1", "R-b-2"], "severity": "LOW", "proposed_slice_tier": "routine", "rationale": "r"},
+        {"id": 3, "title": "superseded", "rows": ["R-f-1"], "severity": "LOW", "proposed_slice_tier": "routine", "rationale": "r"}]},
+        open(os.path.join(rr, "rv-20261201t0000z.verdicts.json"), "w"))
+    json.dump({"verdicts": {}, "clusters": [
+        {"id": "1", "title": "later", "rows": ["R-e-1"], "severity": "HIGH", "proposed_slice_tier": "hard", "rationale": "r",
+         "supersedes": ["rv-20261201t0000z#3"]},
+        {"id": "2", "title": "declined", "rows": ["R-g-1"], "severity": "LOW", "proposed_slice_tier": "routine", "rationale": "r"},
+        {"id": "3", "title": "dead mentions only", "rows": ["R-h-1"], "severity": "LOW", "proposed_slice_tier": "routine", "rationale": "r"},
+        {"title": "no id or rows"}]},
+        open(os.path.join(rr, "rv-20261202t0000z.verdicts.json"), "w"))
+    json.dump({"verdicts": {}}, open(os.path.join(rr, "rv-20261130t0000z.verdicts.json"), "w"))
+    open(os.path.join(rr, "rv-20261130t0000z.md"), "w").write(
+        "# r\n\n## Fix clusters\n\n### Cluster 1 — named\n\ntype: feature · tier: routine\ncategory: x · severity: MED\n"
+        "closes: R-c-1\n\n### Cluster 2 — closed\n\ntype: feature · tier: hard\ncategory: x · severity: LOW\ncloses: R-d-1\n\n"
+        "## Summary\n\nchecked 2, clusters 2\n")
+    json.dump({"verdicts": {}}, open(os.path.join(rr, "rv-20261129t0000z.verdicts.json"), "w"))
+    open(os.path.join(rr, "rv-20261129t0000z.md"), "w").write("# r\n\nclusters were proposed in prose only\n\nchecked 3, clusters 2\n")
+    gh = os.path.join(bindir, "gh")
+    open(gh, "w").write("#!/bin/bash\ncase \"$1 $2\" in\n  \"issue list\") case \"$*\" in *monster-realm*) cat \"%s/issues.json\";; *) echo '[]';; esac;;\n"
+                        "  *) echo '[]';;\nesac\n" % root)
+    os.chmod(gh, 0o755)
+    json.dump([{"number": 7, "title": "DECISION(x): q", "comments": [
+        {"author": {"login": "mdrewt"}, "body": "<!--mr-system-->\nbuilder note", "createdAt": "2026-12-01T00:00:00Z"},
+        {"author": {"login": "mdrewt"}, "body": "take (a)", "createdAt": "2026-12-02T00:00:00Z"},
+        {"author": {"login": "mdrewt"}, "body": "  <!--mr-system--> later note", "createdAt": "2026-12-03T00:00:00Z"},
+        {"author": {"login": "mdrewt"}, "body": "and also (c)", "createdAt": "2026-12-04T00:00:00Z"}]},
+        {"number": 8, "title": "DECISION(y): q", "comments": [
+        {"author": {"login": "mdrewt"}, "body": "<!--mr-system-->only the loop", "createdAt": "2026-12-01T00:00:00Z"}]}],
+        open(os.path.join(root, "issues.json"), "w"))
+    env = dict(os.environ, PATH=bindir + ":/usr/bin:/bin", HOME=root)
+    tool = os.path.join(mem, "mr-situation")
+    def run(*a):
+        r = subprocess.run(["bash", tool] + list(a), env=env, capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout
+    rc, so = run("--decline-cluster", "rv-20261202t0000z#2", "--reason", "folded into a milestone slice")
+    check(rc == 0 and "CLUSTER-DECISION-OK rv-20261202t0000z#2 declined" in so, "decline-writes", so)
+    rc, so = run("--decline-cluster", "not-a-key", "--reason", "x")
+    check(rc == 1 and "BADARG" in so, "decline-rejects-bad-key", so)
+    rc, so = run("--decline-cluster", "rv-20261202t0000z#1")
+    check(rc == 1 and "BADARG" in so, "decline-needs-reason", so)
+    rc, so = run("--fresh")
+    try: b = json.loads(so)
+    except ValueError: b = {}; check(False, "bundle-json", so[:300])
+    rv = b.get("residual_review") or {}
+    pc = rv.get("pending_clusters")
+    check(isinstance(pc, list) and [c.get("cluster") for c in pc] == ["rv-20261201t0000z#1", "rv-20261202t0000z#1",
+                                                                       "rv-20261202t0000z#3"],
+          "pending-set", json.dumps(rv)[:600])
+    check(rv.get("pending_clusters_more") == 0, "more-count-zero", rv.get("pending_clusters_more"))
+    if isinstance(pc, list) and pc:
+        check(pc[0] == {"cluster": "rv-20261201t0000z#1", "title": "pending one", "severity": "MED", "tier": "routine",
+                        "rows": ["R-a-1", "R-a-2"]}, "pending-shape", pc[0])
+    check(rv.get("clusters_unparsed") == ["rv-20261129t0000z", "rv-20261202t0000z"], "unparsed-listed", rv.get("clusters_unparsed"))
+    od = b.get("open_decisions")
+    check(isinstance(od, list) and len(od) == 2 and od[0].get("answered") is True
+          and od[0].get("answered_at") == "2026-12-02T00:00:00Z" and od[0].get("last_answer_at") == "2026-12-04T00:00:00Z"
+          and od[1].get("answered") is False and od[1].get("last_answer_at") is None, "decisions-ignore-marker", od)
+    # A broken cluster source costs only the cluster fields, never the cadence or the bundle.
+    open(os.path.join(rr, "rv-20261203t0000z.verdicts.json"), "w").write("{not json")
+    os.chmod(os.path.join(mem, "mr-residuals.jsonl"), 0)
+    rc, so = run("--fresh", "--no-gh")
+    try: b = json.loads(so); ok = rc == 0 and "due" in (b.get("residual_review") or {})
+    except ValueError: ok = False
+    check(ok, "never-crashes", so[:300])
+    # Over the cap: every element keeps the cluster shape and the overflow is a separate count.
+    os.chmod(os.path.join(mem, "mr-residuals.jsonl"), 0o644)
+    os.remove(os.path.join(rr, "rv-20261203t0000z.verdicts.json"))
+    with open(os.path.join(mem, "mr-residuals.jsonl"), "a") as fh:
+        fh.write("\n".join(row("R-z-%d" % i, "unpromoted") for i in range(12)) + "\n")
+    json.dump({"verdicts": {}, "clusters": [{"id": str(i), "title": "z%d" % i, "rows": ["R-z-%d" % i], "severity": "LOW",
+                                             "proposed_slice_tier": "routine", "rationale": "r"} for i in range(12)]},
+              open(os.path.join(rr, "rv-20261204t0000z.verdicts.json"), "w"))
+    rc, so = run("--fresh", "--no-gh")
+    try: rv = json.loads(so).get("residual_review") or {}
+    except ValueError: rv = {}
+    pc = rv.get("pending_clusters")
+    check(isinstance(pc, list) and len(pc) == 10 and all(isinstance(c, dict) and "cluster" in c for c in pc)
+          and rv.get("pending_clusters_more") == 5, "cap-shape", json.dumps(rv)[:400])
+finally:
+    shutil.rmtree(root, ignore_errors=True)
+print("SITUATION-SELFTEST-FAIL %d" % len(fails) if fails else "SITUATION-SELFTEST-OK 11")
+sys.exit(1 if fails else 0)
+PYSELF
+    exit $? ;;
+esac
 CACHE="$MEM/.situation-cache.json"
 FRESH=0; NOGH=0
 for a in "$@"; do case "$a" in --fresh) FRESH=1;; --no-gh) NOGH=1;; esac; done
@@ -52,7 +206,9 @@ out["open_prs"]=safe(ghpr,"error")
 def ghdecisions():
     # Every open DECISION issue and whether the operator has answered it, read from GitHub: an
     # answered one is still open only because nothing consumed it (consuming closes it). This
-    # does not depend on mr-decision-watch, whose process a reboot ends.
+    # does not depend on mr-decision-watch, whose process a reboot ends. A comment that starts with
+    # <!--mr-system--> (mr-ask-drew --comment) is the loop's own, never an answer; last_answer_at
+    # moves when the operator adds to an answer already given.
     if NOGH: return "skipped:--no-gh"
     rows=[]
     for repo in ("mdrewt/monster-realm","mdrewt/claude-harness"):
@@ -67,7 +223,8 @@ def ghdecisions():
             ans=[c for c in i.get("comments",[]) if (c.get("author") or {}).get("login")=="mdrewt"
                  and not (c.get("body") or "").lstrip().startswith("<!--mr-system-->")]
             rows.append({"repo":repo,"issue":i["number"],"title":(i.get("title") or "")[:100],
-                         "answered":bool(ans),"answered_at":ans[0].get("createdAt") if ans else None})
+                         "answered":bool(ans),"answered_at":ans[0].get("createdAt") if ans else None,
+                         "last_answer_at":ans[-1].get("createdAt") if ans else None})
     return rows
 out["open_decisions"]=safe(ghdecisions,"error")
 def masterci():
@@ -426,8 +583,79 @@ def residual_review():
         except Exception: hprs_err=True
     inflight=hprs_err or any(str(l.get("slice","")).startswith("rv-") for l in out.get("locks",[]) if isinstance(l,dict)) or \
         any(str(p.get("headRefName","")).split("/")[-1].startswith("rv-") for p in prs if isinstance(p,dict))
+    # A crash in the cluster read costs only its own fields, never the cadence above.
+    try: pend,more,unparsed=pending_clusters(mrg)
+    except Exception as e: pend,more,unparsed="error:"+str(e)[:120],0,[]
     return {"due":bool(n>=int(cfg["every_merges"]) and unreviewed>=int(cfg["min_unreviewed"]) and not inflight),"merges_since":n,
-            "every_merges":int(cfg["every_merges"]),"since":since,"open":opens,"unreviewed":unreviewed,"inflight":inflight}
+            "every_merges":int(cfg["every_merges"]),"since":since,"open":opens,"unreviewed":unreviewed,"inflight":inflight,
+            "pending_clusters":pend,"pending_clusters_more":more,"clusters_unparsed":unparsed}
+# Fix clusters a MERGED rv run proposed (its files are in this checkout's residual-reviews/ only
+# after the PR merged) that nothing took up. A cluster is NOT pending when any of its rows is owned
+# (registry status promoted/targeted or a promoted_slice, or its id named in a LIVE corpus section:
+# an rb- section or a fold; mr-gates' live_sections, the predicate its dead-target alarm uses, so a
+# mention in a SUPERSEDED or `blocked: wontfix` section or a milestone preamble owns nothing), when
+# none of its rows is still open, or when it was declined/superseded: a
+# later run's cluster lists it in `supersedes`, or a mr-cluster-decisions.jsonl row names it. Each
+# run's clusters come from its verdicts JSON `clusters` array; a run that predates the array is read
+# from its report's `### Cluster <id> — <title>` sections (closes:/tier:/severity: lines), and a run
+# neither yields is listed in `clusters_unparsed` so its backlog stays visible. Oldest run first.
+CLUSTER_CAP=10
+def rv_clusters():
+    rd=os.path.join(MEM,"residual-reviews"); runs=set(); found=[]; unparsed=[]
+    for p in glob.glob(os.path.join(glob.escape(rd),"rv-*.verdicts.json"))+glob.glob(os.path.join(glob.escape(rd),"rv-*.md")):
+        runs.add(os.path.basename(p).split(".")[0])
+    for run in sorted(runs):
+        try: vj=json.load(open(os.path.join(rd,run+".verdicts.json")))
+        except Exception: vj={}
+        arr=vj.get("clusters") if isinstance(vj,dict) else None
+        if isinstance(arr,list):
+            bad=False
+            for c in arr:
+                rows=[str(r) for r in (c.get("rows") or []) if isinstance(r,str) and r] if isinstance(c,dict) else []
+                if not rows or c.get("id") in (None,""): bad=True; continue
+                sup=c.get("supersedes"); sup=[str(s) for s in sup] if isinstance(sup,list) else []
+                found.append((run,{"id":str(c["id"]),"title":str(c.get("title") or ""),"severity":str(c.get("severity") or ""),
+                                   "tier":str(c.get("proposed_slice_tier") or ""),"rows":rows,"supersedes":sup}))
+            if bad: unparsed.append(run)
+            continue
+        try: text=open(os.path.join(rd,run+".md"),errors="replace").read(2<<20)
+        except OSError: unparsed.append(run); continue
+        heads=list(re.finditer(r"(?m)^### Cluster (\S+) — (.+)$",text)); ok=0
+        for m in heads:
+            blk=text[m.end():]; nx=re.search(r"(?m)^#{2,3} ",blk); blk=blk[:nx.start()] if nx else blk
+            cl=re.search(r"(?m)^closes:(.*)$",blk); rows=re.findall(r"R-[\w.-]*\w",cl.group(1)) if cl else []
+            if not rows: continue
+            ti=re.search(r"tier:\s*(\w+)",blk); sv=re.search(r"severity:\s*(\w+)",blk); ok+=1
+            found.append((run,{"id":m.group(1),"title":m.group(2).strip(),"severity":sv.group(1) if sv else "",
+                               "tier":ti.group(1) if ti else "","rows":rows,"supersedes":[]}))
+        sm=re.search(r"(?m)\bclusters (\d+)\s*$",text)
+        if ok<len(heads) or (not heads and sm and int(sm.group(1))>0): unparsed.append(run)
+    return found,unparsed
+def pending_clusters(mrg):
+    folded=mrg.fold_residuals(mrg.residual_rows(MEM+"/mr-residuals.jsonl"))
+    gone=set()
+    try:
+        for l in open(MEM+"/mr-cluster-decisions.jsonl",errors="replace"):
+            try: d=json.loads(l)
+            except Exception: continue
+            if isinstance(d,dict) and d.get("action") in ("declined","superseded"): gone.add(str(d.get("cluster")))
+    except OSError: pass
+    found,unparsed=rv_clusters()
+    for run,c in found: gone|=set(c["supersedes"])
+    texts=[]
+    for p in glob.glob(os.path.join(glob.escape(CORPUS),"*.md")):
+        try: texts.extend(mrg.live_sections(open(p,errors="replace").read(4<<20)))
+        except OSError: pass
+    pend=[]
+    for run,c in found:
+        key=run+"#"+c["id"]
+        if key in gone: continue
+        owned=any(folded.get(r,{}).get("status") in ("promoted","targeted") or folded.get(r,{}).get("promoted_slice") for r in c["rows"]) \
+            or any(r in t and mrg.id_named(t,r) for r in c["rows"] for t in texts)
+        live=[r for r in c["rows"] if r in folded and folded[r].get("status") not in ("closed","dispositioned")]
+        if owned or not live: continue
+        pend.append({"cluster":key,"title":c["title"][:90],"severity":c["severity"],"tier":c["tier"],"rows":live})
+    return pend[:CLUSTER_CAP],max(0,len(pend)-CLUSTER_CAP),unparsed
 out["residual_review"]=safe(residual_review,{"due":False,"error":"residual-review-unavailable"})
 print(json.dumps(out, indent=1))
 PY

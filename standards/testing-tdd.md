@@ -79,7 +79,7 @@ never with unit tests underneath it.
 ## Test ownership (anti reward-hacking)
 The agent implementing a change does **not** author or edit the tests that
 gate it in the same loop. The `tester` writes tests from the spec; the
-`specialist` implements; the `verifier` runs and judges. A wrong expected
+builder implements; the `verifier` runs and judges. A wrong expected
 value is corrected by the tester *from the spec as it stood at the RED
 checkpoint*, never retargeted to match the code — and relaxing a
 protected-category acceptance criterion mid-slice is a deletion under the

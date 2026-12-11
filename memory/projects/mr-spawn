@@ -782,9 +782,19 @@ tpl=_Doc([open(sys.argv[1]).read()])
 _t=v.get("touches","")
 touches_str=", ".join(_t) if isinstance(_t,list) else str(_t)
 tier=v.get("tier") or (_ for _ in ()).throw(SystemExit("vars.json missing required field: tier (hard|routine|content)"))
-tier_block=("QUALITY TIER: HARD — invoke the tester subagent with model opus; depth over speed; this session runs at high effort.\n" if tier=="hard"
- else "QUALITY TIER: CONTENT — data-drop slice: right-size the lens battery (reviewer + verifier mandatory; add red-team/domain auditors ONLY if the slice touches validation/parsing/security surfaces). Depth comes from the content gates (parity/determinism/schema-snapshot), not redundant lenses. Lenses run on their DECLARED agent models — do not bump lens models upward on a content slice (THIS OVERRIDES the build-loop prompt bump-one-tier default for this slice). The tester requirement is UNCHANGED — meaningful tests first, always.\n" if tier=="content" else "")
+tier_block=("QUALITY TIER: HARD — invoke the tester subagent with model opus; depth over speed.\n" if tier=="hard"
+ else "QUALITY TIER: CONTENT — data-drop slice: right-size the lens battery (reviewer + verifier mandatory; add red-team/domain auditors ONLY if the slice touches validation/parsing/security surfaces). Depth comes from the content gates (parity/determinism/schema-snapshot), not redundant lenses. Lenses run on their DECLARED agent models. The tester requirement is UNCHANGED — meaningful tests first, always.\n" if tier=="content" else "")
 rb=v.get("resume_block","") or ""
+# The Worktree sentence: only a launch with a resume block resumes anything, so only it is sent to the
+# handoff (40 KB). Without one, a worktree already at <WT_ROOT>/<SLICE> is a relaunch after a crash
+# that left no park memo: it is reused as it stands (its commits and uncommitted work are the run's),
+# never re-added. Otherwise a fresh launch is told not to read the handoff. Values are inserted
+# whole (single pass), so the path is spelled out here, not as a placeholder.
+_wt=os.path.join(os.environ["WT_ROOT"],str(v["slice"]))
+wt_mode=("Resume the parked worktree/branch the handoff names and run `$MEM/mr-cg-index` on it; only if there is none:"
+         if str(rb).strip() else
+         ("Relaunch: `%s` already exists (no park memo): reuse it and its branch as they stand (`git status`, `git log` first), do not re-add it, run `$MEM/mr-cg-index %s`, do not read the handoff; only if it is gone:" % (_wt,_wt))
+         if os.path.isdir(_wt) else "Fresh launch: do not read the handoff.")
 repo=os.environ["REPO"]
 # The gate differs by repo and saying so is load-bearing. monster-realm `just ci` is the real gate.
 # Harness `just ci` runs only scripts/tests/{harness,invariants,adr-lint}.test.mjs and lints only
@@ -802,7 +812,7 @@ if "<SKILLS_BLOCK>" not in tpl:
     raise SystemExit("brief template is missing the <SKILLS_BLOCK> placeholder: %s" % sys.argv[1])
 _subbed=[]
 for k,val in [("<SLICE>",v["slice"]),("<TOUCHES>",touches_str),
-              ("<TARGET_DESC>",str(v.get("target_desc",""))),("<RESUME_BLOCK>",str(rb)),("<TIER_BLOCK>",tier_block),
+              ("<TARGET_DESC>",str(v.get("target_desc",""))),("<RESUME_BLOCK>",str(rb)),("<WORKTREE_MODE>",wt_mode),("<TIER_BLOCK>",tier_block),
               ("<REPO_BLOCK>",repo_block),("<PR_REPO>",os.environ["PR_REPO"]),
               ("<BASE_BRANCH>",os.environ["BASE_BRANCH"]),("<WT_ROOT>",os.environ["WT_ROOT"]),
               ("<CAP_USD>",str(__import__("os").environ.get("CAP","60"))),
@@ -833,11 +843,62 @@ PYBRIEF
 # main checkout's, which is the difference between testing this diff and testing main. Line 8's
 # live MEM is deliberately untouched — exporting it globally would change the environment of
 # every launched child process, which is out of scope here.
+# The brief's two launch modes (fresh / resume), rendered through the real --render-brief path, and
+# the template's byte budget (6,144 B; mr-touches T24 pins the same number).
+brief_modes_selftest(){
+  /usr/bin/python3 - "$MEM" <<'PYBMODE'
+import json, os, shutil, subprocess, sys, tempfile
+mem = sys.argv[1]; bad = []
+tpl = os.path.join(mem, "mr-brief-template.md"); size = os.path.getsize(tpl)
+if size > 6144: bad.append("template-size %d > 6144" % size)
+tmp = tempfile.mkdtemp(prefix="mr-brief-modes-"); out = {}
+wt_existing = os.path.join(tmp, "wt-root")
+os.makedirs(os.path.join(wt_existing, "brief-mode-fixture"))   # a crash relaunch: the slice's worktree is still there
+try:
+    for name, rb, wt_root in (("fresh", "", "/wt"), ("blank", "  \n", "/wt"),
+                              ("resume", "RESUME: parked at the tests phase; worktree x, branch slice/y.", "/wt"),
+                              ("existing", "", wt_existing), ("existing-resume", "RESUME: parked.", wt_existing)):
+        vj = os.path.join(tmp, name + ".json"); bp = os.path.join(tmp, name + ".md")
+        json.dump({"slice": "brief-mode-fixture", "touches": "server-module/src/x.rs", "target_desc": "fixture",
+                   "resume_block": rb, "tier": "hard" if name == "fresh" else "routine"}, open(vj, "w"))
+        env = dict(os.environ, S="brief-mode-fixture", V=vj, MEM=mem, REPO="project", PR_REPO="mdrewt/monster-realm",
+                   BASE_BRANCH="master", WT_ROOT=wt_root, CAP="60")
+        subprocess.run(["bash", os.path.join(mem, "mr-spawn"), "--render-brief", tpl, bp, "server-module/src/x.rs"],
+                       env=env, capture_output=True, text=True, timeout=60)
+        out[name] = open(bp).read() if os.path.isfile(bp) else ""
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+if os.path.exists(tmp): bad.append("tempdir-left")
+FRESH, RESUME = "Fresh launch: do not read the handoff.", "Resume the parked worktree/branch the handoff names"
+RELAUNCH = "Relaunch: `%s/brief-mode-fixture` already exists (no park memo): reuse it" % wt_existing
+for name in ("fresh", "blank"):
+    if FRESH not in out[name] or RESUME in out[name] or "handoff names" in out[name] or "Relaunch:" in out[name]: bad.append(name + "-mode")
+if RESUME not in out["resume"] or FRESH in out["resume"] or "parked at the tests phase" not in out["resume"]: bad.append("resume-mode")
+e = out["existing"]
+if RELAUNCH not in e or FRESH in e or RESUME in e or "`$MEM/mr-cg-index %s/brief-mode-fixture`" % wt_existing not in e:
+    bad.append("existing-worktree-mode")
+if RESUME not in out["existing-resume"] or "Relaunch:" in out["existing-resume"]: bad.append("resume-beats-existing")
+# the hard tier no longer claims an effort (the effort A/B runs some hard slices at medium)
+if "QUALITY TIER: HARD" not in out["fresh"] or "effort" in out["fresh"].split("QUALITY TIER: HARD", 1)[1].split("\n", 1)[0]:
+    bad.append("hard-tier-no-effort-claim")
+for name in ("fresh", "resume"):
+    b = out[name]
+    for need in ("`$MEM/mr-cg-index /wt/brief-mode-fixture`", "`codegraph sync /wt/brief-mode-fixture` after edits",
+                 "within ~4 min of its last turn", "no implementation edit before it returns", "<WORKTREE_MODE>"):
+        if (need in b) == (need == "<WORKTREE_MODE>"): bad.append("%s-missing:%s" % (name, need))
+for b in bad: print("BRIEF-MODES-FAIL " + b)
+if not bad:
+    print("BRIEF-MODES-OK template=%dB fresh=%dB resume=%dB" % (size, len(out["fresh"].encode()), len(out["resume"].encode())))
+sys.exit(1 if bad else 0)
+PYBMODE
+}
+
 case "${1:-}" in
   --selftest)
     MEM="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"; export MEM
-    mr_skills --selftest "$MEM"
-    exit $?
+    mr_skills --selftest "$MEM"; rc=$?
+    brief_modes_selftest || rc=1
+    exit $rc
     ;;
   --render-brief)
     MEM="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"; export MEM

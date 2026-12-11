@@ -9,6 +9,7 @@ Project-specific rules. Inherits the workspace `AGENTS.md` and `standards/`.
 ## Notes
 - Spec lives in `docs/specs/`; decisions in `docs/DECISIONS.md`.
 - Tests are authored from acceptance criteria; the implementer doesn't grade its own tests.
+- Code navigation: graph tools first where the repo is indexed (harness `code-intel` skill); Read/Grep the fallback.
 
 ## Principle tiers & inversions (this project)
 Inherits `standards/principles.md`. Declare deviations here, one line of rationale each:

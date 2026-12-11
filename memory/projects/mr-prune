@@ -193,7 +193,7 @@ first.
            taken. It is one section in structure.spec.md's shape, its number left as `<n>` in
            `st-<n>` and `ST<n>` for whoever appends it:
                ### st-<n> — <label>: twin tests and unreached symbols from the close census
-               type: refactor · tier: routine
+               type: refactor · tier: routine · size: S
                touches: <the files of its rows, sorted, comma-separated>
                after: []
            then a paragraph on how the rows are read, and one list item per row:
@@ -1468,7 +1468,7 @@ def section_text(label, commit, taken):
         suites.append("the client is type-checked and its vitest suites run")
     out = [
         "### st-<n> — %s: twin tests and unreached symbols from the close census" % label,
-        "type: refactor · tier: routine",
+        "type: refactor · tier: routine · size: S",
         "touches: " + ", ".join(files),
         "after: []",
         "",
