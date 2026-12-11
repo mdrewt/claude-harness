@@ -1344,6 +1344,9 @@ after: [wr261204-x]
   `docs/remote-timeline.md` "Applied at accept: measured, not in use", and decides whether the new
   meaning of `character.move_started_at_ms` needs its own `PROTOCOL_VERSION`. Kill criterion as
   `wr261204-x`'s: worse than a bound → merge with `Tick`, or park with the numbers.
+- Added 2026-12-11 from decision issue monster-realm#977: merged (#979) with both switches off
+  (`MOVE_APPLY = Tick`, sender default `'ack'`) under the kill criterion (x2.7 missed). The operator
+  ruled both switched on now; `wr261204-x3` turns them.
 
 - **wr261204-x2.1:** WHEN the own predicted slide ends while a direction has been held for
   `HOLD_COMMIT_MS` or more, THE CLIENT SHALL send `Step(d)` on that frame, never with more than two
@@ -1406,6 +1409,47 @@ after: [wr261204-x]
   x2.10 or x2.12 worse than its bound. The slice then merges only with the sender flag on the ack-paced sender, or parks with
   the numbers. The true fallback is `wr261204-x`'s behaviour: steps applied at accept, sent one at a
   time on the own row's ack.
+
+### wr261204-x3 — the build applies steps at accept and sends held steps at the slide's end
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: game-core/src/world.rs, client/src/shell/config.ts, client/src/shell/config.test.ts, client/e2e/movement-input.spec.ts, client/e2e/slow-link-walk.spec.ts, docs/remote-timeline.md, docs/send-pipeline-depth.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-x2]
+
+- Added 2026-12-11 from decision issue monster-realm#977. `wr261204-x2` merged (#979) with both
+  switches off under its kill criterion: the paired A0 run met the corner gate (0 of 1,500 walks
+  drawn past the corner) and missed x2.7 (the watcher is shown 1.23–1.83 stand-stills of 100 ms or
+  more a walk on the 40–120 and 20–140 ms links against 0.35–0.40 on the base). The operator ruled:
+  "Switch both on now: the corner gate holds, the own avatar is much better on poor links, and the
+  watcher is somewhat worse on jittery links until wr261204-y lands". The watcher cost on jittery
+  links is accepted until `wr261204-y2` draws from change events; x2.3, x2.7, x2.9, x2.10 and x2.12
+  stay deferred to `wr261204-y2`.
+- Contract: `game_core::MOVE_APPLY = Accept` (and the test in `game-core/src/world.rs` that pins
+  it) and the `VITE_MR_MOVE_SENDER` default `'cadence'` (unset or empty → cadence; `'ack'` still
+  selects the ack-paced sender until `wr261204-z` deletes it) turn in one change. No new rig run:
+  `wr261204-x2`'s paired run is the measurement of this build. Amend DECISIONS (the `wr261204-x2`
+  entries "built, not in use, the two switches turn together") to in use, citing #977 and the
+  accepted watcher cost; retitle the "measured, not in use" sections of `docs/remote-timeline.md`
+  and `docs/send-pipeline-depth.md`. No `PROTOCOL_VERSION` change (`wr261204-x2`'s decision on
+  `move_started_at_ms` stands). Test suites that pin the ack sender for their own purpose keep the
+  pin.
+
+- **wr261204-x3.1:** WHEN the game-core crate is built, THE SYSTEM SHALL set `MOVE_APPLY` to
+  `Accept`, AND the server SHALL apply each accepted step at accept (the pinning test in
+  `game-core/src/world.rs`; the existing `apply_at_accept` native-host tests in
+  `server-module/src/movement_tests.rs` green).
+
+- **wr261204-x3.2:** WHEN `VITE_MR_MOVE_SENDER` is unset or empty, THE CLIENT SHALL select the
+  cadence sender, AND `'ack'` SHALL still select the ack-paced sender (vitest in
+  `client/src/shell/config.test.ts`).
+
+- **wr261204-x3.3:** WHEN the default build runs, THE SYSTEM SHALL pass `client/e2e/movement-input.spec.ts`,
+  `client/e2e/tap-to-turn.spec.ts` and `client/e2e/slow-link-walk.spec.ts` with `--repeat-each=10`.
+
+- DoD: x3.1–x3.3 green; DECISIONS and the two docs amended; `just ci` green. No kill criterion:
+  the operator accepted the x2.7 numbers (#977). The true fallback is `wr261204-x2`'s build: both
+  switches off.
 
 ### wr261204-y — input changes are published at once as events
 
