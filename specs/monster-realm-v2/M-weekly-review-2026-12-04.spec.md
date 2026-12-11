@@ -1310,7 +1310,7 @@ refusals 'moving', 'too early' and 'effect pending'.
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/net/connection.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.dispatch.test.ts, client/src/main.reconnectStack.test.ts, client/src/shell/battleFrame.ts, client/src/net/connection.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/shell/config.ts, client/src/prediction/predictor.ts, client/src/prediction/predictor.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/owedInputs.ts, client/src/convert/convert.ts, client/src/convert/convert.test.ts, client/e2e/movement-input.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/slow-link-walk.spec.ts, evals/prediction-parity.eval.mjs, docs/send-pipeline-depth.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md, game-core/src/world.rs
 after: [wr261204-x]
 
 - Added 2026-12-05 from decision issue monster-realm#954 (ruling M6). Movement design §5, §17 slice
@@ -1335,6 +1335,15 @@ after: [wr261204-x]
   the predicted slide onto that tile to end plus one frame, capped at `STEP_MS` + `TURN_MS` + two
   frames after the row arrives, and a press made meanwhile is replayed once at release. Amend DECISIONS "Held keys: commit threshold and warp continuity"
   (the cadence sender replaces one in flight plus the slow-link step; `TURN_MS`).
+- Added 2026-12-11 from decision issue monster-realm#974: `wr261204-x` merged (#973) with
+  `MOVE_APPLY = Tick`. This slice turns `MOVE_APPLY` (`game-core/src/world.rs`, and the test there that
+  pins it) to `Accept` together with the cadence sender,
+  repeats the paired A0 run (base beside the head, same seeds) and gates it at no walk drawn past its
+  corner on any link. It carries `wr261204-x`'s deferred x.8–x.12 and x.14 (residuals
+  `R-wr261204-x-wr261204-x.8` … `.12`, `.14`) with the numbers `wr261204-x` recorded in
+  `docs/remote-timeline.md` "Applied at accept: measured, not in use", and decides whether the new
+  meaning of `character.move_started_at_ms` needs its own `PROTOCOL_VERSION`. Kill criterion as
+  `wr261204-x`'s: worse than a bound → merge with `Tick`, or park with the numbers.
 
 - **wr261204-x2.1:** WHEN the own predicted slide ends while a direction has been held for
   `HOLD_COMMIT_MS` or more, THE CLIENT SHALL send `Step(d)` on that frame, never with more than two
