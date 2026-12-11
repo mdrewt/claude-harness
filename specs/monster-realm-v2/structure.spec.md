@@ -53,129 +53,118 @@ after: [st-20, lpw-10]
 - **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
 - DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
 
-### st-36 — client platform: the commands
-
-type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/commands.ts, client/src/shell/commands.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-35]
-
-Extraction 13 of `docs/refactors/client-platform.md` §4, an interface change.
-`client/src/shell/commands.ts` takes the thirteen names the plan's row 13 lists: `DONE`,
-`careInFlight`, `ActionKinds`, `actionFeedback`, `SHOP_BUY`, `SHOP_SELL`, `RENAME`, `dispatch`,
-`refusedShopQty`, `refusedInBattle`, `applyStack`, `closeFrame` and `endedLine`. The interface:
-`main()`'s reconnect path calls `careInFlight.clear()` today (the SDK never settles a reducer
-promise after a drop); it calls an owner function of `shell/commands.ts` instead, so nothing
-outside the module touches the map. `dispatch`'s own `has`/`set`/`delete` on `careInFlight` move
-with it. Every command's order of checks, its feedback line, its refusal and the frame it closes
-stay as they are. `docs/DECISIONS.md` "Four message channels" names `main.ts` for the senders
-this row moves; the run points it at `shell/commands.ts` and changes nothing else in the entry.
-Measured at `72e43d3d`: all thirteen names are declared at the top level of `client/src/main.ts`
-(six `const`, one `interface`, six `function`); no `client/src/shell/commands.ts` exists; the
-one write to `careInFlight` outside `dispatch` is the `clear()` in `main()`. The run measures
-the names again at its base.
-
-Pins: none in a source scan; the `main.*.test.ts` files name `dispatch`, `RENAME` and the
-others only in message strings, comments and their own fixtures. `catalogParity.test.ts`: the
-resolver roster gains `shell/commands.ts`, and the literal keys the moved functions resolve
-(`raising.feedback.cared`, `chrome.status.partyFull`, `chrome.rename.updated`,
-`menu.disabled.inBattle`, the three `dialogue.ended.*`, and the four `shop.feedback.{buy,sell}.{item,count}`
-`tf` keys) move from `main.ts`'s pinned list to the new module's; the union is unchanged.
-Covering tests: `client/src/main.dispatch.test.ts`, `client/src/main.partyFull.test.ts`,
-`client/src/main.shopBalance.test.ts`, `client/src/main.feedbackCore.test.ts`,
-`client/src/main.reconnectStack.test.ts`; the run adds `client/src/shell/commands.test.ts` for
-the module's exports, the owner function among them.
-
-- **ST36.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
-  suites run THEY SHALL pass with every assertion unedited.
-- **ST36.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/commands.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
-
-Confirmed in the diff at merge, not by a criterion: the thirteen names are declared in
-`shell/commands.ts` and nowhere in `main.ts`; nothing outside the module reads or writes
-`careInFlight`; `commands.ts` registers nothing on `store`, `window` or `document`; the
-DECISIONS entry changed only its file name; its plan line is gone.
-
-### st-37 — client platform: the input
-
-type: refactor · tier: hard
-touches: client/src/main.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-36]
-
-Extraction 14 of `docs/refactors/client-platform.md` §4, an interface change.
-`client/src/shell/input.ts` takes the twenty-seven names the plan's row 14 lists, from `routeCtx`
-to `pollPad` (`applyRouterEffect`, `routeEdge`, `runAccel`, `openAccelPath`, the four
-controls-capture names, `pointerPress`, `pointerTop`, `suppressNativeMovementDefault`,
-`gameScreenEl`, `onKeyDown`, `handleKeyDown`, `STOP_TYPING_TARGETS`, `stopTyping`,
-`settleControlsCapture`, `pressEdges`, `TerminalPhase`, `terminalPhase`, `padPhase`,
-`pollTerminalPad` among them), and the body of the `keyup` listener (`releaseNavHeld`,
-`syncStack`, and routing each `keyboard.keyup` edge through `routeEdge`); the listener still
-registers from `main` in the same order. The interface: `pointerSource`, `paintWorldPrompt` and
-`worldCanvasEl` are `let`s that `main()` assigns at boot (the canvas from the world mount, the
-pointer source over the pointer screen, the prompt painter from the world screen); `main` mounts
-each through an owner function of `shell/input.ts` instead. `padPhase` is written only by the
-pad poll, which moves with it. Every route, accelerator, capture transition, `preventDefault`
-and pad phase stays as it is. Measured at `72e43d3d`: all twenty-seven names are declared at the
-top level of `client/src/main.ts` (twenty-one `const`, four `let`, one `type`, one
-`function`); no `client/src/shell/input.ts` exists. The run measures the names again
-at its base.
-
-Pins: none in a source scan; `main.a11yFocus.test.ts`, `main.input.test.ts` and
-`main.accel.test.ts` name `worldCanvasEl`, `suppressNativeMovementDefault`, `routeCtx` and
-`openAccelPath` only in comments and messages. `catalogParity.test.ts`: none of the moved names
-resolves a string literal (measured), so the roster is unchanged; if the run finds one, the key
-moves to the new module's list and the union stays unchanged. Covering tests:
-`client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
-`client/src/main.accel.test.ts`, `client/src/main.controls.test.ts`,
-`client/src/main.hintBar.test.ts`, `client/src/main.a11yFocus.test.ts`; the run adds
-`client/src/shell/input.test.ts` for the module's exports, the three owner functions among
-them. The row moves boot wiring, so the full end-to-end suite runs as well.
-
-- **ST37.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
-  suites run THEY SHALL pass with every assertion unedited.
-- **ST37.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/input.test.ts` passing and `catalogParity.test.ts`'s key union unchanged.
-- **ST37.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
-  unedited.
-
-Confirmed in the diff at merge, not by a criterion: the twenty-seven names are declared in
-`shell/input.ts` and nowhere in `main.ts`; nothing outside the module assigns `pointerSource`,
-`paintWorldPrompt`, `worldCanvasEl` or `padPhase`; `input.ts` registers nothing on `store`,
-`window` or `document` (the `keydown` and `keyup` registrations stay in `main`); its plan line
-is gone.
-
-### st-38 — client platform: the dev hooks
+### st-39 — client platform: the DOM parts
 
 type: refactor · tier: routine
-touches: client/src/main.ts, client/src/shell/devHooks.ts, client/src/shell/devHooks.test.ts, client/src/main.*.test.ts, client/test-util/mainBootHarness.ts, client/src/ui/i18n/catalogParity.test.ts, docs/refactors/client-platform.md, docs/refactors/client-shell.md, ARCHITECTURE.md
-after: [st-37]
+touches: client/src/ui/domParts.ts, client/src/ui/domParts.test.ts, client/src/ui/claimView.ts, client/src/ui/controlsView.ts, client/src/ui/privacyView.ts, client/src/ui/sessionView.ts, client/src/ui/claimView.test.ts, client/src/ui/controlsView.test.ts, client/src/ui/privacyView.test.ts, client/src/ui/sessionView.test.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+after: []
 
-Extraction 15 of `docs/refactors/client-platform.md` §4, a move. `client/src/shell/devHooks.ts`
-takes `snapshot`, `mrTradeHook`, `mrPvpHook`, `mrTacticsHook`, `rowProbeState`,
-`MrSessionOffer` and `mrSessionOffer`. The gated `window` assignments (`__game`, `__mrTrade`
-and the rest) stay in `main.ts` and import the hooks. `snapshot` keeps handing out
-`setRawMapZoneForTest`, imported from `shell/movement.ts` (st-30) as `main.ts` imports it now.
-`rowProbeState` is written only by `mrTacticsHook`'s row-probe arm, which moves with it, so no
-owner function is added. Every hook's fields, the BigInt crossings and the DEV gate stay as they
-are. Measured at `72e43d3d`: all seven names are declared at the top level of
-`client/src/main.ts` (three `const` hooks, one `const`, one `let`, one `interface`, one
-`function`); no `client/src/shell/devHooks.ts` exists. The run measures the names again at its
-base.
+Extraction 16 of `docs/refactors/client-platform.md` §4, a move. `client/src/ui/domParts.ts` is
+created and takes `ensureElement` and `frameAnchor`, which `client/src/ui/claimView.ts`,
+`client/src/ui/controlsView.ts`, `client/src/ui/privacyView.ts` and
+`client/src/ui/sessionView.ts` each declare at the top level; the four views import them and
+their own copies are deleted. Every element id, tag, parent, starting `display` and the anchor a
+frame mounts under stay as they are. The `ensureElement` of `client/src/ui/evolutionNotice.ts` is
+another function (a required parent, no hidden start) and stays. Measured at `304ef93e`: each of
+the four views declares both names as unexported `function`s, and the four `ensureElement`
+bodies are byte-identical, as are the four `frameAnchor` bodies; no `client/src/ui/domParts.ts`
+exists. The run measures them again at its base.
 
-Pins: none in a source scan; the many `snapshot` hits in tests are their own locals and the
-e2e's `window.__game.snapshot()` calls, which the move leaves as they are. `catalogParity.test.ts`:
-the moved names resolve no catalog key (measured), so the roster is unchanged. Covering tests:
-`client/src/main.dispatch.test.ts`, `client/src/main.worldReveal.test.ts`; the run adds
-`client/src/shell/devHooks.test.ts` for the module's exports. The row moves DEV hooks, so the
-full end-to-end suite runs as well.
+Pins: `claimView.test.ts` reads `claimView.ts` for HTML sinks, which the move cannot add;
+`i18n-no-html-sink.test.ts`, `i18n/hardcodedStrings.test.ts` and `i18n/catalogParity.test.ts`
+scan `client/src/`, and `domParts.ts` must pass all three unedited (it resolves no catalog key,
+so `catalogParity.test.ts`'s roster is unchanged). The many test hits on `ensureElement` are
+comments about its hidden start, which stays. `client/vite.config.ts` names `claimView.ts` and
+`sessionView.ts` in its coverage list and is not edited. Covering tests:
+`client/src/ui/claimView.test.ts`, `client/src/ui/controlsView.test.ts`,
+`client/src/ui/privacyView.test.ts`, `client/src/ui/sessionView.test.ts`; the run adds
+`client/src/ui/domParts.test.ts` for the two exports.
 
-- **ST38.1:** WHEN the client is type-checked and linted and the `client/src/main.*.test.ts`
-  suites run THEY SHALL pass with every assertion unedited.
-- **ST38.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/shell/devHooks.test.ts` passing.
-- **ST38.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
+- **ST39.1:** WHEN the client is type-checked and linted and the four views' test suites run
+  THEY SHALL pass with every assertion unedited.
+- **ST39.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/ui/domParts.test.ts` passing.
+
+Confirmed in the diff at merge, not by a criterion: `ensureElement` and `frameAnchor` are
+declared in `ui/domParts.ts` and in none of the four views; `evolutionNotice.ts` is unchanged;
+`domParts.ts` registers nothing on `store`, `window` or `document`; its plan line is gone.
+
+### st-40 — client platform: the SDK row types
+
+type: refactor · tier: routine
+touches: client/src/net/rowConvert.ts, client/src/net/connection.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+after: []
+
+Extraction 17 of `docs/refactors/client-platform.md` §4, a move of types only.
+`client/src/net/rowConvert.ts` exports `SdkPlayerConversation`, `SdkHealLocationRow` and
+`SdkNpcRow`, the input types of `playerConversationRowToStore`, `healLocationRowToStore` and
+`npcRowToStore`; `client/src/net/connection.ts` imports them, and the three local types
+`wireTables` declares with the same fields (`SdkConversationRow`, `SdkHealRow`, `SdkNpcRow`) are
+deleted, their casts re-pointed at the imported names. Nothing changes at run time: the emitted
+JavaScript of both files is the same before and after. Measured at `304ef93e`: the three
+`interface`s are declared unexported in `rowConvert.ts`, and the three local `type`s inside
+`wireTables` in `connection.ts`. If a local type's fields differ from its `rowConvert.ts` twin at
+the run's base, the run stops and reports it rather than choosing one. The run measures them
+again at its base.
+
+Pins: none in a source scan (`connection.test.ts` reads `main.ts` and `shell/account.ts`, not
+`connection.ts`). `client/vite.config.ts` names `src/net/connection.ts` in its coverage list by
+path, and the file does not move. Covering tests: `client/src/net/rowConvert.test.ts`,
+`client/src/net/connection.runtime.test.ts`; types only, so no test is added.
+
+- **ST40.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
+  pass with every assertion unedited.
+
+Confirmed in the diff at merge, not by a criterion: the three names are exported from
+`net/rowConvert.ts`; `wireTables` declares no row type of those fields; no statement outside a
+type position changed in either file; its plan line is gone.
+
+### st-41 — client platform: the host access
+
+type: refactor · tier: hard
+touches: client/src/net/hostAccess.ts, client/src/net/hostAccess.test.ts, client/src/net/authToken.ts, client/src/net/claimCode.ts, client/src/net/oidc.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+after: []
+
+Extraction 18 of `docs/refactors/client-platform.md` §4, an interface change on an auth surface.
+`client/src/net/hostAccess.ts` is created with four helpers, each holding no state: the storage
+narrowing (today's private `storageMethod`, one copy each in `authToken.ts`, `claimCode.ts` and
+`oidc.ts`, with the storage area as a parameter where `authToken.ts` takes one), the random-byte
+draw (`drawRandomBytes`, in `claimCode.ts` and `oidc.ts`), the hex encoder (`toLowerHex` in
+`claimCode.ts`, `toHex` in `oidc.ts`) and the target key (the
+`<prefix>|<encodeURIComponent(uri)>|<encodeURIComponent(db)>` construction of `authToken.ts`'s
+`storageKey`, `claimCode.ts`'s `claimCodeStorageKey` and `oidc.ts`'s `oidcFlowStorageKey`, with
+the prefix as a parameter). The three modules call them. Each caller keeps its own `try`, its own
+key prefix, its exported key function's name and signature, and its own answer on failure:
+`authToken.ts` falls to anonymous, `claimCode.ts` to no code, `oidc.ts` to a transient error. No
+fallback to `Math.random` is added anywhere; a missing, wrong-shaped or throwing `crypto` still
+yields no bytes. `claimCode.ts`'s header gives a reason for keeping its own copy (a shared helper
+would be a seam between modules that fail in different directions); the helpers hold no state
+and return a bound method, bytes or nothing, so the reason does not apply, and the three headers
+are rewritten to say so, and to drop the comments naming `authToken.ts:104-120`. Measured at
+`304ef93e`: three `storageMethod`, two `drawRandomBytes`, two hex encoders and three key
+constructions as above; no `client/src/net/hostAccess.ts` exists. The run measures them again
+at its base.
+
+Pins: `i18n-no-html-sink.test.ts` names `net/authToken.ts` in a list, which the row leaves as it
+is; the `client/src/` scans of `i18n-no-html-sink.test.ts` and `i18n/hardcodedStrings.test.ts`
+must pass over `hostAccess.ts` unedited. The exported key functions keep their names, and their
+output for every input stays byte-identical, because a changed key would orphan a stored token,
+claim code or OIDC flow. Covering tests: `client/src/net/authToken.test.ts`,
+`client/src/net/claimCode.test.ts`, `client/src/net/oidc.test.ts`, which fake the host and run
+unedited; the run adds `client/src/net/hostAccess.test.ts` for the four helpers, a throwing
+storage property, a throwing and an absent `getRandomValues`, and a low byte's padding among
+its cases.
+
+- **ST41.1:** WHEN the client is type-checked and linted and `authToken.test.ts`,
+  `claimCode.test.ts` and `oidc.test.ts` run THEY SHALL pass with every assertion unedited.
+- **ST41.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/net/hostAccess.test.ts` passing.
+- **ST41.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
   unedited.
 
-Confirmed in the diff at merge, not by a criterion: the seven names are declared in
-`shell/devHooks.ts` and nowhere in `main.ts`; the `window` assignments are still in `main.ts`
-under the same gate; `devHooks.ts` registers nothing on `store`, `window` or `document`; its
-plan line is gone.
+Confirmed in the diff at merge, not by a criterion: none of the three modules declares a storage
+narrowing, a byte draw, a hex encoder or a key construction of its own; `hostAccess.ts` imports
+nothing at run time, reads no ambient global (every host is passed in) and registers nothing on
+`store`, `window` or `document`; no `Math.random` call appears in the four files (the comments
+that name it as the fallback never taken stay); the three key
+functions' prefixes are unchanged; its plan line is gone.
