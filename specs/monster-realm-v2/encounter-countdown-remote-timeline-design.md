@@ -366,7 +366,7 @@ Rejected, with reasons:
 - The relocation is applied by the zone tick through the warp arm (`move_intent.pending_relocation`,
   private), checked before the tick's empty-queue branch (`movement.rs:642`) because a whited-out
   player usually stands still, so the tick stays the only writer of position, queue and ack (DECISIONS "Movement
-  intent is private"): it clears the queue, sets `Idle`, arms the destination zone's tick and
+  intent is private", now "Movement is public; only the raw input queue is private"): it clears the queue, sets `Idle`, arms the destination zone's tick and
   relatches the grace (§2.6). It never touches the budget (§2.3): an owed encounter stays owed and
   fires on the first eligible step after the grace.
 - A player who disconnected before the relocation is applied gets it in `last_position`.
