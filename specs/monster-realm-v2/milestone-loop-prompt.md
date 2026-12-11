@@ -52,7 +52,7 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
    that describe the behaviour the slice changes (an `AGENTS.md` or `docs/<area>.md` section, a
    README), so the build can keep them true instead of filing their drift as a residual. A test or fixture that
    names a type, field or exported symbol the slice removes, renames or re-types is found by
-   graph callers (union of both graphs) plus a grep for that name, not guessed: list it, so the tester adapts it and fan-out sees it.
+   CodeGraph callers plus a grep for that name, not guessed: list it, so the tester adapts it and fan-out sees it.
    CI, hook, `justfile` and test-runner config files are never added that way: a slice that
    changes one declares it.
    **Structure pass** — do it before slicing; you and step 3's lenses judge it, never a script:

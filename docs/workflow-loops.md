@@ -12,7 +12,7 @@ Refactor.
 
 1. **Plan** — `planner` decomposes the spec task into small vertical slices.
    Scope/impact discovery is graph-first in indexed repos (`code-intel` skill):
-   affected callers come from the union of both graphs, not a grep sweep.
+   affected callers come from CodeGraph callers plus a grep for the name.
 2. **Refine** — tighten acceptance criteria (EARS); `tester` derives failing tests.
 3. **Execute** — the orchestrating session (builder) implements in an isolated
    git worktree to green — seed the worktree's code index first (`code-intel`

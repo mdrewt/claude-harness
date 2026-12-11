@@ -114,9 +114,10 @@ Before changing a signature/type used across a boundary or by multiple modules,
 identify and report the affected callers/tests **first**, not after. In indexed
 repos the code-knowledge graphs (**CodeGraph** + **codebase-memory-mcp**) answer
 "what-calls-X / what-depends-on-X" far more cheaply than grepping or reading
-files — but each has verified blind spots, so blast radius = the **union of both
-graphs**, plus a grep when the symbol can be invoked dynamically (callbacks,
-trait objects). Route per the `code-intel` skill. A missed caller across a
+files. Blast radius = CodeGraph callers plus a grep for the name (calls through
+objects, callbacks and trait objects are graph blind spots; a 28-symbol benchmark
+found codegraph at 94% caller recall, cbm at 57%, their union no better than
+codegraph alone). Route per the `code-intel` skill. A missed caller across a
 marshaling boundary is how client/server or producer/consumer contracts
 silently desync.
 

@@ -745,5 +745,11 @@ fi
 # indexes when a main checkout moved. Code, not a prompt step; bounded; never fatal; one log line.
 WTC=$(timeout 900 "$MEM/mr-wt-clean" --apply 2>>"$MEM/mr-wt-clean.log" | grep -E '^WT-CLEAN ' | tail -1)
 log "${WTC:-WT-CLEAN no-output (timeout or error; see mr-wt-clean.log)}"
+# code-intel adoption: one mr-ci-usage.jsonl row per merged build (read-only on /tmp/mr_pass_*.log)
+CIU=$(timeout 120 "$MEM/mr-ci-usage" --record-new 2>/dev/null | tail -1)
+log "${CIU:-CI-USAGE no-output}"
+# the effort A/B switches itself off and records its verdicts once its stop rule is due
+EAB=$(timeout 120 "$MEM/mr-effort-ab" conclude 2>/dev/null | tail -1)
+log "${EAB:-EFFORT-AB no-output}"
 rm -f "$PROMPTF"
 exit 0
