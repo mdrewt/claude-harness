@@ -95,3 +95,50 @@ Fix: tombstone the handle on unbind or drop (keep the `handle → old identity` 
 next redeem takes the existing move path, or refuse the unbind while the identity owns a
 character. Prefer the tombstone, because an owner's drop must still work. A new table or column
 follows live-data safety.
+- Built 2026-12-11 (#978) with the refusal: an identity that owns a character keeps its
+  `world_account` row, its own unbind is refused, and the owner's drop keeps the row. Its three
+  defaults were asked on monster-realm#976; the answer adds `wr261211-d` (below).
+
+### wr261211-d — a player's unlink from a private world deletes their character there
+
+type: fix · tier: hard
+category: data-integrity · severity: MED · size: S
+after: [wr261211-c]
+touches: server-module/src/world_binding.rs, server-module/src/world_binding_tests.rs, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, docs/DECISIONS.md, ARCHITECTURE.md
+
+- Added 2026-12-11 from decision issue monster-realm#976. The operator ruled on default (1): a
+  player unlinks their account from a world to have their account and character removed from it
+  (a new handle is the rename's job, and leaving needs no call), so "let the unlink erase the
+  handle and delete the character too". Defaults (2) and (3), the owner's drop of a character
+  owner, were not overruled and stand as built (`decision-defaulted:976.2=keep`,
+  `decision-defaulted:976.3=keep`); the owner's drop deletes no character.
+- Contract: the unbind of an identity that owns a character no longer answers
+  `REJECT_UNBIND_OWNS_CHARACTER`. It runs, in its own transaction, the same erase sweep the
+  account-deletion reaper runs (`accounts.rs`, `account_deletion_reaper`, from
+  `resolve_all_live_interactions` through `battle::anonymize_battles`): extract that sweep into
+  one function both callers use, so the two lists cannot drift; the reaper keeps its terminal
+  `account` stamp and its log line, which the unbind does not write. No new table, column or
+  reducer; no `PROTOCOL_VERSION` change unless a reject string the client matches is removed. The
+  unbind keeps every refusal it has before the ownership test (a build that binds nothing, an
+  account pending deletion), and is refused with no write while the caller is in an ongoing battle
+  or trade, as the move is. Amend DECISIONS "One character per account in a world" (the
+  unbind is no longer refused; drop (2) and (3) from the open defaults, citing #976) and
+  ARCHITECTURE's Private worlds lines.
+
+- **wr261211-d.1:** WHEN an identity that owns a character in a world calls
+  `unbind_world_account`, THE SYSTEM SHALL erase, in that transaction, its character and every row
+  the account-deletion cascade erases for an identity (monsters, inventory, wallet, its
+  `world_account`, binding, nonce, admission and `world_move` rows, its handle on the host's
+  list), AND SHALL answer `Ok` (native-host test in `world_binding_tests.rs` asserting each table
+  empty for the caller afterwards).
+- **wr261211-d.2:** WHEN the same account later checks in to that world from any identity, THE
+  SYSTEM SHALL treat it as a new account with no character to move, AND the join SHALL make one
+  new starter character, so the account owns exactly one character there (native-host test).
+- **wr261211-d.3:** WHILE the caller is in an ongoing battle or trade, or its account is pending
+  deletion, THE SYSTEM SHALL refuse the unbind with no write (native-host test per refusal).
+- **wr261211-d.4:** WHEN the account-deletion reaper runs, THE SYSTEM SHALL erase exactly what it
+  erased before the extraction (the existing `accounts_tests.rs` cascade tests green, unedited).
+- **wr261211-d.5:** WHEN the owner drops a character owner's binding, THE SYSTEM SHALL keep the
+  character and behave as `wr261211-c` built it (the existing drop tests green, unedited).
+
+- DoD: d.1–d.5 green; DECISIONS and ARCHITECTURE amended; `just ci` green.
