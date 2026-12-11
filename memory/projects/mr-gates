@@ -1064,7 +1064,7 @@ def open_residuals(rows, now=None):
     return out
 
 
-def residual_alarms(rows, now=None):
+def residual_alarms(rows, now=None, specs_dir=None):
     """The anti-rot alarms mr-selfcheck surfaces. Constants come from POLICY — one definition."""
     # AGGREGATED, one line per CLASS — never one line per row. lp-registry's own warning: seeding
     # 304 dispositionless items "makes lp-04's check fire 304 times on its first run, which is how
@@ -1093,7 +1093,48 @@ def residual_alarms(rows, now=None):
     if len(opens) > POLICY["open_cap"]:
         alarms.append(("residual-over-cap", "%d open residuals (cap %d, observe-only in slice 1)"
                        % (len(opens), POLICY["open_cap"])))
+    dead = dead_target_rows(rows, specs_dir)
+    if dead:
+        alarms.append(("residual-dead-target",
+                       "%d targeted residual(s) point at a slice that will not be built (%s): "
+                       "re-point each with `residuals promote --id R`, fold it into the "
+                       "replacing slice, or disposition it"
+                       % (len(dead), ", ".join("%s->%s" % (r["id"], residual_target(r))
+                                               for r in dead[:3])
+                          + (" and %d more" % (len(dead) - 3) if len(dead) > 3 else ""))))
     return alarms
+
+
+WONTFIX_BLOCK = re.compile(r"(?m)^`?blocked:\s*`?wontfix\b")
+SUPERSEDED_HEAD = re.compile(r"###\s+\S+\s+—\s+SUPERSEDED\b")
+
+
+def residual_target(r):
+    return r.get("target") or r.get("promoted_slice")
+
+
+def dead_target_rows(rows, specs_dir=None):
+    """Open status:targeted rows whose target slice will never be built: no spec section holds it,
+    its section carries `blocked: wontfix`, or its heading is `— SUPERSEDED`. Oldest first.
+
+    A targeted row reads as OWNED everywhere: a residual review never clusters it and the
+    supervisor's pick never launches it, so when its target is retired (replaced by other slices,
+    or built without closing it) nothing ever picks the row up again and the graveyard alarm,
+    which is repo-wide, stays quiet while anything else closes. This is the stale-claim failure:
+    the claimer went away and the claim did not expire. A target that is `blocked:` on anything
+    but wontfix is still a live claim (it waits on the operator) and is not reported."""
+    targeted = [r for r in open_residuals(rows)
+                if r.get("status") == "targeted" and residual_target(r)]
+    if not targeted:
+        return []
+    corpus = [text for _n, text in spec_texts(specs_dir)]
+    dead = []
+    for r in targeted:
+        t = residual_target(r)
+        sec = next((s for s in (section_of(text, t) for text in corpus) if s is not None), None)
+        if sec is None or WONTFIX_BLOCK.search(sec) or SUPERSEDED_HEAD.match(sec):
+            dead.append(r)
+    return sorted(dead, key=lambda r: (r.get("disclosed_at") or "", r.get("id") or ""))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1665,7 +1706,7 @@ def cmd_verify(a):
     out["residuals_refused"] = refused
     rows = residual_rows(a.get("_residuals"))
     out["residuals_open"] = len(open_residuals(rows))
-    out["residual_alarms"] = ["%s: %s" % (k, v) for k, v in residual_alarms(rows)]
+    out["residual_alarms"] = ["%s: %s" % (k, v) for k, v in residual_alarms(rows, specs_dir=a.get("_specs"))]
 
     # Verdict. Fails CLOSED. A CI-ONLY gate is a ticked claim nothing here re-ran or looked up in
     # CI, so it cannot ride under CLEAN; its reason names the head whose CI job settles it.
@@ -1910,7 +1951,7 @@ def cmd_residuals(a, sub):
         opens = sorted(opens, key=lambda r: (r.get("disclosed_at") or "", r.get("id") or ""))
         if a.get("json"):
             print(json.dumps({"open": opens,
-                              "alarms": ["%s: %s" % (k, v) for k, v in residual_alarms(rows)]},
+                              "alarms": ["%s: %s" % (k, v) for k, v in residual_alarms(rows, specs_dir=a.get("_specs"))]},
                              indent=1))
         else:
             for r in opens:
@@ -1918,7 +1959,7 @@ def cmd_residuals(a, sub):
                       (r["id"], r.get("status"), r.get("age_days") or -1,
                        r.get("category") or "(uncategorised)", r.get("severity") or "?",
                        (r.get("title") or "")[:60], r.get("target")))
-            for k, v in residual_alarms(rows):
+            for k, v in residual_alarms(rows, specs_dir=a.get("_specs")):
                 print("  ALARM %s: %s" % (k, v))
             if not opens:
                 print("  (no open residuals)")
@@ -2977,6 +3018,26 @@ def selftest():
                    [{"id": "R-z-E1", "status": "targeted", "disclosed_at": old}],
                    now=time.time() + 400 * 86400)},
                "the oldest rows are the WORST case; the window is maturity, never a filter")
+        # K5: a claim whose target slice will never be built is reported (stale-claim class),
+        # and only those: a live section, or one blocked on the operator, is still a real claim.
+        dspecs = os.path.join(root, "dead-target-specs")
+        os.makedirs(dspecs)
+        with open(os.path.join(dspecs, "D.spec.md"), "w") as fh:
+            fh.write("### dt-live — live\n\ntype: feature · tier: routine\n\n"
+                     "### dt-wait — waits\n\nblocked: operator-steamworks — lifted later\n\n"
+                     "### dt-gone — replaced\n\nblocked: wontfix — replaced by dt-live\n\n"
+                     "### dt-old — SUPERSEDED by dt-live\n\ntype: feature · tier: routine\n")
+        drows = [{"id": "R-d-%s" % t, "status": "targeted", "target": t, "promoted_slice": t,
+                  "disclosed_at": "2026-12-0%dT00:00:00Z" % i}
+                 for i, t in enumerate(("dt-live", "dt-wait", "dt-gone", "dt-old", "dt-none"), 1)]
+        drows.append({"id": "R-d-closed", "status": "dispositioned", "target": "dt-none"})
+        chk.eq("K5a-dead-targets", ["R-d-dt-gone", "R-d-dt-old", "R-d-dt-none"],
+               [r["id"] for r in dead_target_rows(drows, dspecs)])
+        dal = dict(residual_alarms(drows, specs_dir=dspecs))
+        chk.ok("K5b-dead-target-alarm-names-oldest",
+               "R-d-dt-gone->dt-gone" in dal.get("residual-dead-target", ""))
+        chk.ok("K5c-no-alarm-when-all-live", "residual-dead-target" not in
+               dict(residual_alarms(drows[:2], specs_dir=dspecs)))
         # K6: `list` orders oldest disclosure first and labels age; nothing is ranked by it.
         lr = os.path.join(root, "list-order.jsonl")
         for rid_, when in (("R-new-E1", "2026-09-20T00:00:00Z"), ("R-old-E1", "2026-08-01T00:00:00Z")):
