@@ -314,6 +314,10 @@ Revisit when a tick finds more than five independent ready structural candidates
 refactor plans list extractions at once (the supervisor files the question); st-21's plan names the
 extraction after which `main.ts` reads are measured again (a drop under 25% is an operator question,
 not a ranking tool).
+Revisited 2026-12-11 (monster-realm#980), when three plans listed extractions and none still moved
+code out of `main.ts`: plans are sectioned in file order. A later plan's independent line is
+interleaved ahead of its turn only when the work it would unblock is blocked and the loop has
+nothing else to launch (operator).
 
 
 ## The code-index daemon's writes count as human activity only when no agent was recently at work
