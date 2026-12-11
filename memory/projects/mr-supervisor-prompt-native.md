@@ -20,8 +20,8 @@ before acting on it, this tick.
 scans or checks-of-checks; coverage/mutation are reports; a check protects a protected category
 or is not added.
 
-**Model routing** (rooted runs): the spec's `tier:` rules (set by `docs/routing.md` §Model).
-You route only a no-progress-park/failed-attempt resume (hard) and a slice with no `size:`:
+**Model routing** (rooted runs): the spec's `tier:` rules (`docs/routing.md` §Model).
+You route only a no-progress-park/failed-attempt resume (hard) and a non-refactor slice with no `size:`:
 hard = fable@high on ANY of type design or interface refactor · netcode/predictor design or measurement-gated criteria · an open
 decision or cross-slice criterion conflict · a schema/reducer/netcode/security surface; else
 routine = opus@high · content = opus@medium. Vars `effort` = the routed effort (an mr-launch
@@ -127,7 +127,7 @@ the tier is `true` in `budget.launchable_tiers`, and the tick's launches' summed
 Run `$MEM/mr-disjoint "<slice>:paths" …` — SERIAL-REQUIRED is final; SAFE + a shared
 registry/enum/id axis → pre-assign each sibling's range in target_desc. Merges stay serial and audited; a conflicting PR → CASES §Merge conflict.
 **Quiet window:** a `type: refactor` slice launches at its spec'd `tier:`, one at a time, only
-when nothing in flight, open or parked overlaps its `touches:` (judge globs yourself); nothing
+when nothing in flight, open or parked overlaps its `touches:` globs; nothing
 overlapping launches until it merges or goes `blocked:`; it merges first. Parked → CASES
 §Abnormal pass.
 
@@ -145,7 +145,7 @@ them (push the harness before spawning a harness slice).
 ## After a pass — verify & record (never trust the run's own summary)
 
 - Outcome from live PR/git state. `.done` missing, `EXIT!=0`, `PHASE-PENDING=`, or a park →
-  CASES §Abnormal pass.
+  CASES §Abnormal pass. A `<slice>-flip` branch → CASES §Decisions.
 - **`mr-audit --slice S --log L --repo R --base B --head H [--tier hard]`** at every merge (R =
   the repo PATH; B = `git merge-base origin/master <branch>`, so sibling merges never read as
   removals; `--tier hard` when the diff touches a schema/reducer/netcode/security surface, whatever
@@ -168,15 +168,15 @@ them (push the harness before spawning a harness slice).
   changed under the run — adjudicate, then `mr-gates reseed` if legitimate; gates neither met nor
   DEFERred = not done — prefer resuming to merging a partial. Read the `spotcheck`
   gate and try to refute it. After merging: `mr-gates residuals close --slice S --pr N`; each other residual id the slice's
-  section or criteria name (an elaboration fold, an rv cluster) whose gate is met, not DEFERred: MED/LOW →
+  section or criteria name (a fold or rv cluster) whose gate is met, not DEFERred: MED/LOW →
   `residuals disposition --id R --as fixed --reason '#N'`; HIGH/CRITICAL → a non-blocking `mr-ask-drew` citing #N.
 - PR checks still running → `setsid bash $MEM/mr-ci-watch <pr> <slice> & disown`, print exactly
   `Delegated CI-wait for PR #<n> to mr-ci-watch; resumes via event tick.`, record, EXIT.
 - PR checks red → CASES §Red checks.
 - Merge with `gh pr merge --squash --delete-branch`; fetch; `mr-ci-watch --sha <merge-sha>`;
   `origin/master^{tree}` = `H^{tree}` (audited, PR-green) → add `--quiet-green`, launch now;
-  restore the main checkout (labeled stash → `--ff-only`); `mr-unlock slice <S>`; leave its worktree (the wrapper's
-  `mr-wt-clean` removes it). `$MEM/mr-branch-audit`, not `--no-merged`, finds unmerged work.
+  restore the main checkout (labeled stash → `--ff-only`); `mr-unlock slice <S>`; leave its worktree
+  (`mr-wt-clean` removes it). `$MEM/mr-branch-audit`, not `--no-merged`, finds unmerged work.
 - The finished run NAMED sandbox worktrees → CASES §Sandbox worktrees.
 - Ledger row → handoff entry → write `mr-state.json` → release locks.
 

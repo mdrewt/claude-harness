@@ -12,3 +12,6 @@ coverage/
 .DS_Store
 # PRERRR worktree scratch (docs/workflow-loops.md) — Deviations feed the memory card; the file never merges
 implementation-notes.md
+# code-intel indexes (codebase-memory-mcp, CodeGraph) — local, rebuilt on demand
+.codebase-memory/
+.codegraph/

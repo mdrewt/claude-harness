@@ -74,7 +74,7 @@ toolchain_line(){   # one line after the ATTEMPT=1 marker: what the run's shell 
     printf "node=%s just=%s cargo=%s spacetime=%s" "${n:-none}" "${j:-none}" "${c:-none}" "${s:-none}"' 2>/dev/null)
   echo "TOOLCHAIN ${v:-unresolved} TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$L"
 }
-# HEADLESS LOADOUT (D4, efficiency audit 2026-12-11). A rooted run loaded the interactive loadout:
+# HEADLESS LOADOUT (efficiency audit 2026-12-11; DECISIONS "Headless runs load only the tools they use"). A rooted run loaded the interactive loadout:
 # the claude.ai connectors, every MCP server in scope (three gitmcp doc servers and the user-scope
 # spacetimedb-docs-v2-6-0: 0 calls across 5 builds, and both serve the wrong SpacetimeDB version),
 # the synced non-game plugins and the synced claude.ai skill listings. Every `claude` invocation
@@ -191,7 +191,7 @@ esac
 PHASE=""; PHASES_RUN=0; A_TOTAL=0; PHASE_PENDING=""
 LAUNCH_MODEL="$MODEL"; LAUNCH_EFFORT="$EFFORT"   # a phase starts on these: an escalation is the phase's own
 TIER=$(/usr/bin/python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('tier') or 'routine')" "/tmp/mr_pass_$S.vars.json" 2>/dev/null || echo routine)
-# EFFORT A/B (D2, efficiency audit 2026-12-11; mr-effort-ab's header). A FRESH launch at the default
+# EFFORT A/B (efficiency audit 2026-12-11; DECISIONS "Builder effort is an A/B experiment"). A FRESH launch at the default
 # effort (`high`) asks for its arm and runs at it; `off` keeps the passed effort. Not asked when the
 # effort was forced: any other effort, or `"effort_forced": true` in the vars. A resume is off: a
 # credit-stop session ($5), a parked worktree (vars resume_block/resume_session) or, decided by the

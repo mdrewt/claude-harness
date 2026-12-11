@@ -7,8 +7,10 @@
 # that file (the wake_file the blocker points at; every operator comment so far), clears a matching
 # .blocked-on-human, and fires a pending event for an immediate tick naming the new comments. Closed:
 # one last read; an event only for comments not yet reported, or, when the operator never commented,
-# "closed without comment" (the recommendation is accepted); then exit. The answer file's `### <ts>`
-# headings are the watermark, so a restarted watcher does not report a comment twice. gh failures
+# "closed without comment" (the recommendation is accepted); then exit. The watermark is
+# decisions/issue-N.seen (createdAt of the newest operator comment reported); a file without one
+# falls back to the answer file's ISO `###` headings. So a restarted watcher does not report a
+# comment twice. gh failures
 # degrade to longer sleeps, never crash; an event carries at most 16 KB of transcript.
 # --selftest: sandboxed (stub gh, sandbox MEM), rc 1 on failure. MR_DECWATCH_POLL_S / _MAX_POLLS
 # exist for that selftest. (Companion of mr-ask-drew.)

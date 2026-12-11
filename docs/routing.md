@@ -43,9 +43,10 @@ price ratio between tiers; the fable price in `mr-budget-config.json` is an esti
 - Persistent levels: low / medium / high / max. Session-only: `ultracode`.
 - Since the 4.6 generation, thinking is **adaptive** — `ultrathink` is legacy;
   prefer `/effort`.
-- Policy: default low/medium; **high** for features/reviews; **max / ultracode**
-  for architecture, interface and ownership changes, gnarly debugging, security. A
-  `type: refactor` move slice runs at the tier its spec states.
+- Policy (interactive sessions): default low/medium; **high** for features/reviews;
+  **max / ultracode** for architecture, interface and ownership changes, gnarly
+  debugging, security; loop builders: the routed effort and the effort A/B arm
+  (`mr-effort-ab`). A `type: refactor` move slice runs at the tier its spec states.
 - Builder main sessions: the launch passes the routed effort; only the wrapper applies the effort
   A/B arm, on fresh launches (`$MEM/mr-effort-ab`; DECISIONS "Builder effort is an A/B experiment
   with a pre-registered stop rule").

@@ -9,10 +9,11 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # Pin this to the SAME version as the `spacetime` CLI/host you publish against.
-# The crate version IS the product version (since crate 2.0.0): CLI 2.8.1 <-> crate
-# 2.8.1. There is no crate/product decoupling — if these drift you are writing
-# against a different API than you deploy on. Check with:
+# The crate version IS the product version (since crate 2.0.0): CLI 2.16.1 <-> crate
+# =2.16.1 (the harness's pinned version; `toolchain-pin` skill). There is no
+# crate/product decoupling — if these drift you are writing against a different
+# API than you deploy on. Check with:
 #   spacetime --version
 #   curl -s https://crates.io/api/v1/crates/spacetimedb/versions | head
 # Uncomment when you implement tables/reducers (see src/lib.rs sketch).
-# spacetimedb = "2.8.1"
+# spacetimedb = "=2.16.1"

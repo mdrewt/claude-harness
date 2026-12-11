@@ -42,3 +42,6 @@ memory/projects/[A-Za-z]:*
 # Code-intel indexes: CodeGraph (.codegraph/) and codebase-memory-mcp (.codebase-memory/;
 # a slice worktree keeps its own cbm index there, see memory/projects/mr-cg-index --cbm).
 .codebase-memory/
+# Linked worktrees (interactive + loop) live here; unignored, the canonical CodeGraph index of this
+# checkout picked their files up as duplicates (2026-12-11). The game repo ignores its own the same way.
+/.claude/worktrees/

@@ -256,7 +256,7 @@ def find_section(slice_id, specs_dir=None):
     return None, None
 
 
-SLICE_TYPES = ("feature", "design", "refactor", "docs")
+SLICE_TYPES = ("feature", "fix", "design", "refactor", "docs")
 # standards/spec-driven.md fixes two pairings: `type: design · tier: hard`, `type: docs · tier: routine`.
 TYPE_TIER = {"design": "hard", "docs": "routine"}
 TYPE_LINE = re.compile(r"^`?type:\s*(\S+)\s*·\s*tier:\s*([\w-]+)", re.M)

@@ -34,7 +34,8 @@ and the sweep goes on. KNOWN LIMIT: ledger rows carry no repo, so a harness work
 equals a merged game slice is judged as loop-owned; every other guard still applies to it.
 
 CANONICAL REFRESH. When a main checkout's HEAD differs from the one recorded at the last refresh
-(.mr-wt-clean-state.json), its CodeGraph index is synced and its codebase-memory-mcp index rebuilt
+(.mr-wt-clean-state.json), its CodeGraph index is synced (rebuilt when `codegraph status` reports
+reindexRecommended, as after a codegraph upgrade) and its codebase-memory-mcp index rebuilt
 (one CLI run, ~5 s; only when that repo already has a cbm project — this never creates one). A
 failed refresh is reported and retried next run.
 
@@ -269,9 +270,16 @@ def refresh(env, apply, out, deadline):
         ok, what = True, []
         try:
             if os.path.isfile(os.path.join(repo, ".codegraph", "codegraph.db")):
-                r = env.run(["codegraph", "sync", "-q", repo], 300)
+                # A sync never clears an extraction-version bump (a codegraph upgrade): rebuild then.
+                st = env.run(["codegraph", "status", "--json", repo], 60)
+                try:
+                    stale = bool(json.loads(st.stdout).get("index", {}).get("reindexRecommended"))
+                except (ValueError, AttributeError):
+                    stale = False
+                verb = "index" if stale else "sync"
+                r = env.run(["codegraph", verb, "-q", repo], 300)
                 ok &= r.returncode == 0
-                what.append("codegraph=%s" % ("ok" if r.returncode == 0 else "rc%d" % r.returncode))
+                what.append("codegraph-%s=%s" % (verb, "ok" if r.returncode == 0 else "rc%d" % r.returncode))
             if os.path.isfile(os.path.join(env.cbm_store, cbm_slug(repo) + ".db")) and \
                     deadline - env.clock() < 330:
                 ok, what = False, what + ["cbm=deferred"]
@@ -410,6 +418,9 @@ def selftest():
 
     def fake_run(argv, timeout):
         calls.append(argv)
+        if argv[:3] == ["codegraph", "status", "--json"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps(
+                {"index": {"reindexRecommended": os.path.exists(T + "/cg-stale")}}), "")
         if argv[:3] == ["codebase-memory-mcp", "cli", "list_projects"]:
             body = {"projects": [{"name": "gone", "root_path": T + "/no-such-dir"},
                                  {"name": "here", "root_path": repo}]}
@@ -505,9 +516,17 @@ def selftest():
     g(repo, "commit", "-q", "--allow-empty", "-m", "next")
     rc, lines = go("--apply")
     ck("new-head-refreshed", sum(l.startswith("WT-CLEAN-REFRESH ") for l in lines), 1)
-    ck("refresh-calls", [a for a in calls if a[0] in ("codegraph",) or a[2:3] == ["index_repository"]],
+    ck("refresh-calls", [a for a in calls if (a[0] == "codegraph" and a[1] != "status")
+                         or a[2:3] == ["index_repository"]],
        [["codegraph", "sync", "-q", repo],
         ["codebase-memory-mcp", "cli", "index_repository", "--repo-path", repo]])
+    calls.clear()                                  # an upgraded codegraph: rebuild, not sync
+    open(T + "/cg-stale", "w").close()
+    g(repo, "commit", "-q", "--allow-empty", "-m", "upgraded")
+    rc, lines = go("--apply")
+    ck("stale-index-rebuilt", [a for a in calls if a[0] == "codegraph" and a[1] != "status"],
+       [["codegraph", "index", "-q", repo]])
+    os.unlink(T + "/cg-stale")
 
     # a refresh that would not fit the time budget is deferred, not started
     calls.clear()
@@ -524,7 +543,7 @@ def selftest():
         run(["--apply"], late_env())
     lines = buf.getvalue().splitlines()
     ck("refresh-deferred", sum(l.startswith("WT-CLEAN-REFRESH-DEFERRED ") for l in lines), 1)
-    ck("deferred-no-index-call", [a for a in calls if a[0] == "codegraph" or
+    ck("deferred-no-index-call", [a for a in calls if (a[0] == "codegraph" and a[1] != "status") or
                                   a[2:3] == ["index_repository"]], [])
     ck("deferred-not-recorded", json.load(open(mem + "/refresh.json")).get(repo) ==
        LIB.git(repo, "rev-parse", "HEAD").stdout.strip(), False)

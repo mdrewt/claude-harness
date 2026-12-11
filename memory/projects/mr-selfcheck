@@ -1800,15 +1800,29 @@ RS_N=$("$MEM/mr-record" --selftest 2>/dev/null | sed -n 's/^RECORD-SELFTEST-OK \
 # launch machinery: brief rendering, placeholder integrity, repo routing, probe behavior.
 "$MEM/mr-spawn" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-spawn selftest"; BAD=1; }
 # 2026-12-11 efficiency: effort A/B arms, worktree index seeding, cluster backlog + decision hygiene.
-"$MEM/mr-effort-ab" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-effort-ab selftest"; BAD=1; }
+EA_N=$("$MEM/mr-effort-ab" --selftest 2>/dev/null | sed -n 's/^EFFORT-AB-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${EA_N:-0}" -ge 53 ] || { echo "SELFCHECK-FAIL mr-effort-ab selftest (checks run: ${EA_N:-none}, floor 53)"; BAD=1; }
 CG_N=$("$MEM/mr-cg-index" --selftest 2>/dev/null | sed -n 's/^CG-INDEX-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
 [ "${CG_N:-0}" -ge 42 ] || { echo "SELFCHECK-FAIL mr-cg-index selftest (checks run: ${CG_N:-none}, floor 42)"; BAD=1; }
 # after-merge sweep: loop worktrees whose merged PR carries HEAD, canonical index refresh.
 WC_N=$("$MEM/mr-wt-clean" --selftest 2>/dev/null | sed -n 's/^WT-CLEAN-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
-[ "${WC_N:-0}" -ge 55 ] || { echo "SELFCHECK-FAIL mr-wt-clean selftest (checks run: ${WC_N:-none}, floor 55)"; BAD=1; }
-"$MEM/mr-situation" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-situation selftest"; BAD=1; }
-"$MEM/mr-decision-watch" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-decision-watch selftest"; BAD=1; }
-"$MEM/mr-ask-drew" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-ask-drew selftest"; BAD=1; }
+[ "${WC_N:-0}" -ge 56 ] || { echo "SELFCHECK-FAIL mr-wt-clean selftest (checks run: ${WC_N:-none}, floor 56)"; BAD=1; }
+SI_N=$("$MEM/mr-situation" --selftest 2>/dev/null | sed -n 's/^SITUATION-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${SI_N:-0}" -ge 11 ] || { echo "SELFCHECK-FAIL mr-situation selftest (checks run: ${SI_N:-none}, floor 11)"; BAD=1; }
+DW_N=$("$MEM/mr-decision-watch" --selftest 2>/dev/null | sed -n 's/^DECWATCH-SELFTEST-OK \([0-9][0-9]*\) scenarios$/\1/p')
+[ "${DW_N:-0}" -ge 9 ] || { echo "SELFCHECK-FAIL mr-decision-watch selftest (scenarios run: ${DW_N:-none}, floor 9)"; BAD=1; }
+AD_N=$("$MEM/mr-ask-drew" --selftest 2>/dev/null | sed -n 's/^ASK-DREW-SELFTEST-OK \([0-9][0-9]*\)$/\1/p')
+[ "${AD_N:-0}" -ge 11 ] || { echo "SELFCHECK-FAIL mr-ask-drew selftest (checks run: ${AD_N:-none}, floor 11)"; BAD=1; }
+# The tick's lean loadout (DECISIONS "Headless runs load only the tools they use"), pinned statically:
+# the claude call carries TICK_ENV and TICK_FLAGS, which hold the connector/auto-memory switches,
+# --disable-slash-commands and the strict, empty MCP config.
+TK="$MEM/mr-native-tick.sh"
+grep -Eq '"\$\{TICK_ENV\[@\]\}".* claude --model .*"\$\{TICK_FLAGS\[@\]\}"' "$TK" \
+  && grep -Fq 'TICK_ENV=(ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1)' "$TK" \
+  && grep -Fq 'TICK_FLAGS=(--disable-slash-commands)' "$TK" \
+  && grep -Fq 'TICK_FLAGS+=(--strict-mcp-config --mcp-config "$MEM/mr-tick-mcp.json")' "$TK" \
+  && /usr/bin/python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("mcpServers") == {} else 1)' "$MEM/mr-tick-mcp.json" \
+  || { echo "SELFCHECK-FAIL tick-headless-loadout (TICK_ENV/TICK_FLAGS on the tick's claude call; mr-tick-mcp.json empty)"; BAD=1; }
 # lp-04: mr-audit's policy/detector split + the disposition sweep.
 #
 # The one-line house form — `"$MEM/mr-audit" --selftest >/dev/null 2>&1 || BAD=1` — is DELIBERATELY
@@ -4058,7 +4072,7 @@ echo '{"type":"result","session_id":"'$sid'","total_cost_usd":1.0}'
 sys.exit(bad)
 PYPHASE
 
-# Effort A/B + headless loadout (efficiency audit 2026-12-11, D2/D4), driven through the REAL
+# Effort A/B + headless loadout (efficiency audit 2026-12-11; DECISIONS "Builder effort is an A/B experiment" + "Headless runs load only the tools they use"), driven through the REAL
 # mr-launch.sh and the real mr-effort-ab / mr-phase-ab with a stub `claude`, launched with the
 # auto-memory-off variable a tick sets (it reaches builders through mr-spawn). Asserts: every claude
 # call carries --strict-mcp-config, --mcp-config $MEM/mr-headless-mcp.json and --settings, runs with
@@ -4195,6 +4209,34 @@ echo '{"type":"result","session_id":"'$sid'","total_cost_usd":1.0}'
         fail("final-escalation-high", "%r done=%r" % ([(flag(a, "--model"), flag(a, "--effort")) for a in args], done))
 sys.exit(bad)
 PYEFFORT
+
+# A credit-stop resume restarts at the effort the stopped session ran at (the effort A/B's arm),
+# read from the pass log's last ATTEMPT line: mr-spawn writes the lock before mr-launch picks the
+# arm, so the lock alone would resume a medium-arm slice at high and bill it to the medium arm.
+MR_INTERRUPTED_TMP=$(mktemp -d) /usr/bin/python3 - "$MEM/mr-interrupted" <<'PYSTOPEFF' || BAD=1
+import importlib.machinery, importlib.util, os, shutil, sys
+tmp = os.environ["MR_INTERRUPTED_TMP"]
+ld = importlib.machinery.SourceFileLoader("mr_interrupted_st", sys.argv[1])
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader(ld.name, ld))
+ld.exec_module(m)
+m.TMP = tmp
+bad = 0
+for name, log, lock, want in (
+        ("arm", "ATTEMPT=1 MODEL=fable EFFORT=medium TS=x EFFORT_ARM=medium\nATTEMPT=2 MODEL=opus EFFORT=medium FALLBACK-FROM=fable session=s TS=y EFFORT_ARM=medium\n", {"effort": "high"}, "medium"),
+        ("esc", "ATTEMPT=1 MODEL=opus EFFORT=medium TS=x EFFORT_ARM=medium\nATTEMPT=3 MODEL=fable EFFORT=high TS=z EFFORT_ARM=medium\n", {"effort": "high"}, "high"),
+        ("nolog", None, {"effort": "low"}, "low"),
+        ("junk", "ATTEMPT=1 MODEL=opus EFFORT=bogus TS=x\n", {}, "high"),
+        ("noarm", "ATTEMPT=1 MODEL=fable EFFORT=xhigh TS=x\n", {"effort": "high"}, "high"),
+        ("armoff", "ATTEMPT=1 MODEL=opus EFFORT=medium TS=x EFFORT_ARM=off\n", {"effort": "high"}, "high")):
+    if log is not None:
+        open(os.path.join(tmp, "mr_pass_%s.log" % name), "w").write(log)
+    got = m.stopped_effort(name, lock)
+    if got != want:
+        print("SELFCHECK-FAIL interrupted-resume-effort %s: got %s want %s" % (name, got, want))
+        bad = 1
+shutil.rmtree(tmp, ignore_errors=True)
+sys.exit(bad)
+PYSTOPEFF
 
 # Agent roster drift (scripts/sync-agents.mjs): rooted runs start in the game repo, whose
 # .claude/agents/<name>.md shadows the harness agent of that name, so a stale project copy silently

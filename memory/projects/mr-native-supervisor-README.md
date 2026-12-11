@@ -373,8 +373,8 @@ file; `mr-clean-scratch` is the recursive delete it leaves open) · `supervisor-
 ## Effort A/B (2026-12-11)
 
 `mr-launch.sh` asks `mr-effort-ab assign` for a fresh launch's effort when the routed effort is
-`high`: an even sha256 of the slice id runs `medium`, an odd one `high`. Resumes, `ci-fix-*`,
-design/docs slices, the content tier and the final-attempt Fable escalation are excluded. The arm
+`high`: an even sha256 of the slice id runs `medium`, an odd one `high`. Resumes, `ci-fix-*`, `rv-*`,
+`close-*`, design/docs slices, slices of unknown type (fail closed), the content tier and the final-attempt Fable escalation are excluded. The arm
 lands on the ATTEMPT line as `EFFORT_ARM=` and once in `mr-effort-ab.jsonl` (untracked). The
 supervisor never picks an arm. A launch can opt out with `"effort_forced": true` in its vars; any
 routed effort other than `high` also counts as forced. The switch, the arm size and the stop rule

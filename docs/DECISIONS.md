@@ -43,7 +43,7 @@ code diff, before its review batch, it also builds the worktree's own codebase-m
 (`mr-cg-index --cbm`: about 5 s, no tokens) inside the worktree's gitignored `.codebase-memory/`
 through `CBM_CACHE_DIR`, so the index never enters cbm's shared store and an unforced
 `git worktree remove` deletes it; agents with a shell query it with `--cbm-query`. Until then the
-main checkout's cbm index, refreshed after every merge, answers for the slice's code. cbm 0.13 has
+main checkout's cbm index, refreshed by `mr-wt-clean` once that checkout advances, answers for the slice's code. cbm 0.13 has
 no shared-database-with-overlay mode (the "shared DB" option offered elsewhere names an environment
 variable that does not exist), and its snapshot bootstrap measured no faster than a fresh index
 (7.4 s against 6.2 s), so the index is built rather than cloned; CodeGraph's is cloned (1.5 s

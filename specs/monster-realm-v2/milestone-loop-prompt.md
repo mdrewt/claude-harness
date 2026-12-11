@@ -14,6 +14,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
   security, contracts, observability, domain/game) and `docs/routing.md` for effort.
 - `game-design.md` (design intent; fusion → catalyst evolution, Bond retired),
   `netcode-quality-review.md` (the smoothness contract), `security-threat-model.md`.
+- Code intelligence: graph tools first, Read/Grep the fallback (harness `code-intel` skill); the
+  `codegraph` CLI works without MCP.
 
 ## Per-milestone procedure
 
@@ -50,7 +52,7 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
    that describe the behaviour the slice changes (an `AGENTS.md` or `docs/<area>.md` section, a
    README), so the build can keep them true instead of filing their drift as a residual. A test or fixture that
    names a type, field or exported symbol the slice removes, renames or re-types is found by
-   grepping for that name, not guessed: list it, so the tester adapts it and fan-out sees it.
+   graph callers (union of both graphs) plus a grep for that name, not guessed: list it, so the tester adapts it and fan-out sees it.
    CI, hook, `justfile` and test-runner config files are never added that way: a slice that
    changes one declares it.
    **Structure pass** — do it before slicing; you and step 3's lenses judge it, never a script:
@@ -126,7 +128,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      `touches:`, a behaviour that needs a sibling's change) and resolve it now: resize the slice,
      add one, or name the deferral. Slice count is never a goal: size by dependency and
      reviewability, never to raise or lower the count.
-3. **Review lenses**: reviewer + red-team + `/simplify` on the draft, against `standards/` and
+3. **Review lenses**: reviewer + red-team + `/simplify` (where commands are disabled, as in the supervisor
+   tick, apply `.claude/commands/simplify.md` inline) on the draft, against `standards/` and
    the M{N}→M{N+1} boundary. Apply real findings; note what changed.
    **Subtraction pass** — once, after step 3's findings are applied (run any earlier and the
    other lenses add back what it cut). One opus agent argues only for removing or merging slices,
@@ -194,7 +197,7 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
 
 Only at a genuine fork that is theirs (scope/ambition, contested game design, gameplay feel with no
 disciplined default). An EARS line that offers "X or Y" where the choice changes what a player
-sees or touches privacy is one: file it at once (`memory/projects/mr-ask-drew`) and spec only the
+sees or touches privacy is one: file it at once (`memory/projects/mr-ask-drew`, never `--blocking`) and spec only the
 uncontested half, the rest `blocked: decision #N (fallback: X)`. Otherwise pick the disciplined default, state it in Risks/decisions, and
 keep moving — flagged, so they can object. Internal code design is never theirs (step 2, structure
 pass).

@@ -14,12 +14,14 @@ Refactor.
    Scope/impact discovery is graph-first in indexed repos (`code-intel` skill):
    affected callers come from the union of both graphs, not a grep sweep.
 2. **Refine** — tighten acceptance criteria (EARS); `tester` derives failing tests.
-3. **Execute** — `specialist` implements in an isolated git worktree to green,
-   keeping an `implementation-notes.md` there: when an edge case forces a
+3. **Execute** — the orchestrating session (builder) implements in an isolated
+   git worktree to green — seed the worktree's code index first (`code-intel`
+   skill) — keeping an `implementation-notes.md` there: when an edge case forces a
    deviation from the plan, pick the conservative option, log it under a
    **Deviations** heading, and keep going.
 4. **Review** — `reviewer` (correctness/smells/over-engineering) + `verifier`
-   (the project's CI gate + security) gate the change; blast-radius checks use
+   (gates test integrity; reads the full-gate log where the project writes
+   one, else runs the CI gate; + security) gate the change; blast-radius checks use
    both code graphs (`code-intel` skill), never a single graph. Both read the
    slice's `implementation-notes.md`; a Deviation needs a test only when it
    touches a protected-category behavior, a decision entry only when it meets
@@ -37,7 +39,7 @@ Durable-knowledge routing is the doc-keeper's judgment call
 (`.claude/agents/doc-keeper.md`), not an audited grammar.
 
 ## Parallelism
-Specialists run in separate worktrees so they never collide; merges are
+Builders run in separate worktrees so they never collide; merges are
 sequential and verifier-gated. Subagents never spawn subagents (depth = 1).
 
 ## Success metric per cycle

@@ -58,6 +58,21 @@ const CHECK = args.includes('--check');
 const DRY = args.includes('--dry-run');
 const tilde = (p) => p.replace(homedir(), '~');
 
+// A worktree copy must never become the global anchor: ~/.claude/{harness,skills,agents,hooks}
+// would follow an unmerged branch into every session and break when the worktree is removed
+// (happened 2026-12-11). --check and --dry-run stay allowed; --allow-worktree overrides.
+if (!CHECK && !DRY && !args.includes('--allow-worktree') && /[\\/]\.claude[\\/]worktrees[\\/]/.test(HARNESS)) {
+  console.error(
+    `[setup-claude] refused: ${tilde(HARNESS)} is a worktree. Run it from the main checkout (or pass --allow-worktree).`,
+  );
+  process.exit(2);
+}
+if (CHECK && /[\\/]\.claude[\\/]worktrees[\\/]/.test(HARNESS)) {
+  console.log(
+    `[setup-claude] note: checking from a worktree — links are compared with ${tilde(HARNESS)}, so link DRIFT against the main checkout is expected; run --check from the main checkout for the real state.`,
+  );
+}
+
 // Desired link set: anchor + every harness skill + the global agents + owned hooks.
 const links = [{ label: 'anchor', src: HARNESS, dst: join(CLAUDE, 'harness') }];
 

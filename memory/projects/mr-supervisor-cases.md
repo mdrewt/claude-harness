@@ -30,7 +30,7 @@ monster-realm; loop/process → claude-harness. Before closing, and whenever bun
 `last_answer_at` is later than the answer you consumed (a newer operator comment), re-read the
 thread and re-consume it: the latest operator comment rules. A slice whose only misses were
 TRADE-OFF kill gates ruled "hold" merged switched off, its flip on branch `<slice>-flip` (PR
-body): spec a routine cherry-pick follow-up that lands it ("accept the miss" shipped it ON, no
+body): spec a `tier: routine · size: S` cherry-pick follow-up that lands it ("accept the miss" shipped it ON, no
 follow-up). A SAFETY gate miss is never ruled away this way.
 
 ## HIGH/CRITICAL residual

@@ -2994,10 +2994,10 @@ def tp4_a13(ctx):
               name, (text is not None, r.csection, dig(close_file(mem, label), "section")), r)
     lines = (text or "").splitlines()
     exp_head = ["### st-<n> %s %s: twin tests and unreached symbols from the close census" % (EM, label),
-                "type: refactor %s tier: routine" % MIDDOT,
+                "type: refactor %s tier: routine %s size: S" % (MIDDOT, MIDDOT),
                 "touches: " + ", ".join(sorted([TW, MD, MT, UT])),
                 "after: []"]
-    ctx.check("the section opens with the st-<n> heading, `type: refactor <middle dot> tier: routine`, touches = the structure rows' files "
+    ctx.check("the section opens with the st-<n> heading, `type: refactor <middle dot> tier: routine <middle dot> size: S`, touches = the structure rows' files "
               "sorted (a twin's test file, an orphan's defining file and both its tests; not the report or slice rows' files), "
               "and `after: []`", lines[:4] == exp_head, exp_head, lines[:4], r)
     its = section_items(text)

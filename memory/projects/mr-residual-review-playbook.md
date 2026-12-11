@@ -45,8 +45,8 @@ relaunched under a new one; its second failure is a non-blocking `mr-ask-drew`.
    follow-ups of follow-ups — list it for a wontfix or a fold instead). Rank: security-privacy and
    data-integrity, then what a player sees (gameplay, ux-a11y, netcode-determinism), then content, then
    loop-ops. Per cluster write the section BODY in `residuals.spec.md`'s format: `type: feature ·
-   tier: routine|hard · size: S|M|L` (tier by `docs/routing.md` §Model), a measured `touches:` (grep,
-   never guess), the `category · severity` line, the ids it closes, EARS criteria — one per row, each testable as an ordinary test — and a `Tests:` line.
+   tier: routine|hard · size: S|M|L` (tier by `docs/routing.md` §Model), a measured `touches:` (graph callers,
+   union of both graphs, plus a grep; never guess), the `category · severity` line, the ids it closes, EARS criteria — one per row, each testable as an ordinary test — and a `Tests:` line.
 4. **Folds.** A STILL-REAL row that an unbuilt milestone slice should absorb: name the slice.
 
 ## Deliverable (the run's harness worktree)

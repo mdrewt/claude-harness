@@ -42,8 +42,9 @@ the hourly supervisor builds them next. Drew reads the one-page report in the ta
   `mcp__desktop-commander__start_process`, then one-shot `bash -lc '<cmd>'` calls. State the
   load step and exact clone path in EVERY subagent prompt, and confirm one test grep works
   before fanning out.
-- Graph tools are permitted (routing: `code-intel` skill) but index the live checkout: confirm
-  every cited `path:line` in the pinned clone; never run `index_repository`/`detect_changes`.
+- Graph tools index the canonical checkout, not the pinned clone: use them only to locate
+  candidate symbols there (routing: `code-intel` skill); every cited `path:line` is confirmed by
+  Read in the pinned clone at the SHA. Never run `index_repository`/`detect_changes`.
   Lenses and verifiers run on **sonnet** (pass the model explicitly; the `verifier` agent declares opus).
 
 ## Phase 0 — Orient, check courtesy, snapshot
@@ -71,7 +72,8 @@ the hourly supervisor builds them next. Drew reads the one-page report in the ta
 ## Phase 1 — Three lenses, in parallel
 
 Launch **at most 3** lens agents on the pinned clone. Preamble: `$HARNESS/.claude/agents/review-lens.md`
-plus the tooling paragraph above (graph tools allowed here, citations verified at the SHA) and the
+plus the tooling paragraph above (graphs only to locate candidates in the canonical checkout; every
+citation Read in the clone at the SHA) and the
 exclusion set. Pick the 3 riskiest lenses this week from:
 
 - server authority, reject-don't-clamp, table privacy and data leaks;
@@ -147,7 +149,8 @@ elaborate via `milestone-loop-prompt.md` when reached if gates ceremony is still
 `Depends on:`, a 2–3 line Problem/intent, then one `### wr<YYMMDD>-<a..d>` section per slice
 carrying `type: … · tier: … · size: S|M|L` (tier by `$HARNESS/docs/routing.md` §Model: hard only on
 size M or L, netcode/predictor design or measurement-gated criteria, or an open decision or
-cross-slice criterion conflict; else routine on any surface), category · severity, each finding's or pulled row's EARS line(s), `touches:`,
+cross-slice criterion conflict, or a type that fixes it (design, interface/ownership refactor); else
+routine on any surface), category · severity, each finding's or pulled row's EARS line(s), `touches:`,
 its residual id (`R-weekly-review-<UTC-date>-F<n>` for a finding), the `path:line @ <SHA>`
 evidence (fresh citations for pulled rows) and the proposed fix; pulled rows are listed under
 "Absorbs residuals". A kill criterion labels each gate SAFETY or TRADE-OFF, as
@@ -222,6 +225,10 @@ disposition is asked as a fork. Forks do not count toward the 3 issues: they unb
    wontfix share, a merge over a gating or scope finding), naming the slices to sample. The
    figures come from the registry and mr-audit's own log; never restate or adjust them, and say
    so when the counts are too small to mean anything.
+7. **Effort A/B:** run `$MEM/mr-effort-ab report` and paste its stop-rule lines verbatim. When a
+   tier reads REACHED or HOLD-ADOPT-MEDIUM, read the Lenses sections of that tier's PRs and file
+   one non-blocking `$MEM/mr-ask-drew --repo mdrewt/claude-harness` asking Drew to adopt medium
+   or revert to high for that tier (never `--blocking`).
 
 Then append a short handoff entry via `$MEM/mr-record handoff --title "<title>" --body-file <f>`
 (residual ids, milestone + slice ids, scheduling-PR number, issue numbers, cleanup

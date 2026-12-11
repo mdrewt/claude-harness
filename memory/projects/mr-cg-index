@@ -176,8 +176,8 @@ cbm_query() {   # $1 = worktree, $2 = tool, rest = flags; output is the CLI's ow
   wt="$WT"; tool="${2:-}"
   [ -n "$tool" ] || { status "CBM-QUERY-REFUSED usage: mr-cg-index --cbm-query <worktree> <tool> [--flag value ...]"; return 2; }
   case "$tool" in   # read tools only: indexing goes through --cbm, deletion is the operator's
-    query_graph|search_graph|search_code|trace_path|get_code_snippet|index_status|get_architecture) ;;
-    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet index_status get_architecture)"; return 2 ;;
+    query_graph|search_graph|search_code|trace_path|get_code_snippet|index_status) ;;
+    *) status "CBM-QUERY-REFUSED $tool is not a read tool (query_graph search_graph search_code trace_path get_code_snippet index_status)"; return 2 ;;
   esac
   cache="$wt/.codebase-memory/cache"
   slug=$(head -1 "$cache/.mr-project" 2>/dev/null)

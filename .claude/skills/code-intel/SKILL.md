@@ -23,6 +23,9 @@ Docs and decisions: the repo's `docs/DECISIONS.md` and `ARCHITECTURE.md` (harnes
 
 ## Slice worktrees
 
+`$MEM` = `~/.claude/harness/memory/projects` (loop builds export it; elsewhere set
+it or spell the path).
+
 1. Right after `git worktree add`: `$MEM/mr-cg-index <worktree>` (copies the
    canonical index in and syncs, ~3 s).
 2. After each edit batch, and before dispatching a subagent that will query:
@@ -34,12 +37,13 @@ Docs and decisions: the repo's `docs/DECISIONS.md` and `ARCHITECTURE.md` (harnes
 the directory alone proves nothing (the harness tracks `.codegraph/.gitignore`).
 **Trap:** an unseeded worktree silently answers from the nearest index above it,
 the canonical master, so answers about the slice's own code are stale with no
-error. Not seeded: seed it; no worktree named, or `mr-cg-index` printed
-`CG-INDEX-*FAILED`: Read/Grep for the slice's code, and a builder names that in
+error. Not seeded: seed it; no worktree named, or `mr-cg-index` printed any
+`CG-INDEX-*` line but SEEDED/PRESENT: Read/Grep for the slice's code, and a builder names that in
 the PR's `not-verified:`.
 
 **cbm in a worktree: the diff decides.** Until the slice has changed code, the
-canonical cbm index (refreshed after every merge by `mr-wt-clean`) is the
+canonical cbm index (refreshed by `mr-wt-clean` in the tick where the main
+checkout advances) is the
 slice's code. Once it has, and before the review/lens batch of a code slice,
 build the worktree's own: `$MEM/mr-cg-index --cbm <worktree>` (~5 s, no tokens;
 `CBM-INDEX-OK ... project=<slug>`). Query it from a shell with
@@ -110,7 +114,7 @@ codebase-memory-mcp cli trace_path --project $S --function-name <name> --directi
 codebase-memory-mcp cli index_status --project $S         # indexed_at = snapshot time
 codebase-memory-mcp cli detect_changes --project $S --scope files   # checkout vs its base branch
 $MEM/mr-cg-index --cbm <wt>                                # the worktree's own cbm index (~5 s)
-$MEM/mr-cg-index --cbm-query <wt> query_graph --query '<cypher>'   # any cbm tool, --project added
+$MEM/mr-cg-index --cbm-query <wt> query_graph --query '<cypher>'   # read tools only, --project added
 ```
 MCP tools take the same arguments as JSON (snake_case). cbm CLI: a call can
 stall: timeout ≥ 60 s, retry a stall. Errors go to stderr; never `2>/dev/null`.
@@ -120,7 +124,7 @@ An ambiguous short name returns `suggestions`: pick a `qualified_name`.
 
 - cbm is a snapshot: never trust `get_code_snippet` or line numbers for a file
   edited since its index (stale ranges are applied to the live file silently).
-  The canonical checkouts are re-indexed by `mr-wt-clean` after a merge; a
+  The canonical checkouts are re-indexed by `mr-wt-clean` once their HEAD moves; a
   worktree only via `mr-cg-index --cbm`. `delete_project` is denied to agents,
   so never `index_repository` a worktree, scratch or `/tmp` path into the shared
   store.
@@ -128,7 +132,8 @@ An ambiguous short name returns `suggestions`: pick a `qualified_name`.
   `projectPath` reads are unwatched: `codegraph status` shows pending changes,
   `codegraph sync` clears them. On an "edited since the last index sync" banner,
   Read the files it lists.
-- Pinned review clones and older SHAs have no index: Read/Grep only.
+- Pinned review clones and older SHAs have no index: graphs may locate
+  candidate symbols in the canonical checkout; cite only what you Read in the clone.
 
 ## Gotchas
 
@@ -136,7 +141,7 @@ An ambiguous short name returns `suggestions`: pick a `qualified_name`.
 - `search_graph`: `name_pattern` is a regex (anchor `^Name$`); `file_pattern` is
   a glob, and without a wildcard a path substring; a text `query` honours
   `label`/`file_pattern` (0.13.0). Use `query_graph` for structure.
-- The cbm Grep hook resolves the project from cwd, not the searched path:
-  ignore injected symbols from another repo.
+- cbm's vendor hooks are retired; if one injects symbols (it resolves the
+  project from cwd), that is vendor drift: run `just setup-claude --check`.
 - A vendor install/update resurrects its banner or skill: run
   `just setup-claude --check`.

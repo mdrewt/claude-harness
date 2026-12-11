@@ -379,6 +379,24 @@ def spec_section(name):
     return ""
 
 
+def stopped_effort(name, lock):
+    """The effort the stopped session ran at: when the effort A/B applied an arm (the last ATTEMPT
+    line carries EFFORT_ARM=medium|high), that line's EFFORT=; else the lock's routed effort. The
+    lock is written by mr-spawn before the launcher picks an arm, so on its own it would resume a
+    medium-arm slice at `high` and bill that continuation to the medium arm."""
+    eff = None
+    try:
+        with open(os.path.join(TMP, "mr_pass_%s.log" % name), errors="replace") as f:
+            for line in f:
+                if line.startswith("ATTEMPT="):
+                    m = re.search(r"(?:^| )EFFORT=(low|medium|high|xhigh|max)(?: |$)", line.strip())
+                    arm = re.search(r"(?:^| )EFFORT_ARM=(medium|high)(?: |$)", line.strip())
+                    eff = m.group(1) if (m and arm) else None   # only an applied arm moves it
+    except OSError:
+        pass
+    return eff or lock.get("effort") or "high"
+
+
 def entry(name, lock, stamp, sid, raw, at, limit, scope, cause, stopped):
     try:
         with open(os.path.join(TMP, "mr_pass_%s.vars.json" % name)) as f:
@@ -396,7 +414,7 @@ def entry(name, lock, stamp, sid, raw, at, limit, scope, cause, stopped):
             "stopped": int(stopped), "stopped_utc": utc(stopped),
             "resets_at": at, "resets_at_utc": utc(at),
             "tier": lock.get("tier") or "routine", "model": lock.get("model") or "opus",
-            "effort": lock.get("effort") or "high", "repo": repo,
+            "effort": stopped_effort(name, lock), "repo": repo,
             "pr_repo": lock.get("pr_repo") or PR_REPOS.get(repo or "project", PR_REPOS["project"]),
             "had_spec": None if sec is None else bool(sec),
             "touches": lock.get("touches"), "resume_session": sid, "vars": launched}

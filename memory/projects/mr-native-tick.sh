@@ -564,7 +564,7 @@ PREAMBLE_EOF
 # became a spawn-level bypass credential. The tick alone converts (src=manual AND MR_FORCE=1)
 # into MR_OPERATOR_RUN=1 for THIS invocation; mr-launch.sh unsets it for rooted runs.
 OPTOK=(); [ "${OPRUN:-0}" = "1" ] && OPTOK=(MR_OPERATOR_RUN=1)
-# HEADLESS LOADOUT (D4, efficiency audit 2026-12-11). A tick made 0 Skill and 0 MCP calls, yet loaded
+# HEADLESS LOADOUT (efficiency audit 2026-12-11; DECISIONS "Headless runs load only the tools they use"). A tick made 0 Skill and 0 MCP calls, yet loaded
 # ~100 skill listings, the claude.ai connectors, every MCP server in scope and the auto-memory
 # index: measured first-turn context 58.2k -> 43.1k tokens without them. TICK_ENV/TICK_FLAGS carry
 # all of it: no claude.ai connectors, no auto-memory, MCP = the empty $MEM/mr-tick-mcp.json only, no
