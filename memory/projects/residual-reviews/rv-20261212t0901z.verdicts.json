@@ -1,0 +1,73 @@
+{
+ "reviewed_at": "2026-12-12T09:08:55Z",
+ "verdicts": {
+  "R-bt-11-SHAREDJOIN": "STILL-REAL",
+  "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+  "R-np-c2-tap-turn-flake": "STILL-REAL",
+  "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+  "R-st-12-X-comments": "STILL-REAL",
+  "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+  "R-gp-2-NOTE025DE2": "STILL-REAL",
+  "R-lpw-34-NOTE2B2648": "STILL-REAL",
+  "R-lpw-34-NOTE1436BF": "STILL-REAL",
+  "R-lpw-34-NOTE2C0E86": "STILL-REAL",
+  "R-lpw-35-NOTE830006": "STILL-REAL",
+  "R-lpw-35-NOTE894961": "FIXED",
+  "R-lpw-35-NOTEEB32F8": "FIXED",
+  "R-gp-6-NOTE170DBB": "STILL-REAL",
+  "R-close-M-gamepad-HOLDRING": "STILL-REAL",
+  "R-close-M-gamepad-BINDSYNC": "STILL-REAL",
+  "R-close-M-gamepad-CAPTURECOMMENT": "STILL-REAL",
+  "R-close-M-gamepad-HOLDHINT": "FIXED",
+  "R-close-M-gamepad-SHELLPAD": "STILL-REAL",
+  "R-close-M-gamepad-X9": "STILL-REAL",
+  "R-lpw-27-NOTE1A5D93": "STILL-REAL",
+  "R-lpw-27-NOTE73C4D7": "STILL-REAL",
+  "R-lpw-27-NOTED933DE": "STILL-REAL",
+  "R-lpw-27-NOTEFA78CA": "STILL-REAL",
+  "R-lpw-27-NOTE49F7AC": "STILL-REAL",
+  "R-lpw-27-NOTEC2F5EF": "STILL-REAL",
+  "R-lpw-27-NOTED3CF26": "STILL-REAL",
+  "R-lpw-27-NOTED5E055": "STILL-REAL",
+  "R-lpw-27-NOTEFB9F51": "STILL-REAL",
+  "R-lpw-27-NOTEDC3D77": "STILL-REAL",
+  "R-acs-8-NOTEEED1F9": "STILL-REAL",
+  "R-lpw-26-NOTE1209D5": "STILL-REAL",
+  "R-lpw-26-NOTE575048": "STILL-REAL",
+  "R-acs-14-NOTE210B78": "STILL-REAL",
+  "R-acs-14-NOTECA4411": "STILL-REAL",
+  "R-wr261127-c-NOTE309F3A": "STILL-REAL",
+  "R-st-14-NOTEE6107E": "STILL-REAL",
+  "R-st-21-NOTEA408CD": "STILL-REAL",
+  "R-st-21-NOTEAD375C": "STILL-REAL",
+  "R-st-21-NOTECB143D": "STILL-REAL",
+  "R-ci-fix-20261212T0203-flake-grade-timeout": "STILL-REAL",
+  "R-st-40-CI-client": "STILL-REAL",
+  "R-wr261211-d-NOTEE6D4D6": "STILL-REAL",
+  "R-close-M-gamepad-PADGLYPHS": "STILL-REAL",
+  "R-ci-fix-20261002T0501Z-E2EARTIFACTS": "STILL-REAL"
+ },
+ "clusters": [
+  {
+   "id": 1,
+   "title": "a module build that imports the immediate-schedule host call is refused",
+   "rows": [
+    "R-lpw-34-NOTE1436BF"
+   ],
+   "severity": "MED",
+   "proposed_slice_tier": "routine",
+   "rationale": "the definition check cannot see a host call that runs any reducer as the module; the release recipes already hold the artefact's WebAssembly.Module"
+  },
+  {
+   "id": 2,
+   "title": "the account service's build context leaves out its local data, and .gitignore names only what exists",
+   "rows": [
+    "R-acs-4-NOTEEB0ABC",
+    "R-acs-4-NOTE72930F"
+   ],
+   "severity": "LOW",
+   "proposed_slice_tier": "routine",
+   "rationale": "no .dockerignore anywhere, so account-service/.data (local-dev private keys) enters the build context; the stale Better Auth block sits beside its ignore rule"
+  }
+ ]
+}
