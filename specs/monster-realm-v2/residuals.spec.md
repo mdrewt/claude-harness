@@ -15,6 +15,115 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
+### rb-162 — the account service's build context leaves out its local data, and .gitignore names only what exists (rv-20261212t0901z cluster 2; from acs-4 NOTEEB0ABC)
+`touches: account-service/.dockerignore, .gitignore, account-service/src/buildContext.test.ts`
+`after:` — · source: acs-4 · residual: R-acs-4-NOTEEB0ABC
+`category: security-privacy · severity: LOW`
+
+type: feature · tier: routine
+closes: R-acs-4-NOTEEB0ABC, R-acs-4-NOTE72930F
+
+Measured at `e9abee24`:
+
+- The tree has no `.dockerignore` anywhere. Compose builds the service with `build: ../../account-service`
+  as its context (`ops/auth/docker-compose.yml:28`), so `account-service/.data/`, which holds the
+  local-dev database and private signing keys (`.gitignore` line 91), is sent to the Docker daemon.
+  The Dockerfile copies only the package files and `src`, so today the keys do not reach the image. A
+  `COPY . .` or the legacy builder would put them there.
+- `.gitignore` lines 80-86 are still headed "Better Auth deployment (ops/auth)" and ignore
+  `ops/auth/app/`, `ops/auth/data/` and `ops/auth/secrets/`. `ops/auth/` now holds only the account
+  service's compose recipe, Caddyfile, README and `.env.example`, and that recipe keeps its data in
+  named volumes (`ops/auth/docker-compose.yml:9-11`).
+- The account service's vitest suite already holds file-level tests beside the code
+  (`account-service/src/deployment.test.ts`, for example).
+
+Criteria:
+
+- **C2.1:** WHEN the account service's image is built from `account-service/`, THE SYSTEM SHALL
+  leave `.data/`, `node_modules/` and every SQLite file out of the build context.
+- **C2.2:** WHEN `.gitignore` is read, THE SYSTEM SHALL name no Better Auth deployment and ignore no
+  `ops/auth/` path that no recipe or runbook creates.
+
+Tests:
+
+- `account-service/src/buildContext.test.ts`: `account-service/.dockerignore` excludes `.data`,
+  `node_modules` and `*.sqlite`, and every `account-service/` path that `.gitignore` ignores is also
+  excluded from the context.
+- C2.2 adds no test: a check over `.gitignore`'s own text protects no category
+  (`standards/testing-tdd.md`); the review reads the diff against it.
+
+### rb-161 — a module build that imports the immediate-schedule host call is refused (rv-20261212t0901z cluster 1; from lpw-34 NOTE1436BF)
+`touches: scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, justfile, justfile.test.mjs, docs/DECISIONS.md, docs/spacetimedb-2.16.md, docs/local-play.md, ARCHITECTURE.md`
+`after:` — · source: lpw-34 · residual: R-lpw-34-NOTE1436BF
+`category: security-privacy · severity: MED`
+
+type: feature · tier: routine
+closes: R-lpw-34-NOTE1436BF
+
+Measured at `e9abee24`:
+
+- With the crate's `unstable` feature on, `volatile_nonatomic_schedule_immediate!` can be called
+  (`vendor/spacetimedb/src/lib.rs:2584`). It reaches the host through the
+  `volatile_nonatomic_schedule_immediate` import (`vendor/spacetimedb-bindings-sys/src/lib.rs:430`).
+  The host runs the target as the database identity, so the target passes every scheduler-only guard
+  (`docs/spacetimedb-2.16.md:38`).
+- The module never calls it. The definition check (`findDefinitionViolations`,
+  `scripts/verify-release-reducers.mjs:241`) reads only what `extract-schema` prints, so it cannot
+  see a host call. The decision record and the 2.16 notes name review as the only guard
+  (`docs/DECISIONS.md:1550-1551`, under the entry headed at `docs/DECISIONS.md:1541`;
+  `docs/spacetimedb-2.16.md:38`).
+- Both recipes that check the definition import from `scripts/verify-release-reducers.mjs`
+  (`release-module` at justfile line 216, `module-definition` at justfile line 289). `release-module`
+  already builds a `WebAssembly.Module` from the artefact's bytes (justfile line 222), so
+  `WebAssembly.Module.imports` needs no new tool.
+- `scripts/verify-release-reducers.test.mjs` is the sibling test of the check. `justfile.test.mjs`
+  already runs both recipes end to end on hand-assembled wasm and checks the artefact
+  (`justfile.test.mjs:278-301`, `justfile.test.mjs:461`), so "writes no artefact" is pinned there.
+  `ARCHITECTURE.md:2449-2454` and `docs/local-play.md:587-593` describe what the check refuses.
+
+Criteria:
+
+- **C1.1:** WHEN `just module-definition` or `just release-module` checks a built module whose
+  WebAssembly imports include `volatile_nonatomic_schedule_immediate`, THE SYSTEM SHALL refuse it,
+  naming the import, and SHALL write no artefact. A module that does not import it SHALL pass as it
+  does today.
+
+Tests:
+
+- `scripts/verify-release-reducers.test.mjs`: a new exported check over a module's import list
+  refuses an import list that holds `volatile_nonatomic_schedule_immediate` and passes the import
+  list of the shipped module. A minimal hand-assembled wasm that imports it is refused end to
+  end, through the same function the two recipes call.
+- `justfile.test.mjs`: `release-module` and `module-definition` over a hand-assembled wasm that
+  imports it exit non-zero, name the import and leave no artefact. `just module-definition` stays
+  green on master's build.
+
+### rb-160 — the tap-to-turn bound waits on the frames it judges (rv-20261127t1627z cluster 1; from np-c2 tap-turn-flake)
+`touches: client/e2e/tap-to-turn.spec.ts`
+`after:` — · source: np-c2 · residual: R-np-c2-tap-turn-flake
+`category: netcode-determinism · severity: MED`
+
+type: feature · tier: routine
+closes: R-np-c2-tap-turn-flake
+
+The np-c2.6 case starts a frame recorder on window B and then waits for A's tile to change with a
+separate `b.waitForFunction`. It stops the recorder as soon as that wait returns, and only then looks
+for the first recorded off-tile frame. The error at `client/e2e/tap-to-turn.spec.ts:535` is the case
+where the wait saw the change but the recorder holds no sample for it. That happened on CI e2e
+shard 3 (master e66239ca, run 43717305033) and was green on rerun.
+
+- **C1.1:** WHEN A's second East tap moves A off its tile, THE SYSTEM SHALL stop B's frame recorder
+  only after the recorder itself holds a sample taken at or after the second tap with A off its origin
+  tile. The wait polls the recorder's buffer, not a separate read of the game state, so the bound
+  judges a frame the recorder actually captured.
+
+Tests: the np-c2.6 case in `client/e2e/tap-to-turn.spec.ts`, with its existing assertions unchanged.
+Two pieces of evidence: green under `npx playwright test tap-to-turn --repeat-each 20` on a host
+running a CPU load, and the new wait still green while B's recorder is throttled. B is the background
+page (A is brought to the front), so if B's `requestAnimationFrame` is throttled, a buffer wait alone
+just turns the throw into a timeout. The slice records which cause it measured, and if it was the
+throttle it keeps B's recorder running (for example by sampling on a timer).
+
 ### rb-159 — CI audits the vendored SpacetimeDB crates by name and version (rv-20261211t1148z cluster 2; from lpw-38 NOTEF3FF74)
 `touches: scripts/audit-vendored.mjs, scripts/audit-vendored.test.mjs, .github/workflows/ci.yml, vendor/README.md, docs/runbooks/spacetimedb-upgrade.md, docs/DECISIONS.md`
 `after:` — · source: lpw-38 · residual: R-lpw-38-NOTEF3FF74
