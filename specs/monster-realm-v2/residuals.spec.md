@@ -15,98 +15,303 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-142 — the dev-only reducers stay on dev targets, and every list of them is current (rv-20261204t1505z cluster 1; from th-4 E2E-DEV-PUBLISH-TARGET)
-`touches: client/e2e/global-setup.ts, client/src/e2eGlobalSetup.test.ts, scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, docs/runbooks/playtest-ops.md`
-`after:` — · source: th-4 · residual: R-th-4-E2E-DEV-PUBLISH-TARGET
-`category: security-privacy · severity: LOW`
+### rb-159 — CI audits the vendored SpacetimeDB crates by name and version (rv-20261211t1148z cluster 2; from lpw-38 NOTEF3FF74)
+`touches: scripts/audit-vendored.mjs, scripts/audit-vendored.test.mjs, .github/workflows/ci.yml, vendor/README.md, docs/runbooks/spacetimedb-upgrade.md, docs/DECISIONS.md`
+`after:` — · source: lpw-38 · residual: R-lpw-38-NOTEF3FF74
+`category: security-privacy · severity: MED`
 
 type: feature · tier: routine
-closes: R-th-4-E2E-DEV-PUBLISH-TARGET, R-st-18-NOTE195993, R-sr-9b-NOTE080424
+closes: R-lpw-38-NOTEF3FF74
 
-Measured at `371fa265`:
+Measured at `89886b9e`:
 
-- `client/e2e/global-setup.ts:41-44` publishes `MR_DEV_MODULE_WASM` (a `dev_reducers` build) with
-  `--delete-data` to whatever `STDB_SERVER` and `VITE_STDB_DB` name. It checks only their character
-  sets (`:14-19`). There is no loopback check and no refusal of the playtest database. The `justfile`
-  already refuses the reverse case, a playtest publish to the dev default (`justfile:617-618`).
-- The `server-module/Cargo.toml` half of R-th-4 is done: #844 rewrote the `dev_reducers` comment.
-- `scripts/verify-release-reducers.mjs:145` still allows `pvp_deadline_schedule`, and the pin test
-  repeats it (`scripts/verify-release-reducers.test.mjs:526`). The module has no such table: the
-  privacy enforcement tests list it as gone (`server-module/src/privacy_enforcement_tests.rs:4482`).
-- `docs/runbooks/playtest-ops.md:86-87` names only `start_wild_battle` and `grant_bait` as refused,
-  but `FORBIDDEN_REDUCERS` holds four names (`scripts/verify-release-reducers.mjs:28-33`).
-- Vitest runs only `client/src/**/*.test.ts`, so the global-setup guard's test lives under
-  `client/src/` and imports `../e2e/global-setup`. Other `client/src` tests already import from
-  `e2e/`.
+- CI's only Rust SCA step is `cargo audit --file Cargo.lock` (`.github/workflows/ci.yml:53-56`).
+- `spacetimedb` and `spacetimedb-bindings-sys` 2.16.1 are path packages in `Cargo.lock`, with no
+  `source` line (`Cargo.lock:1263-1264`, `Cargo.lock:1295-1296`), so cargo audit skips both.
+- `vendor/README.md:70-71` says CI's audit does not cover the two crates, and the decision record
+  says they are checked by hand at each hop "until CI audits them by name and version"
+  (`docs/DECISIONS.md:1521-1522`). The upgrade runbook's step 6
+  does that check by hand against OSV (`docs/runbooks/spacetimedb-upgrade.md:180-184`).
+- `cargo audit` matches a lockfile's registry packages by name and version against the RustSec
+  advisory database it already fetches in that step. A generated lockfile that lists the two crates
+  at their locked versions with the crates.io source would let the same tool audit them, with no new
+  network dependency.
+- `scripts/` already holds node CI helpers, each with a sibling `*.test.mjs` (for example
+  `scripts/verify-release-reducers.mjs`).
 
 Criteria:
 
-- **C1.1:** WHEN e2e global setup is about to publish a module built with `dev_reducers` (the
-  `MR_DEV_MODULE_WASM` path), and the target server is not a loopback host or the `local` alias, or
-  the target database is the playtest database (`MR_PLAYTEST_DB`, default `monster-realm-playtest`),
-  THE SYSTEM SHALL refuse with an error that names the target, before any `spacetime publish` runs.
-  The guard is a pure exported function of the server, database and wasm values.
-- **C1.2:** WHEN the release definition check judges a published module's schedules, THE SYSTEM SHALL
-  allow exactly the scheduled tables the module defines. `ALLOWED_SCHEDULES` SHALL NOT name
-  `pvp_deadline_schedule`, and its pin test SHALL match.
-- **C1.3:** WHEN the playtest runbook says which dev reducers `just playtest-verify-release` refuses,
-  THE SYSTEM's runbook SHALL name every entry of `FORBIDDEN_REDUCERS`, or point at that list instead
-  of copying it.
+- **C2.1:** WHEN CI runs its dependency audit, THE SYSTEM SHALL also audit every vendored crate under
+  `vendor/` by its crates.io name and the version `Cargo.lock` records for it, against the same RustSec
+  advisory database the existing step reads, and SHALL fail the job
+  when an advisory affects that version or when a vendored crate is missing from the audit input.
 
 Tests:
 
-- `client/src/e2eGlobalSetup.test.ts`: the guard refuses a dev publish to a non-loopback server and
-  to the playtest database, and allows `local` and `127.0.0.1` with the default database. The
-  non-dev `--module-path` publish is not affected.
-- `scripts/verify-release-reducers.test.mjs`: the `ALLOWED_SCHEDULES` pin without
-  `pvp_deadline_schedule`, plus a module definition carrying that table, which the check refuses.
-- C1.3 is prose. The slice's PR cites the runbook line.
+- `scripts/audit-vendored.test.mjs`: the audit input built from a fixture lockfile names both
+  vendored crates at their locked versions with the crates.io source. A vendored crate that the input
+  leaves out fails. An advisory fixture that matches a vendored version fails the check, and one for
+  another version passes.
 
-### rb-143 — owner views never refill from a dropped connection, and the reconcile is described as dirty-only (rv-20261204t1505z cluster 2; from sr-6b NOTED05E1F)
-`touches: client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, .claude/skills/spacetimedb-client/SKILL.md`
-`after:` — · source: sr-6b · residual: R-sr-6b-NOTED05E1F
+### rb-158 — the world-access mutants on master are killed by tests the default build runs (rv-20261211t1148z cluster 1; from lpw-30 NOTED2717F)
+`touches: server-module/src/access_tests.rs, server-module/src/world_binding_tests.rs`
+`after:` — · source: lpw-30 · residual: R-lpw-30-NOTED2717F
+`category: security-privacy · severity: MED`
+
+type: feature · tier: routine
+closes: R-lpw-30-NOTED2717F
+
+Measured at `89886b9e`:
+
+- `set_world_access` carries live sessions over only when `rule != Open && rule != was`
+  (`server-module/src/access.rs:264`). The test of setting `Allowlist` again and then `Open`
+  (`server-module/src/access_tests.rs:1449-1472`) seeds a live session that the list refuses, so an
+  `||` in place of the `&&` still writes nothing there and the mutant survives. A live session that
+  the list admits (bound to a listed account, with no admission row) would get an admission row from
+  the mutant.
+- `require_binding_build` (`server-module/src/world_binding.rs:417-426`) is the first statement of
+  the four bind reducers (`server-module/src/world_binding.rs:573`, `server-module/src/world_binding.rs:585`,
+  `server-module/src/world_binding.rs:595`, `server-module/src/world_binding.rs:615`). Its only tests
+  sit in the `official`-feature module (`server-module/src/world_binding_tests.rs:2758-2759`), which
+  neither `just test` nor the mutation sweep builds.
+- The test fixtures already build a profile per build kind (`server-module/src/access_tests.rs:3044-3060`).
+
+Criteria:
+
+- **C1.1:** WHEN the owner sets the rule already in force, or sets `Open`, while a live session that
+  the rule in force admits through the list (bound to a listed account, holding no admission row) is
+  connected, THE SYSTEM SHALL write no admission row. AND WHEN a bind reducer is called on a build
+  whose profile binds nothing, THE SYSTEM SHALL refuse it with `REJECT_BUILD_BINDS_NOTHING` and write
+  no row. Both SHALL be pinned by tests that run in the default-feature build.
+
+Tests:
+
+- `server-module/src/access_tests.rs`: `Allowlist` set again, and `Allowlist` to `Open`, with a live
+  session of a listed account: `writes_to("world_admission")` is 0 after each call.
+- `server-module/src/world_binding_tests.rs`, outside `mod official_build`: `require_binding_build`
+  with a profile that binds nothing refuses with `REJECT_BUILD_BINDS_NOTHING`, and with a binding
+  profile returns `Ok`. A scoped mutation run on `access.rs` and `world_binding.rs` lists neither
+  survivor.
+
+### rb-157 — two admin commands on one account cannot overwrite each other (rv-20261205t1206z cluster 2; from acs-2 ADMIN-WRITE-RACE)
+`touches: account-service/src/store/sqliteAdapter.ts, account-service/src/store/sqliteAdapter.test.ts, account-service/src/interactions/devPassword.ts, account-service/src/interactions/devPassword.test.ts`
+`after:` — · source: acs-2 · residual: R-acs-2-ADMIN-WRITE-RACE
 `category: data-integrity · severity: LOW`
 
 type: feature · tier: routine
-closes: R-sr-6b-NOTED05E1F, R-sr-6b-NOTE28D488, R-sr-6b-NOTE854814
+closes: R-acs-2-ADMIN-WRITE-RACE
 
-Measured at `371fa265`:
+Measured at `06d04e52`:
 
-- `handleDrop` resets the store and marks every owner view dirty, but leaves `current` naming the
-  dead build (`client/src/net/connection.ts:380-388`). The batcher reconciles the owner views from
-  `current.db` whenever `current` is defined (`client/src/net/connection.ts:269-271`). So a flush
-  queued in the drop window rebuilds the views from the dead connection's cache.
-- The sr-6b drop tests assert only that the reconciles run on the first batch after a drop
-  (`client/src/net/connection.runtime.test.ts:2800-2806`). A fix that reconciles nothing while no
-  build is live re-points them, and the slice records that as its own change.
-- The cadence claims are false: the store says the reconciles run on EVERY flush
-  (`client/src/net/store.ts:786`, `client/src/net/store.ts:1515`), but `viewReconcile.ts` rebuilds
-  only dirty views (`client/src/net/viewReconcile.ts:146-147`). The same claim is repeated in
-  `store.test.ts` prose and in two assertion messages (`:1060`, `:1095`, `:4253`, `:5023`, `:5171`,
-  `:5332`, `:5568`, `:6419`).
-- The game skill still places the rebuild in `connection.ts` and lists only a converter and store
-  wiring for a new view (`.claude/skills/spacetimedb-client/SKILL.md:63`, `:97-98`). It never names
-  the `RECONCILE` entry and `TRY_GROUPS` slot (`client/src/net/viewReconcile.ts:66`, `:123`).
-- `connection.ts` is also in rv-20261128t1052z's Cluster 1 and in wr261204-b's `touches:`, so these
-  slices run serially.
+- `resetPassword` and `setEntitled` read the whole dev account record and write the whole merged
+  record back (`account-service/src/interactions/devPassword.ts:151-164`). `create` checks
+  `records.find` and then writes (`account-service/src/interactions/devPassword.ts:133-149`).
+- The store's `upsert` is an unconditional `ON CONFLICT DO UPDATE` with no version column
+  (`account-service/src/store/sqliteAdapter.ts:72-80`).
+- So `set-entitlement` run beside `reset-password` on one account, in two admin processes on one
+  file, can write back the old hash and the old `passwordChangedAt`. The reset's new password then
+  fails, and the refresh chains the reset ended are accepted again.
+- The Steam account flag (`account-service/src/denyList.ts:44-45`) is a blind write of its only
+  field, with no read first, so it is not affected.
 
 Criteria:
 
-- **C2.1:** WHEN a batch flushes after a drop and before the next build is live, THE SYSTEM SHALL NOT
-  rebuild any owner-view collection from the dropped connection's cache. Each view stays empty, and
-  stays marked dirty, until a live build's batch reconciles it.
-- **C2.2:** WHEN `store.ts` or `store.test.ts` says how often an owner-view reconcile runs, THE
-  SYSTEM's text SHALL say that it runs on a batch where that view is dirty. That means its rows
-  changed, or a snapshot, rebuild, reset or handler throw marked every view. No comment or assertion
-  message SHALL say it runs on every flush.
-- **C2.3:** WHEN the spacetimedb-client skill describes the per-transaction reconcile and what a new
-  owner view needs, THE SYSTEM's skill SHALL name `net/viewReconcile.ts`, the dirty-only rebuild, and
-  the `RECONCILE` entry and `TRY_GROUPS` slot.
+- **C2.1:** WHEN two admin commands (`create`, `reset-password`, `set-entitlement`) change one dev
+  account at the same time, THE SYSTEM SHALL either apply both changes or refuse the later one with
+  an error that names the account. It SHALL NOT write back a record that was read before the other
+  command's write. A refused command changes nothing.
 
 Tests:
 
-- `client/src/net/connection.runtime.test.ts`: a drop, then a queued batch that carries owner-view rows
-  in the dead cache, reconciles nothing from it; the next live build's first batch reconciles every
-  view. The sr-6b drop tests are re-pointed to match.
-- C2.2 and C2.3 are prose. Its reviewer greps `store.ts` and `store.test.ts` for `every flush` and
-  `EVERY batcher flush`, and the result must be empty.
+- `account-service/src/interactions/devPassword.test.ts`: two `devAccounts` over two adapters on one
+  database file, with the `find`-to-`upsert` window forced to interleave. After `resetPassword` and
+  `setEntitled` both finish, the record holds the reset's hash and `passwordChangedAt` and the new
+  entitlement, or the later call was refused and the record holds the earlier one's change exactly.
+  The same holds for two `create` calls on one email: one account, and one `exists` refusal.
+- `account-service/src/store/sqliteAdapter.test.ts`: the conditional write refuses a record whose
+  stored version changed since it was read.
+
+### rb-156 — the leaderboard has one ladder rule, and a settle rescans only when membership can change (rv-20261205t1206z cluster 1; from sr-4b NOTE385E92)
+`touches: game-core/src/ranking.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, server-module/src/ranking.rs, server-module/src/ranking_tests.rs, client/src/ui/leaderboardModel.ts, client/src/ui/leaderboardModel.test.ts`
+`after:` — · source: sr-4b · residual: R-sr-4b-NOTE385E92
+`category: security-privacy · severity: MED`
+
+type: feature · tier: hard
+closes: R-sr-4b-NOTE385E92, R-sr-4b-NOTEADAF16
+
+Measured at `06d04e52`:
+
+- `apply_pvp_rating` writes both profiles, then calls `refresh_leaderboard_top`
+  (`server-module/src/ranking.rs:130`). That function collects every `profile` row and selects the
+  top `LEADERBOARD_TOP_K` (`server-module/src/ranking.rs:377-381`), with no check of whether either
+  written row is or could become a member. Its doc calls the O(profiles) cost by design, "at human
+  rates"; a colluding pair can settle without a cooldown.
+- The ladder order (rating descending, then name by UTF-16 code units, then identity) and K = 100 are
+  written twice: `top_identities` and `LEADERBOARD_TOP_K` in `server-module/src/ranking.rs:341-367`,
+  and `compareProfiles` and `LEADERBOARD_TOP_K` in `client/src/ui/leaderboardModel.ts:23` and
+  `client/src/ui/leaderboardModel.ts:46-52`. The server's doc comment says the two must agree.
+- game-core already has a `ranking` module (`game-core/src/ranking.rs`, the Elo update, re-exported at
+  `game-core/src/lib.rs:89`). It is the natural home for the order and K.
+- The other `refresh_leaderboard_top` callers (claim, move, deletion, `init`, `sync_content`) are rare
+  and may keep the full rescan.
+
+Criteria:
+
+- **C1.1:** WHEN a rated settle has written both profiles, and neither profile was a member of
+  `leaderboard_top` before the write, and neither ranks above the current last member under the ladder
+  order after it, and the table already holds `LEADERBOARD_TOP_K` rows, THE SYSTEM SHALL leave
+  `leaderboard_top` as it is without a scan of `profile`. In every other case the membership after the
+  commit SHALL equal the top `LEADERBOARD_TOP_K` of all profiles. The decision is a pure function of
+  the two rows before and after, whether each was a member, the current last member and the
+  table's size.
+- **C1.2:** WHEN the server computes the `leaderboard_top` membership or the client ranks the board,
+  THE SYSTEM SHALL use one ladder order and one K, both defined in game-core. The client SHALL rank
+  through a client-wasm export of that rule. `client/src/ui/leaderboardModel.ts` SHALL hold no
+  comparator or K of its own.
+
+Tests:
+
+- `server-module/src/ranking_tests.rs`: the skip decision for each case (both outside, one entering,
+  one member falling, a short table), plus a property test: over random settle sequences, the
+  membership after each one equals the top K of all profiles.
+- `game-core/src/ranking.rs` tests: the order is rating descending, then UTF-16 name, then identity
+  (the three `top_identities` cases move here).
+- `client/src/ui/leaderboardModel.test.ts`: a supplementary-plane name against a U+E000..U+FFFF name
+  ranks the same as game-core's order, and the board lists at most game-core's K rows.
+
+### rb-155 — one spend rule for held-minus-locked, and a reducer-level test of heal_party's currency cost (rv-20261128t1052z cluster 2; from ts-6b-3 NOTE40EA4E)
+`touches: game-core/src/trading/session.rs, game-core/src/trading/session_tests.rs, server-module/src/economy.rs, server-module/src/economy_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/trading_session_tests.rs`
+`after:` — · source: ts-6b-3 · residual: R-ts-6b-3-NOTE40EA4E
+`category: data-integrity · severity: LOW`
+
+type: feature · tier: hard
+closes: R-ts-6b-3-NOTE40EA4E, R-ts-6b-3-NOTEF70629
+
+Measured at `af826856`:
+
+- `check_spend` is private to server-module (`server-module/src/economy.rs:98`).
+- Three other places net the locks themselves:
+  - the tactical item hook's available count, which folds the inventory rows and subtracts the escrow
+    (`server-module/src/tactics.rs:1205-1215`);
+  - game-core's `check_offered_item` (`game-core/src/trading/session.rs:356-360`);
+  - the session's currency offer check beside it (`game-core/src/trading/session.rs:323`).
+- `heal_party` reads the currency price from the process-wide heal-location cache
+  (`server-module/src/raising.rs:338-343`), so only the `evaluate_heal_currency` seam is tested. The
+  test file itself names the reducer-level branch as untested (`server-module/src/raising_tests.rs:2178-2179`).
+
+Criteria:
+
+- **C2.1:** WHEN buy, sell, heal, train, essence consumption or a trade session's item or currency
+  offer judges whether an amount can be spent or offered, THE SYSTEM SHALL decide it with one game-core
+  rule. WHEN the tactical item hook reports how many of an item a unit may use, it SHALL report that
+  same rule's free amount (held minus locked). Neither `tactics.rs` nor `session.rs` SHALL subtract
+  locks from a holding itself, and every caller SHALL return the same result it returns today for the
+  same holding and locks.
+- **C2.2:** WHEN `heal_party` runs at a heal location that charges currency, with or without an item
+  cost, THE SYSTEM SHALL be reachable from a reducer-level test that injects the resolved heal-location
+  definition. The reducer keeps its guards and hands the definition to a helper, as `npc.rs` does. The
+  tests SHALL fail if:
+  - the currency-lock read is dropped;
+  - the item debit is skipped when a currency cost exists;
+  - the currency is spent before the item is debited.
+
+Tests:
+
+- `game-core/src/trading/session_tests.rs`: the shared function at the want = free, free < want ≤ held,
+  and want > held boundaries.
+- `server-module/src/economy_tests.rs`, `server-module/src/tactics_tests.rs` and
+  `server-module/src/trading_session_tests.rs`: existing callers give unchanged results, and the
+  tactical item count nets the locks through the shared rule.
+- `server-module/src/raising_tests.rs`: the three wrong implementations named in C2.2, each killed by
+  a priced-location case through the new seam.
+
+### rb-154 — a reconnect attempt always ends, and the subscription owner sees every subscribe call (rv-20261128t1052z cluster 1; from np-d ATTEMPT-WATCHDOG)
+`touches: client/src/net/connection.ts, client/src/net/connection.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/connection.conversationCoalesce.test.ts, client/src/prediction/reconnectPolicy.ts, client/src/prediction/reconnectPolicy.test.ts, ARCHITECTURE.md, docs/DECISIONS.md`
+`after:` — · source: np-d · residual: R-np-d-ATTEMPT-WATCHDOG
+`category: netcode-determinism · severity: MED`
+
+type: feature · tier: hard
+closes: R-np-d-ATTEMPT-WATCHDOG, R-np-d-STALE-TIMER-OVER-LIVE-LINK, R-st-3-SUB-SECOND-CALL
+
+Measured at `af826856`:
+
+- `attemptBuild` (`client/src/net/connection.ts:1469-1478`) moves the policy with
+  `onReconnectAttempt`, which returns a connected link unchanged
+  (`client/src/prediction/reconnectPolicy.ts:72-75`). Its failure then goes through `onAttemptFailed`,
+  which also does nothing unless the link is reconnecting (`client/src/prediction/reconnectPolicy.ts:108-111`).
+- The only timer in the module is the rebuild timer (`client/src/net/connection.ts:360-366`), and the
+  base subscription's `onError` only reports (`client/src/net/connection.ts:1245`).
+- The test mock records the queries of the first subscribe call only
+  (`client/src/net/connection.test.ts:270-281`).
+- np-d's two wiring tests for `reconnectNow` and `continueAnonymously` (`connection.runtime.test.ts`)
+  assume a pending rebuild timer survives the call. A fix that cancels the timer re-points those two
+  tests, and the slice records that as its own change.
+
+Criteria:
+
+- **C1.1:** WHEN a reconnect attempt starts, THE SYSTEM SHALL arm a watchdog for that attempt. IF the
+  attempt has neither applied its subscription nor reported a connect error or a disconnect when the
+  watchdog fires (its socket opened and stalled, its base subscription errored, or its credential
+  never resolved), THEN THE SYSTEM SHALL supersede the build, close its socket and count the attempt as
+  failed, so the ladder climbs one rung and a rebuild is scheduled.
+- **C1.2:** WHEN an attempt starts or applies while a rebuild timer is pending, or starts over a
+  connected link, THE SYSTEM SHALL leave no superseded build with an open socket. A connect-error
+  failure of that attempt SHALL climb one rung and freeze input, exactly as an attempt started on a
+  link that is not connected does. Concretely, the client SHALL NOT retry every 1000 ms with
+  `linkFrozen` false and no applied connection.
+- **C1.3:** WHEN a mocked build makes a subscribe call that is neither the module_info gate, nor the
+  one base batch (the array subscribed at `client/src/net/connection.ts:1246`), nor a single-query set
+  of the world scope (`client/src/net/connection.ts:1096`) whose query the scope's plan names, THE
+  SYSTEM's subscription owner test SHALL fail and name that call. The comment that says the length pin
+  catches a second subscription call SHALL be true of the test as written.
+
+Two more files are measured into `touches:`:
+
+- `client/src/net/connection.conversationCoalesce.test.ts` runs the real `connect` under fake
+  `setTimeout` (`:130`), so a new attempt timer can shift its timing.
+- `ARCHITECTURE.md:1312-1318` and the decision "Reconnect backoff climbs one rung per failed attempt"
+  (`docs/DECISIONS.md:600`) describe how attempts start and fail. A watchdog is a new failure source,
+  so both say something the slice makes false.
+
+Tests:
+
+- `client/src/net/connection.runtime.test.ts`:
+  - a stalled-open build, a base subscription `onError` with no apply, and a never-settling credential
+    each fail once on the watchdog's expiry (fake timers), climbing one rung;
+  - a second attempt while a rebuild timer is pending, and `reconnectNow` over a connected link, each
+    close the superseded socket, and their connect error climbs one rung with input frozen.
+- `client/src/prediction/reconnectPolicy.test.ts`: the transition for a superseding attempt, if the
+  fix moves it into the policy.
+- `client/src/net/connection.test.ts`: the owner test goes red on a scratch second
+  `subscribe(['SELECT * FROM monster_pub'])`.
+
+### rb-153 — a tactical board's map fields and a wild's spawn tile have one home in game-core (rv-20261127t1627z cluster 2; from bt-11 SHAREDJOIN)
+`touches: game-core/src/tactics/map.rs, game-core/src/tactics/map_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, client-wasm/src/lib.rs, client-wasm/src/tactics_tests.rs`
+`after:` — · source: bt-11 · residual: R-bt-11-SHAREDJOIN
+`category: netcode-determinism · severity: LOW`
+
+type: feature · tier: hard
+closes: R-bt-11-SHAREDJOIN
+
+The client copies of the join are `client-wasm/src/lib.rs:972-985` (`state_of`) and
+`client-wasm/src/lib.rs:1139-1153` (`wild_inputs`). The server's are
+`server-module/src/tactics.rs:535-551` (`load`) and `server-module/src/tactics.rs:1113` (`shell_hooks`).
+`shell_hooks` runs in `materialize`, in `submit_queue` and in both scheduled reducers. If it refused an
+off-map `wild_index`, every turn of that battle would be refused, so the slice keeps each shell's
+handling of a missing tile and only moves the lookup.
+
+- **C2.1:** WHEN either shell joins battle rows into a `TacticalState` or looks up a wild unit's spawn
+  tile, THE SYSTEM SHALL return what game-core's functions return for the same map and rows. Those
+  functions build the map-derived fields (width, height, terrain, line-of-sight blockers) and the spawn
+  tile, which is `None` for a `wild_index` off `spawn_b`. Neither shell rebuilds those fields or that
+  lookup inline. A `None` keeps today's handling in each shell: client-wasm returns its error and the
+  server skips the wild.
+
+Tests:
+
+- `game-core/src/tactics/map_tests.rs`: the two functions over an in-range and an off-range
+  `wild_index`.
+- `client-wasm/src/tactics_tests.rs`: `state_of`'s map fields equal the game-core function's for a
+  content map, and `wild_inputs` errors on an off-range index.
+- `server-module/src/tactics_tests.rs`: a loaded board's map fields equal the game-core function's,
+  and an off-range wild is skipped, not refused.
