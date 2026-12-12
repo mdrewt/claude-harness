@@ -75,6 +75,28 @@ Fix: in `as_seen_by_side`, also hide when the battle closed in Deploying. Either
 side's team at the `Close::Deploying` write, or record that it closed in Deploying; a new column
 goes at the end with `#[default]`. Also clear the other side's id vec in the hidden copy.
 
+Build note (wr261211-b): Found by the wr261211-b plan red-team, present before the slice and outside
+E1 (which is about the my_battle row): battle_challenge is a public table and carries
+challenger_party_ids (server-module/src/schema.rs:1314, written at server-module/src/pvp.rs:629), so
+the accepter and every other client can read the challenger's monster ids before the battle exists.
+wr261211-b empties the other side's id list on the my_battle row; the challenger's ids still reach
+the accepter through the challenge row until it is deleted at accept. The ids carry no species,
+level, stat or skill. Closing it means a private challenge table behind two participant views, or
+dropping the id list from the public row (the party is re-validated at accept).
+
+Build note (wr261211-b): Built with no schema, bindings or stored-row change. The record of 'closed
+while Deploying' already exists: tactics_settle::finalize writes battle_summary.rounds = 0 for a
+battle that never left Deploying and the round reached otherwise, so my_battle hides a Finished PvP
+row unless its summary records a round (a missing summary hides), and hides an anchor whose tactical
+row is gone (the deletion cascade and the guest claim delete it and keep the anchor) when its
+summary says Pvp with zero rounds. The hidden copy also empties the other side's monster-id list.
+This supersedes two sentences of lpw-29 in M-local-play.spec.md: the contract's 'every Active or
+Finished battle are returned as stored' and, for a battle finished while Deploying, lpw-29.2's
+delivery 'as it does today'; lpw-29.3 (the stored row and the settlement are unchanged) still holds.
+The client's isPvpBattle now classifies by identity (differs and not the all-zero wild identity),
+because the challenger's Deploying row arrives with an empty opponent id list; five client files
+were widened for it.
+
 ### wr261211-c — an unbound handle cannot start a second character (pulled)
 category: data-integrity · severity: MED · size: S
 Absorbs residuals: R-lpw-42-NOTE639372 (pulled; re-verified at 77c00ad5)
