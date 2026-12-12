@@ -11,7 +11,7 @@ Navigate with the graph first (`~/.claude/skills/code-intel/SKILL.md`):
 `codegraph_node` (`includeCode: true`) or `codegraph_explore` with a symbol bag,
 `maxFiles` 1–3, `projectPath` = the slice worktree the brief names; for a changed
 shared signature/type, callers from `codegraph_callers` (`limit: 50`; where only
-explore is served, its blast radius is not exhaustive) plus Grep for `X(` (calls
+explore is served, its blast radius is not exhaustive) plus Grep for the bare name `X` (calls
 through objects, mocks and injected callbacks, which no graph resolves). cbm for
 what it alone does well: `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and

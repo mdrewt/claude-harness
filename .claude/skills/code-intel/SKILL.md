@@ -11,8 +11,9 @@ returns plausible wrong symbols). This overrides both vendors' "call FIRST for
 any question" banners and cbm's own installed agents/skill. (Harness
 `docs/DECISIONS.md`: "Code intelligence goes to the graphs first".)
 
-**The rule in one breath.** CodeGraph is the symbol tool: read a symbol, its
-callers (`callers -l 50`, plus Grep for `X(`) and its callees. cbm is the
+**The rule in one breath.** CodeGraph is the symbol tool: locate or read a symbol
+(`node`, not grep plus Read), its callers (`callers -l 50`, then Grep the bare
+name for what it misses) and its callees. cbm is the
 set-and-structure tool, used for what it alone does well: Cypher/set questions
 (`query_graph`), ranked text skims (`search_code`), the symbols a diff touches
 (`detect_changes`), whether a file changed since its snapshot
@@ -39,7 +40,7 @@ Unsure which index answered? `list_projects` / `index_status` (root_path, indexe
 | Question | First choice | Add / instead |
 |---|---|---|
 | Read symbol X's source | CG `node X` (found 28/28; shows calls + called-by) | cbm `get_code_snippet` once a cbm result gave you the qualified name (short names can be ambiguous) |
-| Who calls X / blast radius | CG `callers X -l 50` (94% of call-site files; 100% on free functions) | Grep for `X(` — the rest are calls through objects, mocks and injected callbacks (`deps.f(...)`, `on*` props, DI closures, `window` hooks, trait objects). cbm callers add nothing measured (weak on methods); use them only when CG returns nothing |
+| Who calls X / blast radius | CG `callers X -l 50` (94% of call-site files; 100% on free functions) | Grep the bare name `\bX\b` for what it misses: calls inside macro bodies (`proptest!`), through objects, mocks and injected callbacks (`deps.f(...)`, `on*` props, DI closures, `window` hooks, trait objects), X passed as a value, and client callers of a reducer (camelCase in bindings). cbm callers add nothing measured (weak on methods); use them only when CG returns nothing |
 | What X calls | CG `callees X` | cbm `trace_path` outbound for depth > 1 |
 | How X reaches Y | CG `explore "X Y" --max-files 2` | cbm `trace_path` |
 | Structural/set questions (all fns matching a property, fan-out, complexity, cross-module edges, "every fn calling table accessor `battle()`": 10 of grep's 11 files) | cbm `query_graph` (Cypher) — CG cannot | Grep before "none"/"all". NOT "who inserts into T": cbm resolves `.insert()` to the wrong target |
@@ -54,6 +55,11 @@ Unsure which index answered? `list_projects` / `index_status` (root_path, indexe
 few method calls (Rust 38%, TS 10% of call-site files) and no calls inside macro
 arguments (`vec![f()]`), so before claiming no caller, no writer, every
 implementer, dead code or a complete blast radius, Grep the name.
+
+**Graph or grep** (pairs from loop logs, 2026-12-12):
+- `grep -n "fn purge_export_bundles" -A30` / `grep -rn "pub enum StanceRow"` → `codegraph_node {symbol, includeCode: true}`: source, callers, callees in one call; to edit, Read only the range it names
+- `grep -rn "apply_pvp_rating(" src` → `codegraph_callers {symbol, limit: 50}`, then Grep the bare name for the gaps
+- Grep first: a literal string or error message, logs and command output, markdown/RON/config, harness `mr-*` tools.
 
 Each graph wins different questions (benchmark 2026-12-11, see Payload): CG
 symbols and callers, cbm set and structure questions.

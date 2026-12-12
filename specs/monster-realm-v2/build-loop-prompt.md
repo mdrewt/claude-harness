@@ -12,7 +12,7 @@ Build the specced slices of the **current** roadmap (`PLAN.md` §9, first unfini
 - The game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md` (title-keyed; the single decision log).
 - `standards/` (`testing-tdd.md` is the verification SSOT; `decisions.md` sets the decision-entry bar) and `docs/routing.md`.
 - Cross-cutting: `netcode-quality-review.md`, `security-threat-model.md`, `game-design.md`.
-- Code intelligence: graph tools first, Read/Grep the fallback (harness `code-intel` skill — which graph, CLI or MCP): both graphs on your slice worktree's own indexes (below). Once you have run `mr-cg-index` on it, your session's cbm MCP serves that worktree (`project` = the worktree's absolute path; `index_status` shows which index answered), and so does every subagent's; CodeGraph takes `projectPath` = the worktree. Callers: CodeGraph plus a grep; cbm for Cypher/set questions, ranked text skims, `detect_changes` and file freshness.
+- Code intelligence (harness `code-intel` skill), on your slice worktree's own indexes (below; after `mr-cg-index`, your cbm MCP and every subagent's serve it; CodeGraph takes `projectPath` = the worktree): locate or understand a symbol with `codegraph_node`, not `grep -A`/Read (to edit it, Read only the range it names); before changing a shared symbol, `codegraph_callers` (limit 50), then grep the bare name for what graphs miss (macro bodies, methods, values passed; a reducer's camelCase client callers); cbm for Cypher/set questions, ranked text skims, `detect_changes`, file freshness. Grep first for literal text, logs, command output, non-code files and harness `mr-*` tools (not indexed).
 
 ## Per-slice procedure
 

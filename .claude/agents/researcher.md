@@ -15,7 +15,7 @@ Do not modify code.
 
 In graph-indexed repos, symbol questions go graph-first (`code-intel` skill):
 codegraph_explore for reading a symbol + neighborhood (pass `projectPath` for a slice
-worktree that has `.codegraph/codegraph.db`, else Read/Grep it, or a repo that is not the session root), `codegraph_callers` (`limit: 50`) plus a grep for `X(`
+worktree that has `.codegraph/codegraph.db`, else Read/Grep it, or a repo that is not the session root), `codegraph_callers` (`limit: 50`) plus a grep for the bare name `X`
 for caller/impact lists (calls through objects and callbacks), and cbm for what it alone
 does well: `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and

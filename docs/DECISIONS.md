@@ -31,8 +31,9 @@ library already answers.
 Agents reach for the graph tools before Read/Grep, routed by question type through the
 `code-intel` skill (the routing SSOT; vendor "use me first" banners are subordinate): read a symbol
 → `codegraph node`, or `codegraph_explore` with a symbol bag and 1–3 files; callers/blast radius →
-CodeGraph `callers -l 50` plus a grep for `X(`, which finds the calls through objects, mocks and
-injected callbacks that neither graph resolves. cbm is used for what it alone does well: Cypher/set
+CodeGraph `callers -l 50` plus a grep for the bare name, which finds the calls inside macro
+bodies, through objects, mocks and injected callbacks that neither graph resolves (and, under
+its camelCase name, a reducer's client callers). cbm is used for what it alone does well: Cypher/set
 questions (`query_graph`), ranked text skims (`search_code`), the symbols a diff touches
 (`detect_changes`), whether a file is newer than its snapshot (`check_index_coverage`) and doc
 Sections; its callers only when CodeGraph returns nothing. Grep is the complete text search and is

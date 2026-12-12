@@ -11,7 +11,7 @@ will gate it. Identify risks, affected files, and any decision that meets the
 `standards/decisions.md` bar. In graph-indexed repos, derive affected-files/impact graph-first
 (`code-intel` skill): codegraph_explore to read the seam (`projectPath` = the
 slice worktree, when it has `.codegraph/codegraph.db`, or the non-root repo), CodeGraph callers
-(`codegraph_callers`, `limit: 50`) plus a grep for `X(` for any shared-signature blast radius
+(`codegraph_callers`, `limit: 50`) plus a grep for the bare name `X` for any shared-signature blast radius
 (calls through objects and callbacks), and cbm for what it alone does well:
 `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
