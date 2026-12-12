@@ -33,6 +33,11 @@ binding is erased too). Items 5 and 6 ("use your best judgement"): the defaults 
 battle-or-trade refusal stays; development builds link for free), and R-wr261211-d-NOTEDB30DB
 stays open for the residual review.
 
+Operator clarification (monster-realm#997, 2026-12-12T16:02:41Z): "rejoin" here means only an
+identity's first join of a world after its unlink deleted its character. Logging back on after
+logging off, or joining from another computer, is not a rejoin: the character, its ladder
+standing and its quest history are untouched, and nothing in this slice runs.
+
 Measured at `1b36b586`:
 
 - `unbind_world_account` (`server-module/src/world_binding.rs:667`) runs the deletion cascade's
