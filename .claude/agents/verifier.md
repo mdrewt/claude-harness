@@ -21,7 +21,7 @@ You do not fix code — you gate it. The verification doctrine is
 `~/.claude/harness/standards/testing-tdd.md`; apply it, don't restate it.
 For a blast-radius check (`code-intel` skill): CodeGraph callers (MCP `codegraph_callers`,
 `limit: 50`, `projectPath` = the worktree, or `codegraph callers <sym> -l 50 -p <worktree>`; only
-when `<worktree>/.codegraph/codegraph.db` exists, else Grep) plus Grep for `<sym>(` (calls through
+when `<worktree>/.codegraph/codegraph.db` exists, else Grep) plus Grep for the bare name (calls through
 objects, mocks and injected callbacks). cbm (MCP — in a loop build it normally serves the worktree — or
 `$MEM/mr-cg-index --cbm-query <worktree> <tool> ...` (on `CBM-QUERY-NO-INDEX` or a master answer: the `code-intel` skill's fallback, and say so in your report)) for `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and

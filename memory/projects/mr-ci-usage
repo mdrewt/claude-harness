@@ -18,12 +18,15 @@ to work if the next builds use it, so every merged build now leaves a row.
 
 A ROW: {"ts", "slice", "skill": bool (code-intel loaded by the main thread), "main": {route: n},
 "subs": {route: n}, "errors": n, "error_samples": [...]} — routes: mcp-cg, mcp-cbm, cli-cg,
-cli-cbm, index (mr-cg-index), grep, read. Read-only on the log; the only write is the append.
+cli-cbm, index (mr-cg-index), grep, read; "graphable": {"main"|"subs": [n, k]}: n greps a graph
+answers (a definition or call pattern on named source paths), k of them after the same actor's graph
+lookup of that name (graph first, grep for the gaps). Read-only on the log; the only write is the append.
 """
 import calendar
 import collections
 import json
 import os
+import shlex
 import re
 import sys
 import tempfile
@@ -43,6 +46,113 @@ READ = re.compile(r"(^|[;&(]\s*|\n\s*)(cat|sed -n|head|tail|awk)\s")
 BAD = re.compile(r"CBM-\w+-(FAILED|REFUSED)|CG-INDEX-\w*(FAILED|REFUSED)|CBM-QUERY-NO-INDEX|"
                  r"project not found|project is required|not indexed|unknown (flag|option|command)|"
                  r"different cache directory|could not be created")
+INDEX_OK = re.compile(r"CG-INDEX-(SEEDED|PRESENT).*CBM-INDEX-OK", re.S)   # both graphs' lines
+# "graphable": a grep for a definition or a call, on source a graph indexes. Conservative: a grep with
+# no source path, on logs/docs/harness mr-* tools, or piped from another command is not counted.
+DEF_PAT = re.compile(r"\b(?:fn|function|class|struct|enum|interface|type|impl|trait|const)\s+([A-Za-z_]\w*)")
+CALL_PAT = re.compile(r"\b([A-Za-z_]\w*)\\?\(")
+NOT_SYMBOL = {"if", "for", "while", "match", "return", "fn", "function", "expect", "assert",
+              "assert_eq", "assert_ne", "it", "describe", "test", "Some", "Ok", "Err", "vi", "new", "mut",
+              "insert", "push", "clone", "unwrap", "len", "iter", "map", "get", "to_string"}
+SOURCE = re.compile(r"\.(rs|ts|tsx|mjs|js)\b|(^|[\s/'\"=])src(/|\b)|--include=\S*\.(rs|ts|tsx|mjs|js)"
+                    r"|(-t|--type)[ =]?(rust|ts|js)\b")
+NOT_SOURCE = re.compile(r"/tmp/|\.(md|log|diff|jsonl?|toml|ya?ml|ron)\b|memory/projects|\$MEM")
+LOOKUP_MCP = {"codegraph_node", "codegraph_callers", "codegraph_callees", "codegraph_explore",
+              "get_code_snippet", "trace_path", "search_graph"}
+CG_LOOKUP = re.compile(r"codegraph\s+(?:(?:node|callers|callees)\s+(?:-\S+\s+\S+\s+)*([A-Za-z_][\w:.]*)"
+                       r"|explore\s+['\"]([^'\"\n]+))"
+                       r"|--(?:function-name|qualified-name|name-pattern)[ =]['\"]?([\w.:]+)")   # cbm CLI
+
+
+def symbols(pattern, word=False):
+    """The identifiers a grep pattern looks up: defined names, called names (not macros), or a
+    pattern that is only code identifiers (`\\|`-joined; camelCase/snake_case, or any name under
+    `\\b`/`-w`): locating a symbol."""
+    word = word or bool(re.search(r"\\[b<]", pattern))
+    pattern = re.sub(r"\\[bB<>]|\\[sw][+*]?|[\^$]", " ", pattern)
+    parts = [x.strip() for x in re.split(r"\\?\|", pattern) if x.strip()]
+    if parts and all(re.fullmatch(r"[A-Za-z_]\w*", x) and (word or re.search(r"_|[a-z][A-Z]", x))
+                     and x not in NOT_SYMBOL for x in parts):
+        return set(parts)
+    names = set(DEF_PAT.findall(pattern))
+    names |= {m.group(1) for m in CALL_PAT.finditer(pattern) if m.group(1) not in NOT_SYMBOL}
+    return names
+
+
+def graphable(name, inp):
+    """The symbols a Grep/Bash call searches source for, or an empty set when it is not a lookup a
+    graph answers."""
+    if name == "Grep":
+        where = " ".join(str(inp.get(k) or "") for k in ("path", "glob"))
+        typed = str(inp.get("type") or "") in ("rust", "ts", "js")
+        if not (typed or SOURCE.search(where)) or NOT_SOURCE.search(where):
+            return set()
+        return symbols(str(inp.get("pattern") or ""))
+    if name != "Bash":
+        return set()
+    found = set()
+    for seg in re.split(r"&&|;|\n|\|\|", str(inp.get("command") or "")):
+        first = pipeline_head(seg).strip()             # only a grep that starts its pipeline
+        if not GREP.search(first) or not SOURCE.search(first) or NOT_SOURCE.search(first):
+            continue
+        patterns, word = grep_patterns(first)
+        for pat in patterns:
+            found |= symbols(pat, word)
+    return found
+
+
+VALUED = {"-A", "-B", "-C", "-m", "-t", "-g", "-f", "--type", "--glob", "--max-count", "--include"}
+
+
+def grep_patterns(cmd):
+    """The patterns of one grep/rg command (`-e` values, else its first positional) and whether `-w`
+    was given."""
+    try:
+        toks = shlex.split(cmd)
+    except ValueError:
+        return [], False
+    at = next((i for i, t in enumerate(toks) if os.path.basename(t) in ("grep", "rg", "egrep")), None)
+    if at is None:
+        return [], False
+    pats, first, word, args = [], None, False, iter(toks[at + 1:])
+    for t in args:
+        if t in ("-e", "--regexp"):
+            pats.append(next(args, ""))
+        elif t in VALUED:
+            next(args, None)
+        elif t.startswith("-"):
+            word = word or t == "--word-regexp" or (not t.startswith("--") and "w" in t)
+        elif first is None:
+            first = t
+    return (pats or ([first] if first else [])), word
+
+
+def pipeline_head(seg):
+    """The command before the first `|` that is outside quotes and not escaped (`a\\|b` is a pattern)."""
+    quote, prev = None, ""
+    for i, ch in enumerate(seg):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "|" and prev != "\\":
+            return seg[:i]
+        prev = ch
+    return seg
+
+
+def lookup_names(name, inp):
+    """The names a graph LOOKUP call asks about (status, coverage and Cypher calls are not lookups)."""
+    tool = name.split("__")[-1]
+    if name.startswith(("mcp__codegraph__", "mcp__codebase-memory-mcp__")) and tool in LOOKUP_MCP:
+        text = " ".join(str(inp.get(k) or "") for k in (
+            "symbol", "name", "query", "qualified_name", "function_name", "name_pattern"))
+    elif name == "Bash":
+        text = " ".join(next(g for g in m.groups() if g)
+                        for m in CG_LOOKUP.finditer(str(inp.get("command") or "")))
+    else:
+        return set()
+    return set(re.findall(r"[A-Za-z_]\w*", text))
 
 
 def routes_of(name, inp):
@@ -95,7 +205,19 @@ def audit(path):
     main, subs, per_agent = collections.Counter(), collections.Counter(), collections.defaultdict(
         collections.Counter)
     errors = []
+    # graph-first: a grep is credited only by a lookup of that name made earlier by the same actor
+    # (a subagent inherits its parent's lookups at spawn: its brief names what was looked up).
+    seen, gf = collections.defaultdict(set), {"main": [0, 0], "subs": [0, 0]}
     for uid, (who, name, inp) in uses.items():
+        inp = inp if isinstance(inp, dict) else {}
+        names = graphable(name, inp)
+        if names:
+            side = gf["main" if who == "main" else "subs"]
+            side[0] += 1
+            side[1] += bool(names & seen[who])
+        seen[who] |= lookup_names(name, inp)
+        if name in ("Task", "Agent"):
+            seen[uid] |= seen[who]
         rs = routes_of(name, inp)
         actor = "main" if who == "main" else "sub:" + str(agent_of.get(who, "?"))
         for r in rs:
@@ -103,13 +225,17 @@ def audit(path):
             per_agent[actor][r] += 1
         if any(r.startswith(("mcp-", "cli-", "index")) for r in rs):
             err, text = results.get(uid, (False, ""))
+            # mr-cg-index prints a status line per graph, so an index-only call fails on those lines,
+            # not on the exit code a compound command (`… ; mr-cg-index …; ls missing`) got elsewhere.
+            if rs == ["index"] and INDEX_OK.search(text):
+                err = False
             if err or BAD.search(text[:4000]):
                 errors.append("%s %s: %s" % (actor, "/".join(rs), text[:200].replace("\n", " ")))
-    return main, subs, per_agent, errors
+    return main, subs, per_agent, errors, gf
 
 
 def row_of(slice_, path):
-    main, subs, _per, errors = audit(path)
+    main, subs, _per, errors, gf = audit(path)
     # ts = when the build ran (its log's last write), so --days windows builds, not recordings:
     # a first run backfills older merged slices with their own dates.
     return {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(path))),
@@ -117,7 +243,7 @@ def row_of(slice_, path):
             "skill": main.get("skill:code-intel", 0) > 0,
             "main": {k: v for k, v in sorted(main.items()) if not k.startswith("skill:")},
             "subs": {k: v for k, v in sorted(subs.items()) if not k.startswith("skill:")},
-            "errors": len(errors), "error_samples": errors[:3]}
+            "errors": len(errors), "error_samples": errors[:3], "graphable": gf}
 
 
 def recorded(out):
@@ -198,7 +324,17 @@ def summary(out, days):
                 g({k[5:]: v for k, v in tot.items() if k.startswith("main:")}), tot["main:grep"],
                 g({k[5:]: v for k, v in tot.items() if k.startswith("subs:")}), tot["subs:grep"],
                 sum(d.get("errors", 0) for d in rows),
-                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + tail
+                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + graph_first(rows) + tail
+
+
+def graph_first(rows):
+    """Graphable greps preceded by a graph lookup of the same name, over rows that carry the field."""
+    have = [d["graphable"] for d in rows if isinstance(d.get("graphable"), dict)]
+    if not have:
+        return ""
+    t = {side: [sum(g.get(side, [0, 0])[i] for g in have) for i in (0, 1)] for side in ("main", "subs")}
+    return " | graph-first main=%d/%d subs=%d/%d (rows=%d)" % (
+        t["main"][1], t["main"][0], t["subs"][1], t["subs"][0], len(have))
 
 
 def selftest():
@@ -226,6 +362,7 @@ def selftest():
     lines = [
         use("u1", "Skill", {"skill": "code-intel"}),
         use("u2", "Bash", {"command": "$MEM/mr-cg-index /wt"}), res("u2", "CG-INDEX-SEEDED /wt\nCBM-INDEX-OK /wt"),
+        use("u2b", "Bash", {"command": 'cd /wt && grep -rn "foo(" src/'}),    # before u3's lookup: k=0
         use("u3", "Bash", {"command": "grep -rn foo . ; codegraph callers foo -l 50 -p /wt"}), res("u3", "ok"),
         use("u4", "Bash", {"command": "grep -rn bar src"}),
         use("u5", "Bash", {"command": "sed -n 1,9p a.rs"}),
@@ -236,6 +373,13 @@ def selftest():
         use("u9", "Bash", {"command": "$MEM/mr-cg-index --cbm-query /wt search_graph"}, parent="u6"),
         res("u9", "results: 1"),
         use("u10", "Grep", {"pattern": "x"}, parent="u6"),
+        # a compound command whose exit 2 came from `ls`, not the index: not an index error
+        use("u11", "Bash", {"command": "$MEM/mr-cg-index /wt; ls nope"}),
+        res("u11", "Exit code 2\nCG-INDEX-PRESENT /wt (sync ok)\nCBM-INDEX-OK /wt", err=True),
+        use("u12", "Bash", {"command": 'grep -rn "f(" src/'}, parent="u6"),   # after u7's lookup of f
+        use("u13", "Grep", {"pattern": "fn g", "path": "game-core/src"}),     # no lookup of g first
+        use("u14", "Grep", {"pattern": "\\bfoo\\b", "path": "src"}, parent="u6"),  # inherits u3's foo
+        use("u15", "Bash", {"command": 'grep -rn "f(" src/'}),               # u7's lookup was the sub's
         "not json", json.dumps([1, 2]),
         json.dumps({"type": "system", "message": "plain text"}),         # live logs carry these
         json.dumps({"type": "assistant", "message": {"content": "a string"}}),
@@ -248,11 +392,26 @@ def selftest():
     ck("ts-is-build-time", r["ts"], "2026-01-01T00:00:00Z")
     os.utime(log, None)                              # back to now for the --days window below
     ck("skill", r["skill"], True)
-    ck("main", r["main"], {"cli-cg": 1, "grep": 1, "index": 1, "read": 1})
-    ck("subs", r["subs"], {"cli-cbm": 1, "grep": 1, "mcp-cbm": 1, "mcp-cg": 1})
+    ck("main", r["main"], {"cli-cg": 1, "grep": 4, "index": 2, "read": 1})
+    ck("subs", r["subs"], {"cli-cbm": 1, "grep": 3, "mcp-cbm": 1, "mcp-cg": 1})
+    ck("graph-first", r["graphable"], {"main": [3, 0], "subs": [2, 2]})
     ck("errors", r["errors"], 1)
     ck("error-names-actor", r["error_samples"][0].startswith("sub:reviewer mcp-cbm"), True)
     ck("index-not-cli-cbm", routes_of("Bash", {"command": "$MEM/mr-cg-index --cbm-query /w x"}), ["cli-cbm"])
+    g = graphable
+    ck("graphable-call", g("Bash", {"command": 'grep -rn "apply_x(" server-module/src | grep -v t'}), {"apply_x"})
+    ck("graphable-ident", g("Bash", {"command": 'grep -n "prevDir\\|prev_dir" src/net/store.ts'}),
+       {"prevDir", "prev_dir"})
+    ck("graphable-escapes", [g("Bash", {"command": 'grep -rnE "%s" src/' % p}) for p in (
+        "\\\\bapply_x\\\\b", "\\\\bapply_x\\\\(", "fn\\\\s+apply_x")], [{"apply_x"}] * 3)
+    ck("graphable-unquoted-w", g("Bash", {"command": "rg -w -t rust apply game-core"}), {"apply"})
+    ck("graphable-def", g("Grep", {"pattern": "pub enum Row", "path": "game-core/src"}), {"Row"})
+    ck("not-graphable", [g("Bash", {"command": c}) for c in (
+        'grep -n "x(" /tmp/a.log', 'cargo test | grep "foo("', 'grep -rn "vec!(\\|assert_eq(" src/',
+        'grep -n "def f(" $MEM/mr-gates', 'grep -n "foo(" /tmp/x/src/a.rs', 'grep -n "foo(" $MEM/src/x.rs',
+        'grep -rn "let mut x\\|insert(" src/')] + [g("Grep", {"pattern": "fn f"})], [set()] * 8)
+    ck("lookup-cli", lookup_names("Bash", {"command": "codegraph callers -l 50 foo -p /wt"}), {"foo"})
+    ck("lookup-not-status", lookup_names("mcp__codebase-memory-mcp__index_status", {"project": "x"}), set())
     ck("cbm-index-not-query", routes_of("Bash", {"command": "codebase-memory-mcp cli index_repository"}), [])
     # record-new: only MERGED slices with a log, once
     ledger, out = os.path.join(T, "ledger.jsonl"), os.path.join(T, "out.jsonl")
@@ -271,7 +430,8 @@ def selftest():
         ck("record-unreadable-row", [sorted(json.loads(l)) for l in open(out)][1], ["slice", "ts", "unreadable"])
     sm = summary(out, 14)
     ck("summary-head", sm.split(" | ")[0], "CI-USAGE-SUMMARY rows=1 (last 14 d) skill=1/1 "
-       "builds-with-graph-calls=1/1 main graph/grep=1/1 subs graph/grep=3/1 errors=1")
+       "builds-with-graph-calls=1/1 main graph/grep=1/4 subs graph/grep=3/3 errors=1")
+    ck("summary-graph-first", " | graph-first main=0/3 subs=2/2 (rows=1)" in sm, True)
     ck("summary-empty", summary(os.path.join(T, "none.jsonl"), 14), "CI-USAGE-SUMMARY rows=0 (last 14 d)")
     for f in os.listdir(T):
         os.unlink(os.path.join(T, f))
@@ -298,9 +458,10 @@ def main(argv):
         print(summary(OUT, days))
         return 0
     if len(argv) == 2 and os.path.isfile(argv[1]):
-        main_c, subs, per, errors = audit(argv[1])
+        main_c, subs, per, errors, gf = audit(argv[1])
         for actor, c in sorted(per.items()):
             print("%-28s %s" % (actor, ", ".join("%s=%d" % kv for kv in c.most_common())))
+        print("graph-first main=%d/%d subs=%d/%d" % (gf["main"][1], gf["main"][0], gf["subs"][1], gf["subs"][0]))
         for e in errors:
             print("ERR " + e)
         return 0
