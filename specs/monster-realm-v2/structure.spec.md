@@ -54,118 +54,122 @@ after: [st-20, lpw-10]
 - **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
 - DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
 
-### st-39 — client platform: the DOM parts
+### st-42 — client platform: the store reconcile
 
-type: refactor · tier: routine
-touches: client/src/ui/domParts.ts, client/src/ui/domParts.test.ts, client/src/ui/claimView.ts, client/src/ui/controlsView.ts, client/src/ui/privacyView.ts, client/src/ui/sessionView.ts, client/src/ui/claimView.test.ts, client/src/ui/controlsView.test.ts, client/src/ui/privacyView.test.ts, client/src/ui/sessionView.test.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+type: refactor · tier: hard · size: S
+touches: client/src/net/store.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
 after: []
 
-Extraction 16 of `docs/refactors/client-platform.md` §4, a move. `client/src/ui/domParts.ts` is
-created and takes `ensureElement` and `frameAnchor`, which `client/src/ui/claimView.ts`,
-`client/src/ui/controlsView.ts`, `client/src/ui/privacyView.ts` and
-`client/src/ui/sessionView.ts` each declare at the top level; the four views import them and
-their own copies are deleted. Every element id, tag, parent, starting `display` and the anchor a
-frame mounts under stay as they are. The `ensureElement` of `client/src/ui/evolutionNotice.ts` is
-another function (a required parent, no hidden start) and stays. Measured at `304ef93e`: each of
-the four views declares both names as unexported `function`s, and the four `ensureElement`
-bodies are byte-identical, as are the four `frameAnchor` bodies; no `client/src/ui/domParts.ts`
-exists. The run measures them again at its base.
+Extraction 19 of `docs/refactors/client-platform.md` §4, an interface change: the private
+`#reconcileKeyed` of `client/src/net/store.ts` gains the equality function as a parameter, and the
+five hand-written keep-set loops call it. Measured at `72dcc5d4`: `#reconcileKeyed(map, rows, keyOf)`
+hard-codes `deepRowEq` and has seven callers (`reconcileQuestsFromView` and the six tactical
+`reconcile*FromView`); each of `reconcileMonstersFromView` (`monsterId`),
+`reconcileInventoryFromView` (`invId`) and `reconcileExportChunksFromView` (`chunkId`) writes the
+same loop with `shallowRowEq`, and `reconcileBattlesFromView` (`battleId`) and
+`reconcileTradeSessionsFromView` (`sessionId`) with `deepRowEq`. After the slice each of the five
+calls `#reconcileKeyed` with its own key and the equality it uses today, and the seven existing
+callers pass `deepRowEq`. `shallowRowEq`, `deepRowEq` and `nestedRecordEq` stay as they are, and
+no public method's name, signature or doc comment changes beyond naming the shared helper. A loop
+that differs from the helper at the run's base in anything but key and equality (another dirty
+rule, an extra write) stops the run, which reports it rather than choosing one. The run measures
+them again at its base.
 
-Pins: `claimView.test.ts` reads `claimView.ts` for HTML sinks, which the move cannot add;
-`i18n-no-html-sink.test.ts`, `i18n/hardcodedStrings.test.ts` and `i18n/catalogParity.test.ts`
-scan `client/src/`, and `domParts.ts` must pass all three unedited (it resolves no catalog key,
-so `catalogParity.test.ts`'s roster is unchanged). The many test hits on `ensureElement` are
-comments about its hidden start, which stays. `client/vite.config.ts` names `claimView.ts` and
-`sessionView.ts` in its coverage list and is not edited. Covering tests:
-`client/src/ui/claimView.test.ts`, `client/src/ui/controlsView.test.ts`,
-`client/src/ui/privacyView.test.ts`, `client/src/ui/sessionView.test.ts`; the run adds
-`client/src/ui/domParts.test.ts` for the two exports.
+Pins: none in a source scan. `client/vite.config.ts` names `src/net/store.ts` in its coverage list
+by path, and the file does not move. Covering tests: `client/src/net/store.test.ts`,
+`client/src/net/viewReconcile.test.ts`; no test is added (a private method).
 
-- **ST39.1:** WHEN the client is type-checked and linted and the four views' test suites run
-  THEY SHALL pass with every assertion unedited.
-- **ST39.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/ui/domParts.test.ts` passing.
-
-Confirmed in the diff at merge, not by a criterion: `ensureElement` and `frameAnchor` are
-declared in `ui/domParts.ts` and in none of the four views; `evolutionNotice.ts` is unchanged;
-`domParts.ts` registers nothing on `store`, `window` or `document`; its plan line is gone.
-
-### st-40 — client platform: the SDK row types
-
-type: refactor · tier: routine
-touches: client/src/net/rowConvert.ts, client/src/net/connection.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
-after: []
-
-Extraction 17 of `docs/refactors/client-platform.md` §4, a move of types only.
-`client/src/net/rowConvert.ts` exports `SdkPlayerConversation`, `SdkHealLocationRow` and
-`SdkNpcRow`, the input types of `playerConversationRowToStore`, `healLocationRowToStore` and
-`npcRowToStore`; `client/src/net/connection.ts` imports them, and the three local types
-`wireTables` declares with the same fields (`SdkConversationRow`, `SdkHealRow`, `SdkNpcRow`) are
-deleted, their casts re-pointed at the imported names. Nothing changes at run time: the emitted
-JavaScript of both files is the same before and after. Measured at `304ef93e`: the three
-`interface`s are declared unexported in `rowConvert.ts`, and the three local `type`s inside
-`wireTables` in `connection.ts`. If a local type's fields differ from its `rowConvert.ts` twin at
-the run's base, the run stops and reports it rather than choosing one. The run measures them
-again at its base.
-
-Pins: none in a source scan (`connection.test.ts` reads `main.ts` and `shell/account.ts`, not
-`connection.ts`). `client/vite.config.ts` names `src/net/connection.ts` in its coverage list by
-path, and the file does not move. Covering tests: `client/src/net/rowConvert.test.ts`,
-`client/src/net/connection.runtime.test.ts`; types only, so no test is added.
-
-- **ST40.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
+- **ST42.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
   pass with every assertion unedited.
 
-Confirmed in the diff at merge, not by a criterion: the three names are exported from
-`net/rowConvert.ts`; `wireTables` declares no row type of those fields; no statement outside a
-type position changed in either file; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: `store.ts` holds one keep-set loop, in
+`#reconcileKeyed`; the five methods pass `shallowRowEq` (monsters, inventory, export chunks) or
+`deepRowEq` (battles, trade sessions); no other statement in the file changed; its plan line is
+gone.
 
-### st-41 — client platform: the host access
+### st-43 — client platform: the table registrations
 
-type: refactor · tier: hard
-touches: client/src/net/hostAccess.ts, client/src/net/hostAccess.test.ts, client/src/net/authToken.ts, client/src/net/claimCode.ts, client/src/net/oidc.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+type: refactor · tier: hard · size: M
+touches: client/src/net/connection.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
 after: []
 
-Extraction 18 of `docs/refactors/client-platform.md` §4, an interface change on an auth surface.
-`client/src/net/hostAccess.ts` is created with four helpers, each holding no state: the storage
-narrowing (today's private `storageMethod`, one copy each in `authToken.ts`, `claimCode.ts` and
-`oidc.ts`, with the storage area as a parameter where `authToken.ts` takes one), the random-byte
-draw (`drawRandomBytes`, in `claimCode.ts` and `oidc.ts`), the hex encoder (`toLowerHex` in
-`claimCode.ts`, `toHex` in `oidc.ts`) and the target key (the
-`<prefix>|<encodeURIComponent(uri)>|<encodeURIComponent(db)>` construction of `authToken.ts`'s
-`storageKey`, `claimCode.ts`'s `claimCodeStorageKey` and `oidc.ts`'s `oidcFlowStorageKey`, with
-the prefix as a parameter). The three modules call them. Each caller keeps its own `try`, its own
-key prefix, its exported key function's name and signature, and its own answer on failure:
-`authToken.ts` falls to anonymous, `claimCode.ts` to no code, `oidc.ts` to a transient error. No
-fallback to `Math.random` is added anywhere; a missing, wrong-shaped or throwing `crypto` still
-yields no bytes. `claimCode.ts`'s header gives a reason for keeping its own copy (a shared helper
-would be a seam between modules that fail in different directions); the helpers hold no state
-and return a bound method, bytes or nothing, so the reason does not apply, and the three headers
-are rewritten to say so, and to drop the comments naming `authToken.ts:104-120`. Measured at
-`304ef93e`: three `storageMethod`, two `drawRandomBytes`, two hex encoders and three key
-constructions as above; no `client/src/net/hostAccess.ts` exists. The run measures them again
-at its base.
+Extraction 20 of `docs/refactors/client-platform.md` §4, an interface change inside
+`wireTables` in `client/src/net/connection.ts`: one local helper registers a table's insert, update
+and delete handlers, each wrapped in `recoverViewsOnThrow`, and the twelve tables wired with all
+three today call it in the same order. Measured at `72dcc5d4`, the twelve, in registration order:
+`player`, `species_row`, `skill_row`, `item_row`, `evolution_path`, `heal_location_row`, `zoneDef`,
+`npc`, `shop_row`, `shop_item_row`, `battle_challenge`, `profile`. Each passes its ingest (insert
+and update call the same function on the new row) and its delete body unchanged: `player`'s
+`runScope` on the own identity, `evolution_path`'s delete by `pathId` (its comment stays beside it)
+and `profile`'s delete by identity hex keep their bodies. `character`, `moveEvent`,
+`my_conversation`, `my_wallet`, `my_account`, the owner-view loop and `myWorldMove` keep their own
+registrations, with the wallet and account TRIPWIRE comments where they are: none of them wires
+the three handlers alike. The order of every `onInsert`, `onUpdate` and `onDelete` call on every
+table stays as it is. A table of the twelve whose insert and update bodies differ at the run's base
+stops the run, which reports it rather than choosing one. The run measures them again at its base.
 
-Pins: `i18n-no-html-sink.test.ts` names `net/authToken.ts` in a list, which the row leaves as it
-is; the `client/src/` scans of `i18n-no-html-sink.test.ts` and `i18n/hardcodedStrings.test.ts`
-must pass over `hostAccess.ts` unedited. The exported key functions keep their names, and their
-output for every input stays byte-identical, because a changed key would orphan a stored token,
-claim code or OIDC flow. Covering tests: `client/src/net/authToken.test.ts`,
-`client/src/net/claimCode.test.ts`, `client/src/net/oidc.test.ts`, which fake the host and run
-unedited; the run adds `client/src/net/hostAccess.test.ts` for the four helpers, a throwing
-storage property, a throwing and an absent `getRandomValues`, and a low byte's padding among
-its cases.
+Pins: `client/src/net/connection.test.ts` reads `main.ts` and `shell/account.ts`, not
+`connection.ts`. `client/vite.config.ts` names `src/net/connection.ts` in its coverage list by path,
+and the file does not move. Covering tests: `client/src/net/connection.runtime.test.ts`,
+`client/src/net/connection.test.ts`, `client/src/net/viewDelete.test.ts`; no test is added.
 
-- **ST41.1:** WHEN the client is type-checked and linted and `authToken.test.ts`,
-  `claimCode.test.ts` and `oidc.test.ts` run THEY SHALL pass with every assertion unedited.
-- **ST41.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
-  `client/src/net/hostAccess.test.ts` passing.
-- **ST41.3:** WHEN the client's full end-to-end suite runs IT SHALL pass with every spec
+- **ST43.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
+  pass with every assertion unedited.
+- **ST43.2:** WHEN the full end-to-end suite runs (`just e2e`) IT SHALL pass with every spec
   unedited.
 
-Confirmed in the diff at merge, not by a criterion: none of the three modules declares a storage
-narrowing, a byte draw, a hex encoder or a key construction of its own; `hostAccess.ts` imports
-nothing at run time, reads no ambient global (every host is passed in) and registers nothing on
-`store`, `window` or `document`; no `Math.random` call appears in the four files (the comments
-that name it as the fallback never taken stay); the three key
-functions' prefixes are unchanged; its plan line is gone.
+Confirmed in the diff at merge, not by a criterion: the twelve tables register through the one
+helper in the measured order; each delete body is the one it replaced; the seven named
+registrations are unchanged; its plan line is gone.
+
+### st-44 — client platform: the battle panel parts
+
+type: refactor · tier: hard · size: M
+touches: client/src/tactics/panelParts.ts, client/src/tactics/panelParts.test.ts, client/src/tactics/clock.ts, client/src/tactics/hud.ts, client/src/tactics/deployPanel.ts, client/src/tactics/results.ts, client/src/tactics/tacticsBattle.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+after: []
+
+Extraction 21 of `docs/refactors/client-platform.md` §4, an interface change.
+`client/src/tactics/panelParts.ts` is created with three helpers: one element helper, the battle
+root with its title, and the "Still there?" countdown line. Measured at `72dcc5d4`:
+
+- Element helpers: `hud.ts` and `deployPanel.ts` each declare a private `el(tag, className, text?)`
+  (`deployPanel.ts`'s typed by `HTMLElementTagNameMap`), `clock.ts` an `el(tag, className)` without
+  text, `tacticsBattle.ts` a `div(className)`, and `results.ts` builds its elements inline. The new
+  helper takes `deployPanel.ts`'s typed signature; the four private copies are deleted and their
+  callers re-pointed.
+- Root and title: `DeployPanel`, `ResultsPanel` and `TacticsBattle` each build a hidden
+  (`display: none`) `div` with the classes `mr-frame mr-shell mr-shell--top mr-shell--battle` plus
+  their own (`tactics-deploy`, `tactics-results`, `tactics-battle`), and an `h2.tactics-title` with
+  `data-testid="battle-title"` and `tabindex="-1"`, the anchor `client/src/ui/overlayRegistry.ts`
+  and the end-to-end selectors name. The helper builds that pair from the panel's own class; each
+  panel still appends its own children in the order it does today.
+- Countdown: `DeployPanel.setCountdown` paints a `p.tactics-countdown` as the root's last child and
+  `TacticsBattle.setCountdown` a `div.tactics-countdown` into its field; both text
+  `s.stillThere(seconds)`, skip an unchanged value and remove the line on `null`. The helper keeps
+  each panel's tag and parent (as parameters or by leaving that part in the panel); a slice that
+  would change either tag stops and reports it.
+
+The `button` and `span` closures inside `TacticsBattle`, `hud.ts`'s `chip` and `results.ts`'s
+`line` stay. Every class list, attribute, element order and starting `display` stays as it is. The
+run measures them again at its base.
+
+Pins: `client/src/tactics/strings.test.ts` reads every tactics file and must pass over
+`panelParts.ts` unedited (the helpers resolve no string themselves; the countdown takes its text
+from the caller or from `strings.ts` as the panels do today). Covering tests:
+`client/src/tactics/deployPanel.test.ts`, `client/src/tactics/results.test.ts`,
+`client/src/tactics/tacticsBattle.test.ts`, `client/src/tactics/hud.test.ts`,
+`client/src/tactics/clock.test.ts`, `client/src/tactics/strings.test.ts`; the run adds
+`client/src/tactics/panelParts.test.ts` for the three exports.
+
+- **ST44.1:** WHEN the client is type-checked and linted and the six covering suites run THEY SHALL
+  pass with every assertion unedited.
+- **ST44.2:** WHEN the client's full vitest suite runs IT SHALL pass, with
+  `client/src/tactics/panelParts.test.ts` passing.
+- **ST44.3:** WHEN the end-to-end specs that select `battle-title` run
+  (`client/e2e/encounter-battle.spec.ts`, `battle-dpad.spec.ts`, `controls.spec.ts`,
+  `tactics-wild.spec.ts`, `a11y.spec.ts`, `recruit.spec.ts`) THEY SHALL pass unedited.
+
+Confirmed in the diff at merge, not by a criterion: none of the five files declares an element
+helper of its own; the three roots and titles come from `panelParts.ts`; both countdown lines keep
+their tag and parent; `panelParts.ts` registers nothing on `store`, `window` or `document`; its plan
+line is gone.
