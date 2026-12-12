@@ -121,6 +121,92 @@ follows live-data safety.
   `world_account` row, its own unbind is refused, and the owner's drop keeps the row. Its three
   defaults were asked on monster-realm#976; the answer adds `wr261211-d` (below).
 
+Build note (wr261211-c): PARKED at plan, no code written: E1 cannot be met inside the four touched
+files without a schema change, and the launch scope says to park in that case. (1) Refusing the
+owner's drop for an identity that owns a character is ruled out by this section ('an owner's drop
+must still work') and would regress wr261127-a.5 and a.7 for every joined player. (2) Keeping the
+world_account row live on a drop or unbind keeps the handle -> identity pointer, but the row still
+counts: access::set_world_access seeds the list from account_checks::admitted_handles, and under
+Open is_admitted is true for every identity, so the dropped handle is still seeded and wr261127-a.7
+regresses (server-module/src/access_tests.rs:2395 names 'a drop that leaves the account row the seed
+reads' as a mutant it kills); arm_recheck_at_connect also re-arms the kept row at the next connect
+and stores the service's answer again, so the unbind undoes itself. (3) So the kept pointer needs a
+stored 'unbound' state. No existing column or table can hold it honestly (the options are a sentinel
+in checked_at_ms or reusing world_move, both an encoding change on live rows). A column on
+world_account forces server-module/src/privacy.rs:977 (json_world_account destructures every field),
+evals/baselines/table-schemas.json, the generated client/src/module_bindings/types.ts and
+client/src/net/wireContract.json (my_world_account returns the row type). Recommended instead: a new
+PRIVATE table declared in account_checks.rs, one row per unbound handle (handle primary key,
+identity unique), written by unbind/drop only when accounts::owns_character(identity), read by
+store_redeem beside world_account (another identity's ticket takes the existing move path; the
+identity's own check-in turns the row back into its world_account row; a ticket under another handle
+is refused), deleted by erase_world_account. Every existing reader of world_account then sees 'no
+row' as today, so admission, entitlement, the re-check, the host mark and the allowlist seed need no
+change. Expected extra files, to confirm by probe: server-module/src/schema.rs
+(DATA_LIFECYCLE_MANIFEST entry; and the world_account basis string at :2308 says the unbind and the
+drop delete the row), server-module/src/privacy.rs (export of the new row),
+evals/baselines/table-schemas.json, docs/DECISIONS.md, docs/local-play.md. schema.rs is held by
+wr261204-x2, so the re-specced slice is serial after it.
+
+Build note (wr261211-c): Two things the re-spec of wr261211-c has to rule on. (a) Keeping the handle
+after a player's own unbind contradicts two built criteria for an identity that owns a character:
+lpw-22.1 and lpw-23.10 ('WHEN ... an identity calls unbind_world_account, THE SYSTEM SHALL erase ...
+that identity's own world_account row'). The handle -> identity link then stays until the character
+is deleted, and the production world profile trusts no login issuer (accounts.rs build_profile, the
+'world' row), so whether such a player can reach delete_account there was not confirmed. That is a
+privacy-posture choice: amend those two criteria in the re-spec, and ask the operator if the kept
+link is not already approved by this section's 'keep the handle -> old identity pointer'. The kept
+row should be exported and erased by the deletion cascade. (b) R-lpw-42-NOTE639372 also names the
+guest claim, and E1 does not cover it: accounts.rs:1306 erases the retired guest's world_account row
+after rekey_all moved its character to the claimer, so the guest's account can later check in from a
+fresh identity and start a second character. Both tables exist together on the test and
+dev-enforcing profiles (login issuers and an account service); the production world profile was not
+confirmed to reach complete_guest_claim. accounts.rs is outside this slice's touches. The original
+note's fix is to re-point the guest's row to the claimer. Add a criterion and accounts.rs to
+touches, or record why the claim is left out, before the residual is closed.
+
+Build note (wr261211-c): Built with no schema change; note n1's PARKED is superseded.
+unbind_world_account refuses (REJECT_UNBIND_OWNS_CHARACTER, no write, after the deletion gate) a
+caller that holds a world_account row and owns a character. drop_world_binding keeps that row with
+its armed re-check, erases the binding and nonce, withdraws the admission row and takes the handle
+off world_allowlist unless the named identity is the world's owner. The three operator-overrulable
+defaults this leaves are asked on monster-realm#976 (not blocking).
+
+Build note (wr261211-c): The guest-claim half of R-lpw-42-NOTE639372 is not closed by wr261211-c:
+accounts.rs (complete_guest_claim, the erase_world_account call for the retired guest, ~:1306) is
+outside the slice's files. docs/DECISIONS.md already lists it under the defaults the operator may
+overrule in 'One character per account in a world'.
+
+Build note (wr261211-c): wr261211-c refuses the unbind of an identity that holds a world_account row
+and owns a character. On a world build there is no account deletion to reach, so the handle stays
+until the character moves or the database owner deletes the rows. An inert marker table keyed on a
+hash of the handle would let the unbind erase the row; it needs a schema change, which the slice was
+told not to make. Operator question: monster-realm#976 item 1.
+
+Build note (wr261211-c): The kept world_account row is read like any other by accounts::entitled and
+by the Allowlist seed of set_world_access. The documented order (change to Password first, then
+drop) still trims the seed. Ending entitlement on a drop needs a stored state. Operator question:
+monster-realm#976 item 3.
+
+Build note (wr261211-c): drop_world_binding calls delist_account_of for a kept row. Sits beside the
+open list-retention question monster-realm#886. Operator question: monster-realm#976 item 2.
+
+Build note (wr261211-c): server-module/src/schema.rs is outside the files of wr261211-c and two of
+the four lines are string literals, not comments: the DataLifecycleEntry basis of world_account
+(~:2308) and of world_binding (~:2296), and the table comments at ~:2036 and ~:2082 (the last was
+stale about the list's writers before this slice). After wr261211-c the unbind is refused, and the
+drop keeps the row, for an identity that owns a character.
+
+Build note (wr261211-c): A hypothesis from the wr261211-c review, not reproduced: store_redeem looks
+the answered handle up; a row still stored under the account's older handle (its re-check not yet
+run) would not match, so the redeem would take the insert path and the second identity could join.
+Needs a test in account_checks_tests that seeds the older-handle row with a character and redeems
+under the newer handle.
+
+Build note (wr261211-c): Present before wr261211-c and unchanged by it: the unbind of an identity
+that owns no character erases the row, and a non-enforcing build's join asks for no row. Enforcing
+world builds refuse that join (accounts::entitled needs the row).
+
 ### wr261211-d — a player's unlink from a private world deletes their character there
 
 type: fix · tier: hard
