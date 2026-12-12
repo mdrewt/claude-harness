@@ -164,32 +164,6 @@ Tests:
   imports it exit non-zero, name the import and leave no artefact. `just module-definition` stays
   green on master's build.
 
-### rb-160 — the tap-to-turn bound waits on the frames it judges (rv-20261127t1627z cluster 1; from np-c2 tap-turn-flake)
-`touches: client/e2e/tap-to-turn.spec.ts`
-`after:` — · source: np-c2 · residual: R-np-c2-tap-turn-flake
-`category: netcode-determinism · severity: MED`
-
-type: feature · tier: routine
-closes: R-np-c2-tap-turn-flake
-
-The np-c2.6 case starts a frame recorder on window B and then waits for A's tile to change with a
-separate `b.waitForFunction`. It stops the recorder as soon as that wait returns, and only then looks
-for the first recorded off-tile frame. The error at `client/e2e/tap-to-turn.spec.ts:535` is the case
-where the wait saw the change but the recorder holds no sample for it. That happened on CI e2e
-shard 3 (master e66239ca, run 43717305033) and was green on rerun.
-
-- **C1.1:** WHEN A's second East tap moves A off its tile, THE SYSTEM SHALL stop B's frame recorder
-  only after the recorder itself holds a sample taken at or after the second tap with A off its origin
-  tile. The wait polls the recorder's buffer, not a separate read of the game state, so the bound
-  judges a frame the recorder actually captured.
-
-Tests: the np-c2.6 case in `client/e2e/tap-to-turn.spec.ts`, with its existing assertions unchanged.
-Two pieces of evidence: green under `npx playwright test tap-to-turn --repeat-each 20` on a host
-running a CPU load, and the new wait still green while B's recorder is throttled. B is the background
-page (A is brought to the front), so if B's `requestAnimationFrame` is throttled, a buffer wait alone
-just turns the throw into a timeout. The slice records which cause it measured, and if it was the
-throttle it keeps B's recorder running (for example by sampling on a timer).
-
 ### rb-159 — CI audits the vendored SpacetimeDB crates by name and version (rv-20261211t1148z cluster 2; from lpw-38 NOTEF3FF74)
 `touches: scripts/audit-vendored.mjs, scripts/audit-vendored.test.mjs, .github/workflows/ci.yml, vendor/README.md, docs/runbooks/spacetimedb-upgrade.md, docs/DECISIONS.md`
 `after:` — · source: lpw-38 · residual: R-lpw-38-NOTEF3FF74
