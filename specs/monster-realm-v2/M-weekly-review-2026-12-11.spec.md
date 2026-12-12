@@ -250,3 +250,46 @@ touches: server-module/src/world_binding.rs, server-module/src/world_binding_tes
   character and behave as `wr261211-c` built it (the existing drop tests green, unedited).
 
 - DoD: d.1–d.5 green; DECISIONS and ARCHITECTURE amended; `just ci` green.
+
+Build note (wr261211-d): Built: the unbind of a caller that owns a character (and holds a
+world_account row or a binding) runs accounts::erase_all, the sweep extracted from
+account_deletion_reaper, then deletes the caller's player row through a new lib.rs helper
+(erase_player_row). The player-row delete is not in the spec's contract: the plan review found that
+the sweep keeps a connected subject's player row with a tombstoned name, which is safe for a deleted
+account (the deletion gate refuses its calls) and not for an unbound identity that goes on calling
+reducers; six tester tests were red on it before server-module/src/lib.rs was widened. Step order:
+build refusal, no link -> Ok, deletion gate, in_battle_or_trade -> REJECT_UNBIND_NOT_NOW for every
+linked caller, then ownership. A caller that owns a character and holds neither row keeps getting Ok
+with no write. Defaults asked on monster-realm#997 (items 1-6).
+
+Build note (wr261211-d): The sweep anonymizes and keeps the ladder profile row, and
+accounts::owns_character counts a profile row. An identity X that unbound with ladder history still
+owns a character by that test: once the account checks in from Y, a check from X is refused
+REJECT_CALLER_OWNS_CHARACTER (pinned by
+a_caller_left_with_its_profile_is_refused_the_handle_another_identity_took_wr261211d_2), a guest
+claim into X is refused, and a join under X inherits the old rating. Fix candidates: owns_character
+ignores a profile whose name is the tombstone, or the unbind deletes the profile row (DECISIONS
+keeps profile rows through every path). Operator question: monster-realm#997 item 1.
+
+Build note (wr261211-d): accounts::erase_all erases every player_session row of its subject, live
+ones included. For the unbind the identity goes on: until it reconnects, a rule change away from
+Open gives it no admission row (access::set_world_access reads live sessions) and the close of any
+one of its sockets is treated as its last, deleting presence rows a second socket is playing.
+Documented in DECISIONS. A fix keeps or restores the live rows for the unbind caller only, which
+splits the shared sweep.
+
+Build note (wr261211-d): unbind_world_account is the one client reducer the access rule does not
+gate, so a removed player can still erase its link. It is refused while
+accounts::in_battle_or_trade(caller), and trading_session::open_trade_session needs no consent from
+the partner while cancel_trade_session and cancel_trade make the admission check. So a player in
+range can hold off the unbind of a caller the access rule refuses for TRADE_SESSION_TTL_MS and renew
+it. Found by the reducer-security lens; the refusal is the spec's d.3 and the operator's ruling.
+Alternative: the unbind ends the caller's offers and sessions and refuses only an ongoing battle.
+Operator question: monster-realm#997 item 5.
+
+Build note (wr261211-d): game-core/content/starter_kit.ron:2 says the kit is granted 'once per
+identity, never again'. After wr261211-d a character owner's unbind erases the starter marker, so
+the identity's next join is granted it again. The line was left: any edit under game-core/content/,
+a comment included, changes the content hash and needs a CONTENT_VERSION bump and a baseline regen
+outside this slice's files. DECISIONS ('The starter is a once-per-identity grant...') and
+docs/economy-tuning.md were amended.
