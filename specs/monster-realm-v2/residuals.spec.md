@@ -15,98 +15,112 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-142 — the dev-only reducers stay on dev targets, and every list of them is current (rv-20261204t1505z cluster 1; from th-4 E2E-DEV-PUBLISH-TARGET)
-`touches: client/e2e/global-setup.ts, client/src/e2eGlobalSetup.test.ts, scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, docs/runbooks/playtest-ops.md`
-`after:` — · source: th-4 · residual: R-th-4-E2E-DEV-PUBLISH-TARGET
+### rb-152 — account-e2e orphan sweep kills sibling slices' eval runs (from ts-6b-8 NOTEB33FB3, deferred 2026-11-13)
+`touches: evals/account-e2e.eval.mjs, scripts/account-e2e-marker.test.mjs, justfile`
+`after:` — · source: ts-6b-8 · residual: R-ts-6b-8-NOTEB33FB3
+`category: loop-ops · severity: MED`
+
+type: fix · tier: routine
+closes: R-ts-6b-8-NOTEB33FB3
+
+Operator priority (2026-12-11): queued at the head; launch it before other residual work. While it is
+open, every pair of slices whose local gates overlap pays for it: concurrent builds kill each
+other's eval runs, then wait on the shared SpacetimeDB lock.
+
+Measured at `7d5007ba`:
+
+- Seen on four slices so far. ts-6b-8 (2026-11-13, beside ts-6b-2 and ts-6b-4), rb-148 and rb-150
+  (2026-12-12, beside each other and rb-151): each had its local `just ci` die three times at the
+  eval step with exit 137. rb-151 lost a full `just ci` to the data-dir lock and waited out two
+  9-minute polls for its siblings. Each build spent 29–39 of its ~43 wall-clock minutes waiting on
+  or retrying the gate; the model worked about 14.
+- **Cause A: the sweep kills a live sibling run.** `MARKER_FILE` (`evals/account-e2e.eval.mjs:100`)
+  is `os.tmpdir()/mr-acct-e2e.pid`, one path for the whole machine. `runLivePhase` writes
+  `process.pid` into it (`formatMarker`, about line 2784). That pid is the `node evals/run.mjs` runner,
+  because `run.mjs` imports each eval in-process. At startup, `killOrphan()` (line 2448) SIGKILLs the
+  recorded pid whenever it is alive. A second checkout's run therefore kills the first checkout's
+  live runner.
+- **The sweep also misses its own target.** A crashed run leaves the `spacetime start` child it
+  spawned (line 2862) still running. `killOrphan` kills the recorded *runner* pid, never the child,
+  so the orphan it exists to reap survives.
+- **Cause B: the host shares the default data directory.** The eval spawns
+  `spacetime start --in-memory --listen-addr 127.0.0.1:<port>` without `--data-dir`. Probed on
+  2026-12-11: `--in-memory` still creates and locks `spacetime.pid` in its data directory, and
+  `--data-dir D` moves that lock (and `config.toml`, `control-db`, `logs`) into `D`. So every run, and
+  any orphan, takes `~/.local/share/spacetime/data/spacetime.pid`. A sibling's orphan, or an
+  operator's playtest `spacetime start`, makes the next run fail with "spacetime did not become
+  ready".
+- Scope check: `git grep` finds no other eval, e2e spec or script that spawns `spacetime start` or
+  writes a fixed pid marker. `parseMarker`/`formatMarker` (lines 1848-1860) are imported nowhere
+  else.
+- Tests for exported pure helpers of an eval live in `scripts/*.test.mjs`. They import from
+  `../evals/…` the way `client/src/ui/privacyBanner.test.ts` does. They run through `just test`'s
+  `door "scripts node suites" 9 189`, which checks the file count and a floor of passing tests, so a
+  new file means updating both numbers.
+
+Criteria:
+
+- **C1.1:** WHEN two checkouts run the account-e2e eval at the same time, THE SYSTEM SHALL use a
+  separate marker file for each checkout, derived from the realpath of its repo root, so that
+  neither run reads or deletes the other's marker.
+- **C1.2:** WHEN the account-e2e eval starts its SpacetimeDB host, THE SYSTEM SHALL pass `--data-dir`
+  pointing at a directory inside that run's own temp directory, and SHALL NOT read or lock the
+  default data directory.
+- **C1.3:** WHEN the orphan sweep finds a marker, THE SYSTEM SHALL kill only the recorded host pid,
+  and only when both hold: the recorded runner is not a live account-e2e runner (a live pid whose
+  command line names `evals/run.mjs` or `account-e2e.eval.mjs`), and the host pid's command line
+  names the recorded data directory. WHEN the recorded runner is live, THE SYSTEM SHALL NOT kill any
+  process and SHALL fail with an error naming that pid. WHEN a process's details cannot be read, THE
+  SYSTEM SHALL NOT kill it.
+- **C1.4:** THE SYSTEM SHALL decide what the sweep does in one exported pure function that takes the
+  parsed marker and the process probes as injected inputs (alive, command line). The marker path
+  SHALL come from an exported pure function of the repo root. `scripts/account-e2e-marker.test.mjs`
+  SHALL cover: no marker; a live runner (refuse); a dead runner with a matching host (kill the host);
+  a dead runner whose host pid was recycled (no kill); a probe that cannot be read (no kill); and
+  distinct marker paths for two repo roots. `just test`'s scripts door SHALL count the new file and
+  re-derive its floor.
+- **C1.5:** WHEN the full local gate runs (`just ci`, including all 15 evals), THE SYSTEM SHALL pass,
+  and the account-e2e live phase SHALL pass on a machine where another SpacetimeDB process already
+  holds the default data directory's lock.
+
+Tests:
+
+- C1.1–C1.4: the new `scripts/account-e2e-marker.test.mjs` tests the pure functions. It must fail
+  before the fix: the functions do not exist yet, and today's behaviour is to kill a live runner.
+- C1.2: the same test file pins the spawn arguments, through an exported pure builder of the
+  `spacetime start` argv that the live phase uses.
+- C1.5: `just ci` passes. Record one run as evidence in the PR: start a plain
+  `spacetime start --listen-addr 127.0.0.1:<free port>` on the default data dir, then run
+  `node evals/run.mjs` and show account-e2e passing. Optional, if the gate budget allows: two
+  concurrent `node evals/run.mjs` runs from two worktrees, both passing.
+- Out of scope: other evals and the Playwright e2e specs (none of them spawns a host). CI changes
+  (CI runs one gate per job, so this race does not occur there).
+
+### rb-149 — Stale docs, comments and the unused argon2 dependency left by lpw-20 outside its touches (from lpw-20 NOTE017FFE, deferred 2026-11-22)
+`touches: server-module/Cargo.toml, Cargo.lock`
+`after:` — · source: lpw-20 · residual: R-lpw-20-NOTE017FFE
 `category: security-privacy · severity: LOW`
 
-type: feature · tier: routine
-closes: R-th-4-E2E-DEV-PUBLISH-TARGET, R-st-18-NOTE195993, R-sr-9b-NOTE080424
+type: chore · tier: routine
+closes: R-lpw-20-NOTE017FFE
 
-Measured at `371fa265`:
+Measured at `86008b55`:
 
-- `client/e2e/global-setup.ts:41-44` publishes `MR_DEV_MODULE_WASM` (a `dev_reducers` build) with
-  `--delete-data` to whatever `STDB_SERVER` and `VITE_STDB_DB` name. It checks only their character
-  sets (`:14-19`). There is no loopback check and no refusal of the playtest database. The `justfile`
-  already refuses the reverse case, a playtest publish to the dev default (`justfile:617-618`).
-- The `server-module/Cargo.toml` half of R-th-4 is done: #844 rewrote the `dev_reducers` comment.
-- `scripts/verify-release-reducers.mjs:145` still allows `pvp_deadline_schedule`, and the pin test
-  repeats it (`scripts/verify-release-reducers.test.mjs:526`). The module has no such table: the
-  privacy enforcement tests list it as gone (`server-module/src/privacy_enforcement_tests.rs:4482`).
-- `docs/runbooks/playtest-ops.md:86-87` names only `start_wild_battle` and `grant_bait` as refused,
-  but `FORBIDDEN_REDUCERS` holds four names (`scripts/verify-release-reducers.mjs:28-33`).
-- Vitest runs only `client/src/**/*.test.ts`, so the global-setup guard's test lives under
-  `client/src/` and imports `../e2e/global-setup`. Other `client/src` tests already import from
-  `e2e/`.
+- `server-module/Cargo.toml` declares `argon2 = { version = "0.5", default-features = false,
+  features = ["alloc"] }`, and no `.rs` file in the workspace uses it: lpw-20 moved password
+  hashing to `account-service`, which uses Node's built-in `crypto.argon2` (out of scope; it stays).
+- The stale docs and comments the residual also named are gone at this base: the only remaining
+  prose mention (`docs/account-service.md`) describes `account-service`, and is correct.
 
 Criteria:
 
-- **C1.1:** WHEN e2e global setup is about to publish a module built with `dev_reducers` (the
-  `MR_DEV_MODULE_WASM` path), and the target server is not a loopback host or the `local` alias, or
-  the target database is the playtest database (`MR_PLAYTEST_DB`, default `monster-realm-playtest`),
-  THE SYSTEM SHALL refuse with an error that names the target, before any `spacetime publish` runs.
-  The guard is a pure exported function of the server, database and wasm values.
-- **C1.2:** WHEN the release definition check judges a published module's schedules, THE SYSTEM SHALL
-  allow exactly the scheduled tables the module defines. `ALLOWED_SCHEDULES` SHALL NOT name
-  `pvp_deadline_schedule`, and its pin test SHALL match.
-- **C1.3:** WHEN the playtest runbook says which dev reducers `just playtest-verify-release` refuses,
-  THE SYSTEM's runbook SHALL name every entry of `FORBIDDEN_REDUCERS`, or point at that list instead
-  of copying it.
+- **C1.1:** WHEN `server-module` is built, THE SYSTEM SHALL NOT depend on `argon2`, and `Cargo.lock`
+  SHALL no longer list `argon2` or any crate that only `argon2` pulled in.
+- **C1.2:** WHEN the server-module test suite and the module's wasm build run, THE SYSTEM SHALL pass
+  them.
 
 Tests:
 
-- `client/src/e2eGlobalSetup.test.ts`: the guard refuses a dev publish to a non-loopback server and
-  to the playtest database, and allows `local` and `127.0.0.1` with the default database. The
-  non-dev `--module-path` publish is not affected.
-- `scripts/verify-release-reducers.test.mjs`: the `ALLOWED_SCHEDULES` pin without
-  `pvp_deadline_schedule`, plus a module definition carrying that table, which the check refuses.
-- C1.3 is prose. The slice's PR cites the runbook line.
-
-### rb-143 — owner views never refill from a dropped connection, and the reconcile is described as dirty-only (rv-20261204t1505z cluster 2; from sr-6b NOTED05E1F)
-`touches: client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, .claude/skills/spacetimedb-client/SKILL.md`
-`after:` — · source: sr-6b · residual: R-sr-6b-NOTED05E1F
-`category: data-integrity · severity: LOW`
-
-type: feature · tier: routine
-closes: R-sr-6b-NOTED05E1F, R-sr-6b-NOTE28D488, R-sr-6b-NOTE854814
-
-Measured at `371fa265`:
-
-- `handleDrop` resets the store and marks every owner view dirty, but leaves `current` naming the
-  dead build (`client/src/net/connection.ts:380-388`). The batcher reconciles the owner views from
-  `current.db` whenever `current` is defined (`client/src/net/connection.ts:269-271`). So a flush
-  queued in the drop window rebuilds the views from the dead connection's cache.
-- The sr-6b drop tests assert only that the reconciles run on the first batch after a drop
-  (`client/src/net/connection.runtime.test.ts:2800-2806`). A fix that reconciles nothing while no
-  build is live re-points them, and the slice records that as its own change.
-- The cadence claims are false: the store says the reconciles run on EVERY flush
-  (`client/src/net/store.ts:786`, `client/src/net/store.ts:1515`), but `viewReconcile.ts` rebuilds
-  only dirty views (`client/src/net/viewReconcile.ts:146-147`). The same claim is repeated in
-  `store.test.ts` prose and in two assertion messages (`:1060`, `:1095`, `:4253`, `:5023`, `:5171`,
-  `:5332`, `:5568`, `:6419`).
-- The game skill still places the rebuild in `connection.ts` and lists only a converter and store
-  wiring for a new view (`.claude/skills/spacetimedb-client/SKILL.md:63`, `:97-98`). It never names
-  the `RECONCILE` entry and `TRY_GROUPS` slot (`client/src/net/viewReconcile.ts:66`, `:123`).
-- `connection.ts` is also in rv-20261128t1052z's Cluster 1 and in wr261204-b's `touches:`, so these
-  slices run serially.
-
-Criteria:
-
-- **C2.1:** WHEN a batch flushes after a drop and before the next build is live, THE SYSTEM SHALL NOT
-  rebuild any owner-view collection from the dropped connection's cache. Each view stays empty, and
-  stays marked dirty, until a live build's batch reconciles it.
-- **C2.2:** WHEN `store.ts` or `store.test.ts` says how often an owner-view reconcile runs, THE
-  SYSTEM's text SHALL say that it runs on a batch where that view is dirty. That means its rows
-  changed, or a snapshot, rebuild, reset or handler throw marked every view. No comment or assertion
-  message SHALL say it runs on every flush.
-- **C2.3:** WHEN the spacetimedb-client skill describes the per-transaction reconcile and what a new
-  owner view needs, THE SYSTEM's skill SHALL name `net/viewReconcile.ts`, the dirty-only rebuild, and
-  the `RECONCILE` entry and `TRY_GROUPS` slot.
-
-Tests:
-
-- `client/src/net/connection.runtime.test.ts`: a drop, then a queued batch that carries owner-view rows
-  in the dead cache, reconciles nothing from it; the next live build's first batch reconciles every
-  view. The sr-6b drop tests are re-pointed to match.
-- C2.2 and C2.3 are prose. Its reviewer greps `store.ts` and `store.test.ts` for `every flush` and
-  `EVERY batcher flush`, and the result must be empty.
+- C1.1 is proven by the build: nothing names the crate (the PR shows the empty search), and the
+  lockfile diff shows what left with it.
+- C1.2: `cargo test -p server-module` and the project's wasm build gate pass.
