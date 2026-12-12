@@ -240,54 +240,6 @@ Tests:
 - `account-service/src/store/sqliteAdapter.test.ts`: the conditional write refuses a record whose
   stored version changed since it was read.
 
-### rb-156 — the leaderboard has one ladder rule, and a settle rescans only when membership can change (rv-20261205t1206z cluster 1; from sr-4b NOTE385E92)
-`touches: game-core/src/ranking.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, server-module/src/ranking.rs, server-module/src/ranking_tests.rs, client/src/ui/leaderboardModel.ts, client/src/ui/leaderboardModel.test.ts`
-`after:` — · source: sr-4b · residual: R-sr-4b-NOTE385E92
-`category: security-privacy · severity: MED`
-
-type: feature · tier: hard
-closes: R-sr-4b-NOTE385E92, R-sr-4b-NOTEADAF16
-
-Measured at `06d04e52`:
-
-- `apply_pvp_rating` writes both profiles, then calls `refresh_leaderboard_top`
-  (`server-module/src/ranking.rs:130`). That function collects every `profile` row and selects the
-  top `LEADERBOARD_TOP_K` (`server-module/src/ranking.rs:377-381`), with no check of whether either
-  written row is or could become a member. Its doc calls the O(profiles) cost by design, "at human
-  rates"; a colluding pair can settle without a cooldown.
-- The ladder order (rating descending, then name by UTF-16 code units, then identity) and K = 100 are
-  written twice: `top_identities` and `LEADERBOARD_TOP_K` in `server-module/src/ranking.rs:341-367`,
-  and `compareProfiles` and `LEADERBOARD_TOP_K` in `client/src/ui/leaderboardModel.ts:23` and
-  `client/src/ui/leaderboardModel.ts:46-52`. The server's doc comment says the two must agree.
-- game-core already has a `ranking` module (`game-core/src/ranking.rs`, the Elo update, re-exported at
-  `game-core/src/lib.rs:89`). It is the natural home for the order and K.
-- The other `refresh_leaderboard_top` callers (claim, move, deletion, `init`, `sync_content`) are rare
-  and may keep the full rescan.
-
-Criteria:
-
-- **C1.1:** WHEN a rated settle has written both profiles, and neither profile was a member of
-  `leaderboard_top` before the write, and neither ranks above the current last member under the ladder
-  order after it, and the table already holds `LEADERBOARD_TOP_K` rows, THE SYSTEM SHALL leave
-  `leaderboard_top` as it is without a scan of `profile`. In every other case the membership after the
-  commit SHALL equal the top `LEADERBOARD_TOP_K` of all profiles. The decision is a pure function of
-  the two rows before and after, whether each was a member, the current last member and the
-  table's size.
-- **C1.2:** WHEN the server computes the `leaderboard_top` membership or the client ranks the board,
-  THE SYSTEM SHALL use one ladder order and one K, both defined in game-core. The client SHALL rank
-  through a client-wasm export of that rule. `client/src/ui/leaderboardModel.ts` SHALL hold no
-  comparator or K of its own.
-
-Tests:
-
-- `server-module/src/ranking_tests.rs`: the skip decision for each case (both outside, one entering,
-  one member falling, a short table), plus a property test: over random settle sequences, the
-  membership after each one equals the top K of all profiles.
-- `game-core/src/ranking.rs` tests: the order is rating descending, then UTF-16 name, then identity
-  (the three `top_identities` cases move here).
-- `client/src/ui/leaderboardModel.test.ts`: a supplementary-plane name against a U+E000..U+FFFF name
-  ranks the same as game-core's order, and the board lists at most game-core's K rows.
-
 ### rb-155 — one spend rule for held-minus-locked, and a reducer-level test of heal_party's currency cost (rv-20261128t1052z cluster 2; from ts-6b-3 NOTE40EA4E)
 `touches: game-core/src/trading/session.rs, game-core/src/trading/session_tests.rs, server-module/src/economy.rs, server-module/src/economy_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/trading_session_tests.rs`
 `after:` — · source: ts-6b-3 · residual: R-ts-6b-3-NOTE40EA4E
