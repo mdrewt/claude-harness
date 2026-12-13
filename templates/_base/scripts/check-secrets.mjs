@@ -3,7 +3,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-const root = path.resolve(process.argv[2] || '.');
+// Arguments: directories to walk and/or files to scan (lefthook passes {staged_files}); default '.'.
+const roots = process.argv.length > 2 ? process.argv.slice(2) : ['.'];
 const SKIP = new Set([
   'node_modules',
   '.git',
@@ -40,23 +41,36 @@ async function walk(d) {
     // commit-time scanner; skipping these avoids false positives on a developer's
     // real local .env, which would otherwise break `just security` / `just ci`.
     if (e.name === '.env' || e.name.startsWith('.env.')) continue;
-    const s = await stat(p);
-    if (s.size > 1_000_000) continue;
-    let txt;
-    try {
-      txt = await readFile(p, 'utf8');
-    } catch {
-      continue;
-    }
-    for (const [re, label] of PATTERNS) {
-      if (re.test(txt)) {
-        console.error(`secret: possible ${label} in ${path.relative(root, p)}`);
-        hits++;
-      }
+    await scan(p);
+  }
+}
+async function scan(p) {
+  let txt;
+  try {
+    if ((await stat(p)).size > 1_000_000) return;
+    txt = await readFile(p, 'utf8');
+  } catch {
+    return; // a dangling symlink, a file deleted mid-run, or unreadable: nothing to scan
+  }
+  for (const [re, label] of PATTERNS) {
+    if (re.test(txt)) {
+      console.error(`secret: possible ${label} in ${path.relative('.', p) || p}`);
+      hits++;
     }
   }
 }
-await walk(root);
+for (const r of roots) {
+  const name = path.basename(r);
+  if (name === '.env' || name.startsWith('.env.')) continue;
+  let s;
+  try {
+    s = await stat(r);
+  } catch {
+    continue;
+  }
+  if (s.isDirectory()) await walk(path.resolve(r));
+  else await scan(path.resolve(r));
+}
 if (hits) {
   console.error(`check-secrets: ${hits} potential secret(s) found.`);
   process.exit(1);
