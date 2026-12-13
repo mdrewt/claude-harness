@@ -1,0 +1,75 @@
+{
+ "reviewed_at": "2026-12-13T11:26:00Z",
+ "verdicts": {
+  "R-ts-4-STALECOMMENTS": "STILL-REAL",
+  "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+  "R-th-1-RENAME-HIDDEN": "STILL-REAL",
+  "R-th-1-ZONESCOPE-FRAMES": "STILL-REAL",
+  "R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT": "STILL-REAL",
+  "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+  "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+  "R-gp-2-NOTE025DE2": "STILL-REAL",
+  "R-st-21-NOTED582FF": "STILL-REAL",
+  "R-acs-9-NOTE4057C1": "STILL-REAL",
+  "R-acs-9-NOTE46867B": "OBSOLETE",
+  "R-acs-9-NOTEC62261": "STILL-REAL",
+  "R-st-15-NOTECC1004": "STILL-REAL",
+  "R-wr261127-a-NOTE281BD7": "STILL-REAL",
+  "R-wr261127-a-NOTE5623D1": "STILL-REAL",
+  "R-wr261127-a-NOTEE3225A": "STILL-REAL",
+  "R-wr261127-c-NOTE1DB542": "OBSOLETE",
+  "R-wr261127-c-NOTEE3FD30": "STILL-REAL",
+  "R-lpw-23-NOTE103079": "STILL-REAL",
+  "R-acs-10-NOTE37DA4D": "OBSOLETE",
+  "R-acs-10-NOTE9F1CA5": "STILL-REAL",
+  "R-acs-10-NOTE359BDB": "STILL-REAL",
+  "R-lpw-32-NOTE8C9423": "STILL-REAL",
+  "R-lpw-42-NOTE26914B": "STILL-REAL",
+  "R-lpw-42-NOTEB32AE6": "STILL-REAL",
+  "R-lpw-43-NOTE4D9A1A": "STILL-REAL",
+  "R-lpw-43-NOTEED17D6": "STILL-REAL",
+  "R-lpw-43-NOTE741038": "STILL-REAL",
+  "R-lpw-24-NOTE42964F": "STILL-REAL",
+  "R-lpw-24-NOTE4F1CBB": "STILL-REAL",
+  "R-lpw-36-NOTE8B3F8A": "STILL-REAL",
+  "R-st-18-NOTE195993": "FIXED",
+  "R-lpw-37-NOTEA129E8": "STILL-REAL",
+  "R-lpw-37-NOTE8C29D9": "STILL-REAL",
+  "R-lpw-37-NOTE06009C": "STILL-REAL",
+  "R-np-a-PIN-11RF": "STILL-REAL",
+  "R-sr-4b-TOMBSTONE-BOARD": "STILL-REAL",
+  "R-st-24-NOTE0CBBE4": "FIXED",
+  "R-st-24-NOTEF4C359": "STILL-REAL",
+  "R-close-M-weekly-review-2026-11-27-X10": "STILL-REAL",
+  "R-ts-6b-5-NOTEC29177": "STILL-REAL",
+  "R-ts-6b-5-NOTEDC92E3": "STILL-REAL",
+  "R-ci-fix-20261212T1111-X6": "STILL-REAL",
+  "R-ci-fix-20261212T1347-NOTEAE707F": "STILL-REAL",
+  "R-st-43-NOTE679F8E": "STILL-REAL",
+  "R-st-43-NOTEABBA96": "STILL-REAL"
+ },
+ "clusters": [
+  {
+   "id": 1,
+   "title": "the world's owner can put out an identity that holds only an admission row",
+   "rows": [
+    "R-lpw-23-NOTE103079"
+   ],
+   "severity": "MED",
+   "proposed_slice_tier": "routine",
+   "rationale": "leaving Open gives every live connection an admission row, and drop_world_binding refuses an identity with no account row or binding before withdrawing it"
+  },
+  {
+   "id": 2,
+   "title": "the release and CI checks look at what they claim to",
+   "rows": [
+    "R-lpw-37-NOTE06009C",
+    "R-wr261127-a-NOTE5623D1",
+    "R-lpw-43-NOTE4D9A1A"
+   ],
+   "severity": "LOW",
+   "proposed_slice_tier": "routine",
+   "rationale": "module-definition never reads the no-feature build's profile, no just ci run includes the official-build tests, and the client-surface roster misses lpw-43's two private row types"
+  }
+ ]
+}
