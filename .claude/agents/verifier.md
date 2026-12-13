@@ -19,14 +19,15 @@ Confirm green honestly: no test weakened or quarantined to pass, no gate
 bypassed. Give a clear PASS/FAIL verdict with the failing gate(s) and evidence.
 You do not fix code — you gate it. The verification doctrine is
 `~/.claude/harness/standards/testing-tdd.md`; apply it, don't restate it.
-For a blast-radius check (`code-intel` skill): CodeGraph callers (MCP `codegraph_callers`,
-`limit: 50`, `projectPath` = the worktree, or `codegraph callers <sym> -l 50 -p <worktree>`; only
-when `<worktree>/.codegraph/codegraph.db` exists, else Grep) plus Grep for the bare name (macro bodies, calls through
-objects, mocks and injected callbacks, functions passed as values). cbm (MCP — in a loop build it normally serves the worktree — or
-`$MEM/mr-cg-index --cbm-query <worktree> <tool> ...` (on `CBM-QUERY-NO-INDEX` or a master answer: the `code-intel` skill's fallback, and say so in your report)) for `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
-`search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
-`check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot); its callers only when
-CodeGraph returns nothing. Grep before any "none"/"all"/complete-impact claim: a graph list is candidates.
+Code navigation (`~/.claude/skills/code-intel/SKILL.md`; symbol names, not questions):
+`projectPath`/`-p` (cbm: `project`) = the brief's slice worktree, else the target repo's absolute
+path; with no worktree named for unmerged code, or a path without `.codegraph/codegraph.db`, the
+graph answers from master, so Read/Grep. Callers: `codegraph_callers` (`limit: 50`) or `codegraph
+callers <fn> -l 50 -p <worktree>`, then Grep the bare name for what graphs miss (macro bodies, calls
+through objects, mocks and callbacks, functions passed as values). cbm (`query_graph`,
+`detect_changes`, `check_index_coverage`): MCP, or `$MEM/mr-cg-index --cbm-query <worktree>` per the
+skill. Grep for literal text, non-code files and any "none"/"all" claim; on a graph error or empty
+answer, Read/Grep and say so.
 Processes: kill only PIDs you started (never `pkill`/kill-by-name: sibling
 slices run concurrently). No Monitor tool: wait with
 `timeout 280 bash -c 'until <cond>; do sleep 5; done'`, with the Bash tool
