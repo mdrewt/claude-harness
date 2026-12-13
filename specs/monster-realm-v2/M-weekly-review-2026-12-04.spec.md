@@ -1890,9 +1890,92 @@ after: [wr261204-y2, wr261204-y1]
   `DELTA_PERCENTILE` to it (y2.22's tests at the new value), re-measure y2.8–y2.16's rig rows on
   that build and record them beside y2's, AND in every case SHALL record the choice and the table's
   summary in DECISIONS "Remote interpolation" and ARCHITECTURE "Rendering".
+- Operator ruling (monster-realm#1012, 2026-12-13T02:05:29Z): y3 merged y3.1 only (#1013); y3.2–y3.4
+  are not run as a ~20 h experiment nor shrunk to fit a builder run. They move to `wr261204-y4` (an
+  ~8 h overnight experiment the operator starts by hand) and `wr261204-y5` (the choice and its
+  records from that data). The criteria text above stays the definition y4 and y5 cite.
 - DoD: y3.1–y3.4 green, or parked on y3.3's decision; y3.2's table and y3.4's records in
   `docs/remote-timeline.md`; `just ci` green. Kill criterion: none of its own; a re-measured
   y2.8–y2.16 miss reverts `DELTA_PERCENTILE` to 95 and records why.
+
+### wr261204-y4 — an unattended overnight run of the percentile experiment and the watcher's rig rows
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, justfile
+after: [wr261204-y3, wr261204-y2]
+
+- Added 2026-12-13 from decision issue monster-realm#1012 (operator ruling, a compromise between
+  "split the ~20 h experiment into its own slice" and "shrink it to fit a builder run"): plan and
+  write a script that runs and monitors an experiment of about 8 hours overnight, unattended,
+  recording all its data in a form easy to analyse in several ways ("there is the intended use
+  for this data, but it might also be useful when making other decisions if we capture enough").
+  The operator starts it by hand: this slice ends by asking them to, and `wr261204-y5` analyses
+  the result. The measurement itself is NOT this slice's gate; the runner and its plan are.
+- Defaults taken (reversible): the runner spends no model tokens (plain node/shell driving the
+  rig: no `claude` call, no API key); it reuses y3.1's profiles and replay link, and the watcher's
+  rig rows (y2.8–y2.17, y2.19, y2.20) run in the same session, as option A asked.
+- Telemetry (operator: "use your best judgment"): the builder decides whether the run records
+  through the project's existing observability stack (traces, metrics, errors) as well as its own
+  files, and records the choice and why in DECISIONS. Either way, the run's own files are the
+  record of truth: the analysis must not depend on a collector having been up all night.
+
+- **wr261204-y4.1:** WHEN the experiment is planned, THE SYSTEM SHALL write `docs/net-experiment.md`
+  stating which of y3.2's cells (profiles × frame rates × variants × passes, the fifteen-walker
+  phase, the even-link check, the step profile, the held-out runs) and which y2.8–y2.20 rig rows
+  run, the walks per cell, each cell's estimated duration from a timed pilot, and a total of about
+  8 hours (at most 9), with y3.2's design kept where the budget allows (variants alternating cell
+  by cell, two passes in swapped order, one cell at a time) and every cut named with the width of
+  y3.3(a)'s interval it leaves; AND the plan SHALL go through a `reviewer` pass whose findings are
+  answered in the plan before any runner code is written (the reviewer's verdict and the answers
+  are kept in the PR body).
+- **wr261204-y4.2:** WHEN the runner is started with one command, THE SYSTEM SHALL run the plan's
+  cells unattended in their planned order, recording each walk as one row (cell, variant,
+  profile, trace SHA-256, pass, frame rate, walk index, seed, every measure y3.2 and the run rows
+  name, machine load) in an append-only, line-delimited file plus a run manifest (git SHA, build
+  flags per variant, plan hash, start/end times, machine facts), so that an interrupted run keeps
+  every finished walk and a re-start resumes at the first unfinished cell.
+- **wr261204-y4.3:** WHILE the runner runs, THE SYSTEM SHALL monitor itself: a cell that fails or
+  stalls past twice its planned duration is recorded with its error and log and the run moves to
+  the next cell; a heartbeat and progress line (cells done, elapsed, projected end) are written
+  where the operator can read them; the machine load is sampled through each cell. Proved on a
+  short dry run (a few walks per cell) in the PR, which also shows a stalled cell being skipped.
+- **wr261204-y4.4:** WHEN the runner and dry run are green, THE SYSTEM SHALL raise an
+  `mr-ask-drew` issue (blocking, slug `wr261204-y4-overnight-run`) giving the exact commands to
+  start, watch and (if needed) stop and resume the run, its expected duration, what the machine
+  must not do meanwhile (pause the loop; no other builds), where the data lands, and how to reply
+  when it is over; the slice then merges and `wr261204-y5` waits on that issue's answer.
+- DoD: y4.1–y4.4 green; the runner's dry-run output committed under `docs/net-experiment.md`'s
+  "Dry run"; `just ci` green. The runner is a tool, not a check: it adds no test to `just ci`
+  beyond the unit tests of its own pure parts (cell order, resume point, row schema).
+
+### wr261204-y5 — `Delta`'s percentile chosen from the overnight data, and the watcher's rig rows recorded
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y4]
+blocked: operator-overnight-run — lifted by the supervisor (deleting this line) when the operator answers `wr261204-y4.4`'s overnight-run issue saying the run is over; fallback: none — the choice needs the run's data.
+
+- Added 2026-12-13 from decision issue monster-realm#1012.
+- Closes R-wr261204-y3-wr261204-y3.2, R-wr261204-y3-wr261204-y3.3 and R-wr261204-y3-wr261204-y3.4,
+  and each R-wr261204-y2-* rig-row residual whose row the run measured (named in the PR); a row
+  the plan cut stays open.
+
+- **wr261204-y5.1:** WHEN the overnight data is present, THE SYSTEM SHALL build y3.2's tables from
+  it (pooled over the passes run), each variant's difference from P95 with its exact 95 %
+  interval, each pass's machine load and the trace hashes, and record them in
+  `docs/remote-timeline.md`, with the watcher's rig rows recorded beside y2's bounds; cells the
+  run lost are listed, not imputed.
+- **wr261204-y5.2:** WHEN the tables are complete, THE SYSTEM SHALL apply y3.3's rule unchanged
+  (the same thresholds; a wider interval from fewer walks is accepted and will more often keep
+  P95), including its held-out step if the run included held-out cells (if it did not, a chosen
+  variant other than 95 SHALL raise y3.3's `mr-ask-drew` decision rather than ship).
+- **wr261204-y5.3:** THE SYSTEM SHALL meet y3.4 (set `DELTA_PERCENTILE` only on a chosen variant, its
+  tests at the new value; record the choice and the summary in DECISIONS "Remote interpolation"
+  and ARCHITECTURE "Rendering" in every case). A re-measure of y2.8–y2.16 on a new value needs
+  another overnight run: it is requested by a new `mr-ask-drew` issue with the commands, as y4.4.
+- DoD: y5.1–y5.3 green, or parked on y3.3's decision; `just ci` green. Kill criterion: y3.4's.
 
 ### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
 
