@@ -15,72 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-163 — a character owner's unlink deletes its ladder entry too; the rejoin starts from a blank slate (operator ruling monster-realm#997; from wr261211-d NOTE004FF5)
-`touches: server-module/src/accounts.rs, server-module/src/ranking.rs, server-module/src/world_binding.rs, server-module/src/world_binding_tests.rs, server-module/src/ranking_tests.rs, game-core/content/starter_kit.ron, docs/DECISIONS.md, ARCHITECTURE.md`
-`after:` — · source: wr261211-d · residual: R-wr261211-d-NOTE004FF5
-`category: data-integrity · severity: MED`
-
-type: feature · tier: hard
-closes: R-wr261211-d-NOTE004FF5, R-wr261211-d-NOTEE6D4D6
-
-Operator ruling (monster-realm#997, 2026-12-12T14:25:40Z) on the defaults `wr261211-d` took:
-item 1 is overruled. The character is deleted, so its rating and every other character fact are
-deleted with it: the unlink deletes the ladder row; opponents keep their results; the leaderboard
-loses the entry; a later join under the same identity does NOT inherit the old rating, wins or
-losses. Items 2, 3 and 4 stand as built (a rejoin is a blank slate: a new starter and kit, quests
-and their rewards earned again exactly as a new player; an owner linked only by the attestation
-binding is erased too). Items 5 and 6 ("use your best judgement"): the defaults stand (the
-battle-or-trade refusal stays; development builds link for free), and R-wr261211-d-NOTEDB30DB
-stays open for the residual review.
-
-Operator clarification (monster-realm#997, 2026-12-12T16:02:41Z): "rejoin" here means only an
-identity's first join of a world after its unlink deleted its character. Logging back on after
-logging off, or joining from another computer, is not a rejoin: the character, its ladder
-standing and its quest history are untouched, and nothing in this slice runs.
-
-Measured at `1b36b586`:
-
-- `unbind_world_account` (`server-module/src/world_binding.rs:667`) runs the deletion cascade's
-  erase sweep `accounts::erase_all` for a character owner, then deletes its `player` row.
-- `erase_all` (`server-module/src/accounts.rs:1026`) is shared with the account-deletion cascade
-  (`accounts.rs:1647`); its `ranking::anonymize_display_names` step (`ranking.rs:328`) keeps the
-  `profile` row under the deleted-player name and refreshes `leaderboard_top`.
-- `owns_character` (`accounts.rs:932`) counts a `profile` row through `account_has_game_data`
-  (`ranking::profile_exists`), so an unbound identity's anonymized profile still reads as a
-  character (R-wr261211-d-NOTE004FF5).
-- `game-core/content/starter_kit.ron:1-2` says the kit is granted "once per identity, never
-  again"; after an unlink the next join grants it again (R-wr261211-d-NOTEE6D4D6).
-
-Criteria:
-
-- **C1:** WHEN a character owner's `unbind_world_account` succeeds, THE SYSTEM SHALL delete its
-  `profile` row in the same transaction and refresh `leaderboard_top` so the entry is gone.
-- **C2:** WHEN a character owner's unbind deletes its ladder entry, THE SYSTEM SHALL keep every
-  finished battle the identity fought, its side replaced by the tombstone identity as today, so
-  each opponent's record and rating are unchanged.
-- **C3:** WHEN an identity whose unbind deleted its character joins again, THE SYSTEM SHALL give
-  it a fresh ladder standing (the default rating, zero wins, zero losses), not the erased one.
-- **C4:** WHEN an account is deleted through the account-deletion cascade, THE SYSTEM SHALL keep
-  today's behaviour (the `profile` row stays under the deleted-player name): only the unlink
-  changes.
-- **C5:** WHEN an identity's unbind has run, THE SYSTEM SHALL not count it as owning a character
-  (`owns_character` false), so another identity's check for the same account moves no character.
-- **C6:** WHEN `starter_kit.ron`, `docs/DECISIONS.md` ("One character per account in a world",
-  supersede in place) and `ARCHITECTURE.md` are read, THE SYSTEM SHALL say the kit is granted at
-  an identity's first join and again after its unlink erased its character, and that the unlink
-  deletes the ladder entry.
-
-Tests:
-
-- `server-module/src/world_binding_tests.rs`: unbind of a ranked character owner leaves no
-  `profile` row and no `leaderboard_top` entry for it (C1); the opponent's battles and rating are
-  unchanged and its battles name the tombstone (C2); unbind, join again — the new profile has the
-  default rating and zero wins/losses (C3); after the unbind, `owns_character` is false and a
-  check under the same handle from another identity creates a character rather than moving one (C5).
-- `server-module/src/ranking_tests.rs` (or the accounts cascade tests): the deletion cascade still
-  keeps the anonymized `profile` row (C4).
-- C6 adds no test: the review reads the docs diff (`standards/testing-tdd.md`).
-
 ### rb-162 — the account service's build context leaves out its local data, and .gitignore names only what exists (rv-20261212t0901z cluster 2; from acs-4 NOTEEB0ABC)
 `touches: account-service/.dockerignore, .gitignore, account-service/src/buildContext.test.ts`
 `after:` — · source: acs-4 · residual: R-acs-4-NOTEEB0ABC
@@ -117,52 +51,6 @@ Tests:
   excluded from the context.
 - C2.2 adds no test: a check over `.gitignore`'s own text protects no category
   (`standards/testing-tdd.md`); the review reads the diff against it.
-
-### rb-161 — a module build that imports the immediate-schedule host call is refused (rv-20261212t0901z cluster 1; from lpw-34 NOTE1436BF)
-`touches: scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, justfile, justfile.test.mjs, docs/DECISIONS.md, docs/spacetimedb-2.16.md, docs/local-play.md, ARCHITECTURE.md`
-`after:` — · source: lpw-34 · residual: R-lpw-34-NOTE1436BF
-`category: security-privacy · severity: MED`
-
-type: feature · tier: routine
-closes: R-lpw-34-NOTE1436BF
-
-Measured at `e9abee24`:
-
-- With the crate's `unstable` feature on, `volatile_nonatomic_schedule_immediate!` can be called
-  (`vendor/spacetimedb/src/lib.rs:2584`). It reaches the host through the
-  `volatile_nonatomic_schedule_immediate` import (`vendor/spacetimedb-bindings-sys/src/lib.rs:430`).
-  The host runs the target as the database identity, so the target passes every scheduler-only guard
-  (`docs/spacetimedb-2.16.md:38`).
-- The module never calls it. The definition check (`findDefinitionViolations`,
-  `scripts/verify-release-reducers.mjs:241`) reads only what `extract-schema` prints, so it cannot
-  see a host call. The decision record and the 2.16 notes name review as the only guard
-  (`docs/DECISIONS.md:1550-1551`, under the entry headed at `docs/DECISIONS.md:1541`;
-  `docs/spacetimedb-2.16.md:38`).
-- Both recipes that check the definition import from `scripts/verify-release-reducers.mjs`
-  (`release-module` at justfile line 216, `module-definition` at justfile line 289). `release-module`
-  already builds a `WebAssembly.Module` from the artefact's bytes (justfile line 222), so
-  `WebAssembly.Module.imports` needs no new tool.
-- `scripts/verify-release-reducers.test.mjs` is the sibling test of the check. `justfile.test.mjs`
-  already runs both recipes end to end on hand-assembled wasm and checks the artefact
-  (`justfile.test.mjs:278-301`, `justfile.test.mjs:461`), so "writes no artefact" is pinned there.
-  `ARCHITECTURE.md:2449-2454` and `docs/local-play.md:587-593` describe what the check refuses.
-
-Criteria:
-
-- **C1.1:** WHEN `just module-definition` or `just release-module` checks a built module whose
-  WebAssembly imports include `volatile_nonatomic_schedule_immediate`, THE SYSTEM SHALL refuse it,
-  naming the import, and SHALL write no artefact. A module that does not import it SHALL pass as it
-  does today.
-
-Tests:
-
-- `scripts/verify-release-reducers.test.mjs`: a new exported check over a module's import list
-  refuses an import list that holds `volatile_nonatomic_schedule_immediate` and passes the import
-  list of the shipped module. A minimal hand-assembled wasm that imports it is refused end to
-  end, through the same function the two recipes call.
-- `justfile.test.mjs`: `release-module` and `module-definition` over a hand-assembled wasm that
-  imports it exit non-zero, name the import and leave no artefact. `just module-definition` stays
-  green on master's build.
 
 ### rb-159 — CI audits the vendored SpacetimeDB crates by name and version (rv-20261211t1148z cluster 2; from lpw-38 NOTEF3FF74)
 `touches: scripts/audit-vendored.mjs, scripts/audit-vendored.test.mjs, .github/workflows/ci.yml, vendor/README.md, docs/runbooks/spacetimedb-upgrade.md, docs/DECISIONS.md`

@@ -7,7 +7,7 @@ Two independent dials — *which model* and *how much effort/orchestration*.
 |--------|---------|
 | Sonnet | high-volume subagent work: adversarial probing, research |
 | Opus   | routine-tier implementation, review, verification verdicts, loop decisions, planning, judging, audits; the tester (effort medium) on every tier |
-| Fable  | hard-tier implementation |
+| Fable  | hard-tier implementation (effort high) |
 
 A rooted build is **hard** (Fable) only when ANY of these holds: the spec's `size:` is M or L; it is
 netcode/predictor design, or its criteria are measurement-gated (the A0 rig, byte or latency
@@ -43,9 +43,8 @@ price ratio between tiers; the fable price in `mr-budget-config.json` is an esti
 - Persistent levels: low / medium / high / max. Session-only: `ultracode`.
 - Since the 4.6 generation, thinking is **adaptive** — `ultrathink` is legacy;
   prefer `/effort`.
-- Policy (interactive sessions): default low/medium; **high** for features/reviews;
-  **max / ultracode** for architecture, interface and ownership changes, gnarly
-  debugging, security; loop builders: the routed effort and the effort A/B arm
+- Policy (interactive sessions): default low/medium; **high** for features/reviews, security,
+  gnarly debugging; **max / ultracode** for architecture, interface and ownership changes; loop builders: the routed effort and the effort A/B arm
   (`mr-effort-ab`). A `type: refactor` move slice runs at the tier its spec states.
 - Builder main sessions: the launch passes the routed effort; only the wrapper applies the effort
   A/B arm, on fresh launches (`$MEM/mr-effort-ab`; DECISIONS "Builder effort is an A/B experiment
@@ -64,7 +63,7 @@ depth = 1): the plan/test/impl **review lenses** (`reviewer` + `red-team`), the
 **domain auditors**, and `researcher` lookups. Keep the **ordered gates serial** —
 tests precede implementation, merges are sequential and verifier-gated, and no two
 specialists touch the same files. Triage complexity first, then route: solo/light for a simple slice, full multi-agent
-+ `ultracode` for a gnarly/security one.
++ `ultracode` for a gnarly one.
 
 ## Token-efficiency
 Escalation buys quality by spending more tokens — be selective. Efficiency comes

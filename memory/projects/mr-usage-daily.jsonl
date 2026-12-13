@@ -97,3 +97,15 @@
 {"date": "2026-11-15", "window_start": "2026-11-14T10:35", "cowork_est_usd": 0, "native_ledger_usd": 835.95, "models": {}, "note": "fable priced at opus rates = lower bound"}
 {"date": "2026-11-16", "window_start": "2026-11-15T10:35", "cowork_est_usd": 0, "native_ledger_usd": 520.18, "models": {}, "note": "fable priced at opus rates = lower bound"}
 {"date": "2026-11-22", "window_start": "2026-11-21T10:35", "cowork_est_usd": 0, "native_ledger_usd": 678.59, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-11-23", "window_start": "2026-11-22T10:35", "cowork_est_usd": 0, "native_ledger_usd": 482.18, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-11-27", "window_start": "2026-11-26T10:35", "cowork_est_usd": 0, "native_ledger_usd": 410.23, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-11-28", "window_start": "2026-11-27T10:35", "cowork_est_usd": 0, "native_ledger_usd": 607.39, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-11-29", "window_start": "2026-11-28T10:35", "cowork_est_usd": 0, "native_ledger_usd": 282.55, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-05", "window_start": "2026-12-04T10:35", "cowork_est_usd": 0, "native_ledger_usd": 576.94, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-06", "window_start": "2026-12-05T10:35", "cowork_est_usd": 0, "native_ledger_usd": 941.57, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-07", "window_start": "2026-12-06T10:35", "cowork_est_usd": 0, "native_ledger_usd": 42.08, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-08", "window_start": "2026-12-07T10:35", "cowork_est_usd": 0, "native_ledger_usd": 0.0, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-09", "window_start": "2026-12-08T10:35", "cowork_est_usd": 0, "native_ledger_usd": 0.0, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-10", "window_start": "2026-12-09T10:35", "cowork_est_usd": 0, "native_ledger_usd": 0.0, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-11", "window_start": "2026-12-10T10:35", "cowork_est_usd": 0, "native_ledger_usd": 268.91, "models": {}, "note": "fable priced at opus rates = lower bound"}
+{"date": "2026-12-12", "window_start": "2026-12-11T10:35", "cowork_est_usd": 0, "native_ledger_usd": 310.3, "models": {}, "note": "fable priced at opus rates = lower bound"}

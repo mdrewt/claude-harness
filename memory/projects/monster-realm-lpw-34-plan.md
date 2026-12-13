@@ -80,3 +80,39 @@ DEFERred with the measured reason.
 
 - Real `just release-module world` and `official` on CLI 2.11.0, both accepted.
 - The sandbox planted-handler watch: the Rust test fails, and release-module refuses.
+
+## plan-delta — lpw-34.6 BUILT on `slice/lpw-34` @ 2ca7d0a1 (2026-11-23, on 2.12.0, `unstable` still off)
+
+- **The native Rust half is dropped.** It was measured in a sandbox with `unstable` on and a planted
+  `#[handler]`, `#[router]` route and `#[client_visibility_filter]`:
+  - `Fixture::module_def()` held none of them, and the planned test passed.
+  - The test binary holds no symbol of the planted items. The linker drops the unreferenced
+    `__preinit__` describers.
+  - The fixture describes only its hand-listed table and view describers, plus its own `run_as`
+    reducer, which is what makes the Reducers section non-empty.
+  - So `definition_violations` and its two tests were removed, and the rule exists only in JS.
+- **Default build: the new `just module-definition`, run by `ci`** (and by a ci.yml step in the
+  `eval` job, which `scripts/ci-parity.test.mjs` requires).
+  - It runs `cargo build --locked -p monster-realm-module --release --target wasm32-unknown-unknown --target-dir <target>`.
+    That is the same build `spacetime build`/`gen` makes, measured as a shared cache, about 20 s warm.
+  - It then reads the definition and checks it the same way `release-module` does.
+- **release-module.** After its existing checks and before writing anything, it runs `spacetime --version`.
+  From the `spacetime Path:` line it locates `<dir>/spacetimedb-standalone`, runs `extract-schema <built>`,
+  and passes the output to `findDefinitionViolations`.
+  - Each recipe carries its own ~15-line extraction block. It stays in the justfile because a
+    child-process helper in the .mjs risks remote Semgrep's detect-child-process rule.
+- **Measured.**
+  - The planted sandbox: both recipes refused, naming `HTTP handler \`planted\``,
+    `HTTP route \`/planted\` to handler \`planted\`` and `row filter \`SELECT * FROM config\``.
+  - The clean worktree: `module-definition`, and `release-module` official and world, all accepted.
+  - `just ci` green (6m04s). The comment scan is CLEAN. `mr-gates check`: lpw-34.6 met.
+- **Ledger.** The .6 CHECK was rewritten: the Rust part is gone and the four `module-definition`
+  titles are added.
+- **Docs updated:**
+  - `docs/local-play.md` §3 "What the module never declares";
+  - the access entry in `docs/DECISIONS.md`;
+  - `docs/runbooks/spacetimedb-upgrade.md` step 7.
+  When `unstable` is switched on, they still need a rewrite at the hop: they currently say the
+  workspace does not enable `unstable`.
+- **The justfile door floor** moved 38 -> 48. The scripts floor stays 30: it was never exact.
+- **No lens has run on this increment yet.** The full step-7 batch covers it on the final diff.

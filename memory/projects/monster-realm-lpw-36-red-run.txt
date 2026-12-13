@@ -1,0 +1,222 @@
+# lpw-36 red run — plan phase, 2026-11-27
+Worktree .claude/worktrees/lpw-36, branch slice/lpw-36, tests at 1dd087af on the skeleton ac4d493f.
+Builds: ENF = `cargo nextest run --workspace --no-fail-fast --no-default-features --features monster-realm-module/dev_issuers -E 'package(monster-realm-module) & (test(/acs6_enforcing/) | test(/_lpw36_/))'`; TEST = `cargo nextest run --workspace --no-fail-fast -E 'package(monster-realm-module)'`.
+On the skeleton: ENF 68 run, 50 passed, 18 failed (all 23 tests that existed before pass). TEST 1601 run, 1595 passed, 6 failed (every test that existed before passes).
+With the plan's implementation applied as a probe and reverted (P0): ENF 68/68, TEST 1601/1601.
+
+## Per test: skeleton result on each build it runs on; the first failure text; the probes that turn it red
+
+- access::access_tests::acs6_enforcing_owner_access::the_world_owner_who_is_not_entitled_sets_the_access_rule_as_it_does_today_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- access::access_tests::open_join_gate::the_shipped_gate_passes_a_caller_whose_payload_is_not_json_lpw36_3
+  skeleton: ENF -, TEST PASS
+  red under probes: W2/test, W3/test
+- access::access_tests::open_join_gate::the_shipped_gate_passes_a_caller_with_no_token_and_no_row_and_asks_for_no_world_account_index_lpw36_3
+  skeleton: ENF -, TEST PASS
+  red under probes: W2/test, W3/test
+- access::access_tests::ownership_gate::a_caller_whose_row_says_not_entitled_and_whose_token_lacks_the_claim_is_refused_under_every_enforcing_profile_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3265:17: assertion `left == right` failed: Open, a row that says not entitled, under `dev-enforcing`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: WA/test
+- access::access_tests::ownership_gate::a_caller_with_no_token_and_no_row_passes_under_every_profile_that_does_not_enforce_lpw36_3
+  skeleton: ENF PASS, TEST PASS
+  red under probes: W1a/enf, W2/enf, W2/test, WA/enf
+- access::access_tests::ownership_gate::a_payload_that_is_not_json_passes_under_every_profile_that_does_not_enforce_lpw36_3
+  skeleton: ENF PASS, TEST PASS
+  red under probes: W1a/enf, W2/enf, W2/test, WA/enf
+- access::access_tests::ownership_gate::a_row_that_says_entitled_does_not_pass_where_the_profile_names_no_account_service_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3474:17: assertion `left == right` failed: Open, a row that says entitled, under `official`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf, W2/enf, W2/test, WA/enf, WA/test
+- access::access_tests::ownership_gate::a_row_that_says_entitled_passes_and_one_that_says_not_is_refused_where_the_profile_names_an_account_service_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3386:17: assertion `left == right` failed: Open, the same row saying not entitled, under `dev-enforcing`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: WA/test, WC/enf, WC/test
+- access::access_tests::ownership_gate::a_token_from_the_profiles_issuer_naming_the_claim_passes_and_one_without_it_is_refused_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3435:17: assertion `left == right` failed: Open, the same issuer's token without the claim, under `dev-enforcing`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf, W2/enf, W2/test, WA/enf, WA/test, WC/enf, WC/test
+- access::access_tests::ownership_gate::an_admitted_caller_with_no_token_and_no_row_is_refused_under_every_enforcing_profile_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3240:17: assertion `left == right` failed: Open, no token, under `dev-enforcing`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: WA/test
+- access::access_tests::ownership_gate::an_unadmitted_caller_gets_the_admission_refusal_with_no_ownership_read_under_every_enforcing_profile_lpw36_1
+  skeleton: ENF PASS, TEST PASS
+  red under probes: W5/enf, W5/test
+- access::access_tests::ownership_gate::the_access_rule_alone_admits_a_caller_that_an_enforcing_profile_does_not_entitle_lpw36_2
+  skeleton: ENF PASS, TEST PASS
+  red under probes: W1a/enf
+- access::access_tests::ownership_gate::the_world_owner_who_is_not_entitled_is_refused_like_anyone_under_every_enforcing_profile_lpw36_1
+  skeleton: ENF FAIL, TEST FAIL
+  fails at access_tests.rs:3309:13: assertion `left == right` failed: the world's owner, under `dev-enforcing`
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf, WA/test, WB/enf, WB/test, WC/enf, WC/test
+- access::access_tests::ownership_gate::world_account_hands_out_no_row_under_a_profile_that_does_not_enforce_lpw36_3
+  skeleton: ENF PASS, TEST PASS
+  red under probes: W1a/enf, W2/enf, W2/test, WA/enf
+- accounts::accounts_tests::acct_nh::acs6_enforcing_account_reducers::cancel_account_deletion_by_a_caller_who_does_not_own_the_game_restores_active_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1a/enf
+- accounts::accounts_tests::acct_nh::acs6_enforcing_account_reducers::complete_guest_claim_by_an_account_that_does_not_own_the_game_completes_the_claim_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1a/enf
+- accounts::accounts_tests::acct_nh::acs6_enforcing_account_reducers::delete_account_by_a_caller_who_does_not_own_the_game_stamps_pending_and_arms_the_reaper_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1a/enf
+- accounts::accounts_tests::acct_nh::acs6_enforcing_account_reducers::start_guest_claim_by_a_guest_who_does_not_own_the_game_writes_the_claim_and_arms_its_reaper_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1a/enf
+- content::content_tests::nh_sync::acs6_enforcing_sync_content::sync_content_by_the_owner_who_does_not_own_the_game_reseeds_and_stamps_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1d/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_entitled_clears_its_queue_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_entitled_enqueues_a_move_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_entitled_sets_a_move_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_not_entitled_is_refused_clear_queue_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at movement_tests.rs:5108:13: assertion `left == right` failed: clear_queue
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_not_entitled_is_refused_enqueue_move_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at movement_tests.rs:5108:13: assertion `left == right` failed: enqueue_move
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf
+- movement::movement_tests::nh::acs6_enforcing_moves::a_joined_player_whose_row_says_not_entitled_is_refused_set_move_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at movement_tests.rs:5108:13: assertion `left == right` failed: set_move
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf
+- privacy::privacy_tests::acs6_enforcing_data_export::request_data_export_by_a_subject_who_does_not_own_the_game_writes_its_bundle_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1a/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_gated_reducer_refuses_a_joined_caller_whose_row_says_not_entitled_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3495:17: assertion `left == right` failed: `accept_challenge` called by a joined caller whose row says not entitled and whose token lacks the claim must answer the ownership refusal
+    left: Err("challenge not found")  right: Err("ownership required")
+  red under probes: W1a/enf, W4/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_gated_reducer_refuses_an_admitted_caller_with_no_token_and_no_row_on_a_password_world_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3495:17: assertion `left == right` failed: `accept_challenge` called by an admitted caller with no token and no row on a Password world must answer the ownership refusal
+    left: Err("challenge not found")  right: Err("ownership required")
+  red under probes: W1a/enf, W4/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_gated_reducer_refuses_an_admitted_caller_with_no_token_and_no_row_on_an_open_world_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3495:17: assertion `left == right` failed: `accept_challenge` called by a caller with no token and no row on an Open world must answer the ownership refusal
+    left: Err("challenge not found")  right: Err("ownership required")
+  red under probes: W1a/enf, W4/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_gated_reducer_refuses_an_admitted_caller_with_the_host_minted_token_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3495:17: assertion `left == right` failed: `accept_challenge` called by an admitted caller with the host-minted token must answer the ownership refusal
+    left: Err("challenge not found")  right: Err("ownership required")
+  red under probes: W1a/enf, W4/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_gated_reducer_refuses_the_world_owner_who_is_not_entitled_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3495:17: assertion `left == right` failed: `accept_challenge` called by the world's owner, not entitled, on a Password world must answer the ownership refusal
+    left: Err("challenge not found")  right: Err("ownership required")
+  red under probes: W1a/enf, WB/enf, W4/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::every_player_reducer_answers_the_admission_refusal_before_any_ownership_read_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: W5/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::the_shipped_gate_passes_a_caller_entitled_by_its_row_alone_and_refuses_it_when_the_row_says_not_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3679:13: assertion `left == right` failed: the same row saying not entitled
+    left: Ok(())  right: Err("ownership required")
+  red under probes: WC/enf
+- privacy_enforcement_tests::admission_roster::acs6_enforcing_gate::the_shipped_gate_passes_a_caller_entitled_by_its_token_alone_and_refuses_a_token_without_the_claim_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at privacy_enforcement_tests.rs:3717:13: assertion `left == right` failed: the same issuer's token without the claim
+    left: Ok(())  right: Err("ownership required")
+  red under probes: WC/enf
+- privacy_enforcement_tests::admission_roster::every_generated_reducer_is_in_one_ownership_kind_and_every_unpinned_one_is_gated_lpw36_1
+  skeleton: ENF PASS, TEST PASS
+  red under probes: none of the eleven (see the note below)
+- world_binding::world_binding_tests::acs6_enforcing_exempt::a_caller_that_is_not_entitled_unbinds_and_its_row_goes_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1c/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_drops_a_binding_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_names_the_host_identity_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_relays_a_bind_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_requests_a_nonce_for_who_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_sets_the_allowlist_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_exempt::the_owner_that_is_not_entitled_sets_the_world_names_lpw36_2
+  skeleton: ENF PASS, TEST -
+  red under probes: W1b/enf
+- world_binding::world_binding_tests::acs6_enforcing_gate::a_bind_by_a_caller_that_is_not_entitled_is_refused_under_every_rule_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at world_binding_tests.rs:692:5: assertion `left == right` failed: Open, no row, its own nonce
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf
+- world_binding::world_binding_tests::acs6_enforcing_gate::a_caller_whose_row_says_entitled_binds_under_every_rule_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- world_binding::world_binding_tests::acs6_enforcing_gate::a_caller_whose_row_says_entitled_gets_a_nonce_under_every_rule_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- world_binding::world_binding_tests::acs6_enforcing_gate::a_caller_whose_row_says_entitled_gets_the_binds_own_refusal_lpw36_1
+  skeleton: ENF PASS, TEST -
+  red under probes: WC/enf
+- world_binding::world_binding_tests::acs6_enforcing_gate::a_nonce_request_by_a_caller_that_is_not_entitled_is_refused_under_every_rule_lpw36_1
+  skeleton: ENF FAIL, TEST -
+  fails at world_binding_tests.rs:692:5: assertion `left == right` failed: Open, no row
+    left: Ok(())  right: Err("ownership required")
+  red under probes: W1a/enf
+
+## Probes (each applied on top of the plan's implementation, run, reverted; never committed)
+
+- W1a (the ownership check inside require_rule_admits) on ENF: 68 tests run: 41 passed, 27 failed, 1577 skipped; lpw-36 tests red 22, older tests red 5
+- W1b (the ownership check inside require_world_owner) on ENF: 68 tests run: 61 passed, 7 failed, 1577 skipped; lpw-36 tests red 7, older tests red 0
+- W1c (the ownership check at the head of unbind_world_account) on ENF: 68 tests run: 67 passed, 1 failed, 1577 skipped; lpw-36 tests red 1, older tests red 0
+- W1d (the ownership check at the head of sync_content) on ENF: 68 tests run: 67 passed, 1 failed, 1577 skipped; lpw-36 tests red 1, older tests red 0
+- W2 (the gate enforcing under a fixed dev-enforcing profile whatever profile it is given) on ENF: 68 tests run: 63 passed, 5 failed, 1577 skipped; lpw-36 tests red 5, older tests red 0
+- W2 (the gate enforcing under a fixed dev-enforcing profile whatever profile it is given) on TEST: 1601 tests run: 1194 passed, 407 failed, 0 skipped; lpw-36 tests red 7, older tests red 400
+- W3 (require_admitted handing the gate a fixed enforcing profile) on TEST: 1601 tests run: 1199 passed, 402 failed, 0 skipped; lpw-36 tests red 2, older tests red 400
+- WA (the gate ignoring its profile argument and reading BUILD_PROFILE) on ENF: 68 tests run: 63 passed, 5 failed, 1577 skipped; lpw-36 tests red 5, older tests red 0
+- WA (the gate ignoring its profile argument and reading BUILD_PROFILE) on TEST: 1601 tests run: 1595 passed, 6 failed, 0 skipped; lpw-36 tests red 6, older tests red 0
+- WB (the world's owner exempt from the ownership check) on ENF: 68 tests run: 64 passed, 4 failed, 1577 skipped; lpw-36 tests red 2, older tests red 2
+- WB (the world's owner exempt from the ownership check) on TEST: 1601 tests run: 1599 passed, 2 failed, 0 skipped; lpw-36 tests red 1, older tests red 1
+- WC (an enforcing profile refusing every caller) on ENF: 68 tests run: 49 passed, 19 failed, 1577 skipped; lpw-36 tests red 11, older tests red 8
+- WC (an enforcing profile refusing every caller) on TEST: 1601 tests run: 1598 passed, 3 failed, 0 skipped; lpw-36 tests red 3, older tests red 0
+- W4 (a gated reducer (care) opening with require_rule_admits) on ENF: 68 tests run: 63 passed, 5 failed, 1577 skipped; lpw-36 tests red 5, older tests red 0
+- W4 (a gated reducer (care) opening with require_rule_admits) on TEST: 1601 tests run: 1601 passed, 0 skipped; lpw-36 tests red 0, older tests red 0
+- W5 (the ownership check before the admission check) on ENF: 68 tests run: 65 passed, 3 failed, 1577 skipped; lpw-36 tests red 2, older tests red 1
+- W5 (the ownership check before the admission check) on TEST: 1601 tests run: 1600 passed, 1 failed, 0 skipped; lpw-36 tests red 1, older tests red 0
+
+## The roster test, which no implementation probe reaches
+
+`privacy_enforcement_tests::admission_roster::every_generated_reducer_is_in_one_ownership_kind_and_every_unpinned_one_is_gated_lpw36_1`
+reads the generated bindings and the probe table, not the gate. Watched failing once: with a scratch
+file `client/src/module_bindings/lpw_probe_later_reducer.ts` in place (deleted after, never
+committed) it fails with "`lpw_probe_later` has no admission probe", beside the existing
+`every_generated_reducer_has_exactly_one_admission_probe`.
+
+## The sweep names the reducer
+
+Under W4 each of the five ownership sweeps fails naming `care`
+(left: Err("monster not found"), right: Err("ownership required")), so the sweep proves a reducer
+in the middle of the roster, not only the first.
+
+Logs: /tmp/lpw-36-probe/ (red-enforcing.log, red-testbuild.log, P0-*.log, W*-*.log; probes.py is
+the script). Scratch, left in place.
