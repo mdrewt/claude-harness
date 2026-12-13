@@ -8,4 +8,4 @@ pre-commit:
     test:
       run: just test
     secrets:
-      run: node templates/_base/scripts/check-secrets.mjs .
+      run: node templates/_base/scripts/check-secrets.mjs {staged_files}   # what this commit adds, not the tree

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -59,10 +59,24 @@ test('check-secrets flags a planted secret and passes a clean tree', async () =>
   assert.equal(run(SECRETS, [dir], dir).code, 0, 'clean tree should pass');
   // A gitignored .env holds real local secrets and is never committed; the
   // scanner must skip it (gitleaks scans the committed tree in CI).
-  await writeFile(path.join(dir, '.env'), 'API_KEY="super-secret-value-123"');
+  await writeFile(path.join(dir, '.env'), `API_KEY="${'super-secret'}-value-123"`); // split: the source must not match
   assert.equal(run(SECRETS, [dir], dir).code, 0, 'gitignored .env must not trip the scanner');
-  await writeFile(path.join(dir, 'leak.txt'), 'aws AKIA1234567890ABCD12 key');
+  await writeFile(path.join(dir, 'leak.txt'), `aws ${'AKIA'}1234567890ABCD12 key`);
   assert.equal(run(SECRETS, [dir], dir).code, 1, 'planted AWS key should fail');
+  // lefthook passes the staged files; a dangling symlink in a walked tree is skipped, not a crash.
+  assert.equal(
+    run(SECRETS, [path.join(dir, 'clean.txt')], dir).code,
+    0,
+    'a clean file list passes',
+  );
+  assert.equal(run(SECRETS, [path.join(dir, 'leak.txt')], dir).code, 1, 'a staged leak fails');
+  await rm(path.join(dir, 'leak.txt'));
+  await symlink(path.join(dir, 'gone'), path.join(dir, 'dangling'));
+  assert.equal(
+    run(SECRETS, [dir], dir).code,
+    0,
+    'a dangling link is skipped (a crash would exit 1)',
+  );
   await rm(dir, { recursive: true, force: true });
 });
 
