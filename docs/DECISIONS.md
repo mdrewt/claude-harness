@@ -43,7 +43,11 @@ without a shell), the CLI for piping, other indexes and every index write. Read/
 files, dynamic dispatch, a graph error or empty answer, a narrow range the graph pointed to. Each
 graph has measured blind spots, and a graph-only caller list has shipped real misses across
 marshaling boundaries; hence the grep pass. A user-level PostToolUse hook (`hooks/graph-hint`) adds a
-one-line graph hint after a grep that looks up a code symbol in an indexed tree, at most twice per agent; it never blocks.
+one-line `codegraph_callers` hint after a grep for a function's call sites in an indexed tree,
+at most twice per agent; it never blocks. Builders list each changed shared symbol's graph callers
+under PR-body `callers:`, and the reviewer and verifier each report a `callers:` line (2026-12-13:
+agents ignored definition hints; the graph lists real call sites, where grep's bare-name hits mix
+in definitions, comments and same-named methods).
 A slice worktree gets its own indexes of BOTH graphs from its first turn: right after
 `git worktree add` the builder runs `$MEM/mr-cg-index <worktree>`, which copies the canonical
 CodeGraph index in (about 1.5 s for 297 MB plus a 1 s sync) and builds the worktree's own
