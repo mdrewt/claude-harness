@@ -1942,9 +1942,25 @@ after: [wr261204-y3, wr261204-y2]
   - The raw data lives outside the repository, under one run directory per run
     (`~/mr-experiments/<run-id>/` unless the operator names another). The issue says where;
     `wr261204-y5` reads it from the path in the operator's reply and commits only derived tables.
-  - The run's own files are the record of truth. The project's observability collector stays off
-    during measured cells unless it runs identically in every lane and the calibration ran with
-    it on. The builder records the choice and why in DECISIONS.
+  - The run directory is the only record: the per-walk rows, the manifest, a schema file naming
+    every column (so DuckDB, pandas or a spreadsheet read the rows directly), and copies of the
+    SpacetimeDB host's module logs and each page's console errors for the run's window.
+  - The existing observability stack (`ops/observability/`) is a sidecar, never the record
+    (operator, in session, 2026-12-13: "use your best judgement"). Its ingest keeps only
+    allow-listed attributes under a cardinality budget and its histograms are pre-bucketed, so
+    it cannot carry per-walk rows or the exact paired counts; opening the allowlist would weaken
+    a control on a public ingest.
+    - What runs: Prometheus scraping node_exporter and the SpacetimeDB host's `/v1/metrics` (the
+      machine's and the server's context, every 15 s), and optionally Grafana to watch the night.
+      They are started from an override file under `scripts/net-experiment/`. Alloy, Loki, Tempo
+      and the browser OTLP path do not run, and nothing in `ops/observability/` or the client's
+      instrument catalogue changes for the experiment.
+    - At the end of each night the runner exports the run window's Prometheus series into the
+      run directory, so nothing depends on the stack's retention.
+    - Browser telemetry stays off in every rig page: its exporter would post from inside the
+      pages being timed. The manifest records the client's resolved telemetry config, which
+      must be disabled (the normal state of a dev or test build).
+    - The calibration (y4.3) runs with the sidecar on, so its cost is measured, not assumed.
 - Walk patterns (operator, in session, 2026-12-13; plan reviewed by a `reviewer` pass before it was
   written in):
   - The rig's walks were a few fixed scripts: a 650 ms press from rest, a straight 20-tile held
@@ -1993,7 +2009,8 @@ after: [wr261204-y3, wr261204-y2]
     interior stop was sent to the server, the walk's long frames, the replay's lateness against
     its schedule, and the machine load;
   - write rows to an append-only, line-delimited file plus a run manifest (git SHA, build flags
-    per variant, plan hash, lane count and pinning, start and end times, machine facts);
+    per variant, plan hash, lane count and pinning, start and end times, machine facts, the
+    client's resolved telemetry config and the sidecar's services);
   - on a restart, keep every finished walk and resume at the first unfinished cell.
 - **wr261204-y4.3:** WHEN stage 1 starts, THE SYSTEM SHALL choose the largest lane count whose long frames,
   first pixel and replay lateness stay within the plan's tolerances of a 1-lane run:
