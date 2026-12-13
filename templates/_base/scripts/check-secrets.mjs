@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 // Portable secret scanner (no deps) for local/lefthook use. CI uses gitleaks.
+// A line that is a known false positive (a doc quoting an example, a test fixture) is allowed by
+// putting `gitleaks:allow` on that same line, e.g. a trailing `<!-- gitleaks:allow -->` or
+// `// gitleaks:allow`. It is the marker gitleaks honours too, so one marker clears both scanners,
+// and it covers only its own line.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -31,6 +35,7 @@ const PATTERNS = [
 // .env / .env.* are gitignored by contract (never committed) and .env.example holds placeholders;
 // skipping them keeps a developer's real local .env from failing `just security` / `just ci`.
 const isEnv = (name) => name === '.env' || name.startsWith('.env.');
+const ALLOW = 'gitleaks:allow';
 let hits = 0;
 async function walk(d) {
   for (const e of await readdir(d, { withFileTypes: true })) {
@@ -52,10 +57,15 @@ async function scan(p) {
   } catch {
     return; // a dangling symlink, a file deleted mid-run, or unreadable: nothing to scan
   }
-  for (const [re, label] of PATTERNS) {
-    if (re.test(txt)) {
-      console.error(`secret: possible ${label} in ${path.relative('.', p) || p}`);
-      hits++;
+  const rel = path.relative('.', p) || p;
+  const lines = txt.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes(ALLOW)) continue;
+    for (const [re, label] of PATTERNS) {
+      if (re.test(lines[i])) {
+        console.error(`secret: possible ${label} in ${rel}:${i + 1}`);
+        hits++;
+      }
     }
   }
 }

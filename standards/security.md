@@ -6,6 +6,9 @@ hallucinated/typosquatted deps).
 
 ## Secrets
 - `gitleaks` as a git pre-commit hook (via lefthook) **and** a CI gate.
+- A known false positive (a doc quoting an example, a test fixture) gets `gitleaks:allow` on
+  that same line; both gitleaks and the local `check-secrets.mjs` skip that line only. Never
+  use it on a real value.
 - `.env` never committed; ship `.env.example`. Use a secret manager / CI secret
   store for real values.
 
