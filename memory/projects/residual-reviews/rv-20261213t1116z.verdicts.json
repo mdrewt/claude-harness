@@ -51,16 +51,6 @@
  "clusters": [
   {
    "id": 1,
-   "title": "a world ticket redeems only for the identity it was issued to",
-   "rows": [
-    "R-lpw-42-NOTEB32AE6"
-   ],
-   "severity": "MED",
-   "proposed_slice_tier": "hard",
-   "rationale": "a ticket is a 60 s bearer credential that names no redeeming identity, and since lpw-42 a redeem under a held handle moves the account's character to whoever redeems it"
-  },
-  {
-   "id": 2,
    "title": "the world's owner can put out an identity that holds only an admission row",
    "rows": [
     "R-lpw-23-NOTE103079"
@@ -68,6 +58,18 @@
    "severity": "MED",
    "proposed_slice_tier": "routine",
    "rationale": "leaving Open gives every live connection an admission row, and drop_world_binding refuses an identity with no account row or binding before withdrawing it"
+  },
+  {
+   "id": 2,
+   "title": "the release and CI checks look at what they claim to",
+   "rows": [
+    "R-lpw-37-NOTE06009C",
+    "R-wr261127-a-NOTE5623D1",
+    "R-lpw-43-NOTE4D9A1A"
+   ],
+   "severity": "LOW",
+   "proposed_slice_tier": "routine",
+   "rationale": "module-definition never reads the no-feature build's profile, no just ci run includes the official-build tests, and the client-surface roster misses lpw-43's two private row types"
   }
  ]
 }
