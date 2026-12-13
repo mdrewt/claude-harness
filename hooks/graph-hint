@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// PostToolUse hook: after a grep that looks up a code symbol in a CodeGraph-indexed tree, add a
+// one-line hint naming the graph call that answers it (docs/DECISIONS.md "Code intelligence goes
+// to the graphs first"). A nudge, never a block: the grep's output is untouched, and the hook
+// always exits 0.
+//
+// Canonical source: harness hooks/graph-hint; `just setup-claude` symlinks ~/.claude/hooks/
+// graph-hint to it. Wired in ~/.claude/settings.json under PostToolUse, matcher
+// "Bash|Grep|mcp__codegraph__.*|mcp__codebase-memory-mcp__.*" (graph calls only record names).
+//
+// Fires for a definition (`fn X`, `pub struct X` ...) over anything but logs/docs/config, or for
+// a call (`X(`) or a lone snake_case/camelCase name over source; the grep must head its pipeline.
+// The searched path decides the index: its repo (nearest `.git`) must hold .codegraph/codegraph.db,
+// so a grep into an unseeded slice worktree never points at master's index. Never for literal
+// text, ALL_CAPS names, attributes, `$VAR` paths, a name this agent already looked up in a graph (grep is then
+// the prescribed backup), or past CAP hints per agent. memory/projects/mr-ci-usage measures the
+// same kind of lookup in Python, deliberately looser and left as is so its rate stays comparable
+// with the 2026-12-12 baseline; this hook is the stricter, high-precision cousin. Node CommonJS for the reasons in
+// hooks/usage-logger (cron runs /usr/bin/node v18).
+
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const CAP = 2;
+const SOURCE = /\.(rs|ts|tsx|mjs|js)\b|\{[\w,]*\b(rs|ts|js)\b|(^|[\s/'"=])src(\/|\b)|--include=\S*\.(rs|ts|tsx|mjs|js)|(-t|--type)[ =]?(rust|ts|js)\b/;
+const NOT_SOURCE = /\.(md|log|diff|jsonl?|toml|ya?ml|ron)\b|memory\/projects|\$MEM/;
+const DEF = /^\s*(?:(?:pub(?:\([^)]*\))?|export|async|default|const|unsafe|static)\s+)*(?:fn|function|class|struct|enum|interface|type|impl|trait|const)\s+([A-Za-z_]\w*)/;
+const CALL = /\b([A-Za-z_]\w*)\\?\(/g;
+const NOT_SYMBOL = new Set(['if', 'for', 'while', 'match', 'return', 'fn', 'function', 'expect',
+  'assert', 'assert_eq', 'assert_ne', 'it', 'describe', 'test', 'Some', 'Ok', 'Err', 'vi', 'new',
+  'mut', 'insert', 'push', 'clone', 'unwrap', 'unwrap_or', 'len', 'iter', 'map', 'get', 'to_string',
+  'pub', 'crate', 'self', 'Self', 'super', 'import', 'export', 'require', 'typeof', 'log', 'cfg',
+  'derive']);
+const VALUED = new Set(['-A', '-B', '-C', '-m', '-t', '-g', '-f', '--type', '--glob', '--max-count', '--include']);
+const LOOKUP_MCP = new Set(['codegraph_node', 'codegraph_callers', 'codegraph_callees', 'codegraph_explore',
+  'get_code_snippet', 'trace_path', 'search_graph']);
+const LOOKUP_KEYS = ['symbol', 'name', 'query', 'qualified_name', 'function_name', 'name_pattern'];
+const CG_CLI = /codegraph\s+(?:(?:node|callers|callees)\s+(?:-\S+\s+\S+\s+)*([A-Za-z_][\w:.]*)|explore\s+['"]([^'"\n]+))|--(?:function-name|qualified-name|name-pattern)[ =]['"]?([\w.:]+)/g;
+const ok = (x) => !NOT_SYMBOL.has(x) && !/^[A-Z0-9_]+$/.test(x); // ALL_CAPS: an env var or constant
+
+// shell-like split: quotes group; a backslash escapes the next character outside single quotes
+// (inside double quotes only before " \ $ `)
+const words = (s) => {
+  const out = []; let cur = null; let q = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q === "'") { if (c === q) q = null; else cur += c; continue; }
+    if (c === '\\' && i + 1 < s.length && (q === null || '"\\$`'.includes(s[i + 1]))) { cur = (cur ?? '') + s[++i]; continue; }
+    if (q === '"') { if (c === q) q = null; else cur += c; continue; }
+    if (c === "'" || c === '"') { q = c; cur = cur ?? ''; continue; }
+    if (/\s/.test(c)) { if (cur !== null) out.push(cur); cur = null; continue; }
+    cur = (cur ?? '') + c;
+  }
+  if (cur !== null) out.push(cur);
+  return out;
+};
+
+// the command before the first `|` outside quotes and not escaped (`a\|b` is a pattern)
+const pipelineHead = (seg) => {
+  let q = null;
+  for (let i = 0; i < seg.length; i++) {
+    const c = seg[i];
+    if (q) { if (c === q) q = null; } else if (c === "'" || c === '"') q = c;
+    else if (c === '|' && seg[i - 1] !== '\\') return seg.slice(0, i);
+  }
+  return seg;
+};
+
+// the first symbol a grep pattern looks up, as {sym, kind, def}, or null
+const target = (pattern, word) => {
+  const parts = pattern.replace(/\\[bB<>]|\\[sw][+*]?|[\^$]/g, ' ').split(/\\?\|/).map((x) => x.trim()).filter(Boolean);
+  for (const p of parts) {
+    const d = p.match(DEF);
+    if (d && ok(d[1])) return { sym: d[1], kind: 'node', def: true };
+  }
+  for (const p of parts) {
+    if (/#\\?\[|^@/.test(p)) continue;            // an attribute or decorator, not a call
+    for (const m of p.matchAll(CALL)) if (ok(m[1])) return { sym: m[1], kind: 'callers' };
+  }
+  const named = word || /\\[b<]/.test(pattern);
+  if (parts.length && parts.every((x) => /^[A-Za-z_]\w*$/.test(x) && ok(x) && (named || /_|[a-z][A-Z]/.test(x)))) {
+    return { sym: parts[0], kind: 'node' };
+  }
+  return null;
+};
+
+// one grep/rg command's patterns (`-e` values, else the first positional), path operands, -w flag
+const grepArgs = (cmd) => {
+  const t = words(cmd);
+  const at = t.findIndex((x) => ['grep', 'rg', 'egrep'].includes(path.basename(x)));
+  if (at < 0) return null;
+  const pats = []; const pos = []; let word = false;
+  for (let i = at + 1; i < t.length; i++) {
+    const x = t[i];
+    if (x === '-e' || x === '--regexp') pats.push(t[++i] ?? '');
+    else if (VALUED.has(x)) i++;
+    else if (x.startsWith('-')) word = word || x === '--word-regexp' || (!x.startsWith('--') && x.includes('w'));
+    else pos.push(x);
+  }
+  return pats.length ? { pats, paths: pos, word } : { pats: pos.slice(0, 1), paths: pos.slice(1), word };
+};
+
+// a path operand resolved against base (`~/` expanded), or null when the shell would expand it
+// first (`$VAR`, a backtick) and so it cannot be known here
+const place = (base, p) => (base === null || /[$`]/.test(p) ? null
+  : path.resolve(base, p.replace(/^~(?=\/|$)/, os.homedir())));
+
+// {sym, kind, dir}: the lookup a Grep/Bash call makes and the directory it searches, or null
+const lookup = (name, inp, cwd) => {
+  const fits = (hit, where) => hit && !NOT_SOURCE.test(where) && (hit.def || SOURCE.test(where));
+  if (name === 'Grep') {
+    const where = `${inp.path ?? ''} ${inp.glob ?? ''} ${inp.type ? `--type ${inp.type} .${inp.type}` : ''}`;
+    const hit = target(String(inp.pattern ?? ''), false);
+    return fits(hit, where) ? { ...hit, dir: place(cwd, String(inp.path ?? '.')) } : null;
+  }
+  if (name !== 'Bash') return null;
+  let base = cwd;
+  for (const seg of String(inp.command ?? '').split(/&&|;|\n|\|\|/)) {
+    const head = pipelineHead(seg).trim();
+    const cd = head.match(/^cd\s+(.+)$/);
+    if (cd) { const w = words(cd[1]); base = w.length === 1 ? place(base, w[0]) : null; continue; }
+    if (!/^(\S*\/)?(git\s+)?(grep|rg|egrep)\s/.test(head) || base === null) continue;
+    const g = grepArgs(head);
+    for (const pat of g ? g.pats : []) {
+      const hit = target(pat, g.word);
+      if (fits(hit, head)) return { ...hit, dir: g.paths.length ? place(base, g.paths[0]) : base };
+    }
+  }
+  return null;
+};
+
+const graphNames = (name, inp) => {
+  let text = '';
+  const tool = name.split('__').pop();
+  if (/^mcp__(codegraph|codebase-memory-mcp)__/.test(name) && LOOKUP_MCP.has(tool)) text = LOOKUP_KEYS.map((k) => inp[k] ?? '').join(' ');
+  else if (name === 'Bash') for (const m of String(inp.command ?? '').matchAll(CG_CLI)) text += ` ${m[1] ?? m[2] ?? m[3]}`;
+  return text.match(/[A-Za-z_]\w*/g) ?? [];
+};
+
+// the repo holding dir (a glob: its nearest existing ancestor): the nearest directory at or above it with a .git entry; its root when that
+// repo is CodeGraph-indexed, else null (an unseeded worktree answers from master: no hint)
+const indexedRoot = (dir) => {
+  if (!dir) return null;
+  if (!fs.existsSync(dir)) {                         // only a glob may name a path that is not there
+    if (!/[*?[{]/.test(dir)) return null;
+    while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  }
+  for (let d = dir; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.codegraph', 'codegraph.db'))) return d;
+    if (fs.existsSync(path.join(d, '.git')) || path.dirname(d) === d) return null;
+  }
+};
+
+const hintText = ({ sym, kind }, root) => kind === 'callers'
+  ? `graph-hint: callers of \`${sym}\`: \`codegraph_callers {symbol: "${sym}", limit: 50, projectPath: "${root}"}\` (CLI \`codegraph callers ${sym} -l 50 -p ${root}\`) lists them with call sites; then grep the bare name for what graphs miss (macro bodies, objects, callbacks, functions passed as values).`
+  : `graph-hint: \`codegraph_node {symbol: "${sym}", includeCode: true, projectPath: "${root}"}\` (CLI \`codegraph node ${sym} -p ${root}\`; or \`codegraph_explore\` with the name) returns \`${sym}\`'s source, callers and callees in one call. Grep stays right for literal text, logs and non-code files.`;
+
+const main = (raw) => {
+  const ev = JSON.parse(raw);
+  const name = String(ev.tool_name ?? '');
+  const cwd = String(ev.cwd || process.cwd());
+  const inp = { ...(ev.tool_input && typeof ev.tool_input === 'object' ? ev.tool_input : {}) };
+  // the quiet-bash PreToolUse hook rewrites a Bash call to `quiet-run.mjs ... --b64=<command>`
+  const wrapped = String(inp.command ?? '').match(/quiet-run\.mjs"? .*--b64=([\w-]+)/);
+  if (wrapped) inp.command = Buffer.from(wrapped[1], 'base64url').toString('utf8');
+
+  const dir = path.join(os.tmpdir(), `graph-hint-${process.getuid?.() ?? 'u'}`);
+  const key = `${ev.session_id ?? 'nosession'}-${ev.agent_id ?? 'main'}`.replace(/[^\w.-]/g, '_').slice(0, 160);
+  const file = path.join(dir, `${key}.json`);
+  let st = { hints: 0, seen: [] };
+  try { st = { ...st, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { /* first call */ }
+  const save = () => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(st));
+    fs.renameSync(tmp, file); // atomic: a parallel reader never sees a truncated file
+  };
+
+  const seen = graphNames(name, inp);
+  if (seen.length) { st.seen = [...new Set([...st.seen, ...seen])].slice(-500); save(); return ''; }
+  if (st.hints >= CAP) return '';
+  const hit = lookup(name, inp, cwd);
+  if (!hit || st.seen.includes(hit.sym)) return '';
+  const root = indexedRoot(hit.dir);
+  if (!root) return '';
+  st.hints += 1; save();
+  const old = Date.now() - 2 * 864e5; // prune other agents' state older than two days
+  for (const f of fs.readdirSync(dir)) {
+    try { if (fs.statSync(path.join(dir, f)).mtimeMs < old) fs.unlinkSync(path.join(dir, f)); } catch { /* raced */ }
+  }
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: hintText(hit, root) } });
+};
+
+let raw = '';
+process.stdin.on('data', (c) => { raw += c; });
+process.stdin.on('end', () => {
+  let out = '';
+  try { out = main(raw); } catch { /* never fail the tool call */ }
+  if (out) process.stdout.write(out, () => process.exit(0)); else process.exit(0);
+});

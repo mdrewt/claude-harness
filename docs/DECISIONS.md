@@ -41,7 +41,8 @@ required before any "none"/"all" claim, since a graph's list holds only the call
 without a shell), the CLI for piping, other indexes and every index write. Read/Grep are the fallback: non-indexed
 files, dynamic dispatch, a graph error or empty answer, a narrow range the graph pointed to. Each
 graph has measured blind spots, and a graph-only caller list has shipped real misses across
-marshaling boundaries; hence the grep pass.
+marshaling boundaries; hence the grep pass. A user-level PostToolUse hook (`hooks/graph-hint`) adds a
+one-line graph hint after a grep that looks up a code symbol in an indexed tree, at most twice per agent; it never blocks.
 A slice worktree gets its own indexes of BOTH graphs from its first turn: right after
 `git worktree add` the builder runs `$MEM/mr-cg-index <worktree>`, which copies the canonical
 CodeGraph index in (about 1.5 s for 297 MB plus a 1 s sync) and builds the worktree's own
