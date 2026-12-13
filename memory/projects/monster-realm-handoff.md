@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-13T03:58:55Z — native supervisor 2026-12-13T03:58Z — #1012 consumed, wr261204-m merged
+- monster-realm#1012 consumed via claude-harness#383 (wr261204-y4 overnight runner; wr261204-y5 `blocked: operator-overnight-run`); issue closed.
+- Operator-requested harness chores: #384 committed the main checkout's accumulated strays; #385 adds a `gitleaks:allow` line marker to check-secrets.mjs and committed the three held-back tester briefs. Project repos pick up the scanner at their next template sync.
+- wr261204-m merged #1017 -> daaea090 (audit hard: CLEAN; 3 removed asserts adjudicated legitimate under m.5; DEFER m.4, m.6 rig halves). Master CI pending on daaea090 (mr-ci-watch live); tree != PR head, so no launch this tick.
+- NOTES-PENDING: wr261204-m (6) and rb-163 -> `mr-gates notes fold`, doc-only chore PR (next tick).
+- Next: on master green -> st-42 (quiet-hold by wr261204-m lifts now it merged), st-43/44, wr261204-y, wr261204-y4 per fan-out.
 ## 2026-12-13T03:49:51Z — 2026-12-13T03:49Z supervisor — consumed monster-realm#1012 (wr261204-y4/-y5 specced, claude-harness#383)
 run_id: mr-sup-native-20261213T034356Z-1650741-28678 (manual, forced). Governor NORMAL (util 0.77).
 
@@ -184,8 +190,4 @@ Master 7d5007ba red (eval job); ci-fix-20261212T0203 (fable@high) live, started 
 - PR #995 (rb-149, argon2 removal) is red on `e2e-shard (2)` (my-battle-privacy test). It has not been triaged yet: next tick, apply the Red checks procedure (one rerun if infra/flaky).
 - Held until master is green: st-40, st-41, wr261211-d.
 - The mutex was stale (owner pid 382737 dead, last written 15:01Z); reaped with `mr-unlock` and retaken.
-
-## 2026-12-11T15:03:58Z — 2026-12-11T15:03:58Z — consumed #976 → wr261211-d
-Decision monster-realm#976 consumed and closed: operator ruled a character owner's unlink erases the handle and the character (same sweep as the account-deletion reaper, extracted). Spec slice wr261211-d added (claude-harness#358, merged), queued; hard tier. Defaults 976.2/976.3 (owner's drop) kept. NOT consumed: monster-realm#983 shows answered, but its only comment is the live wr261204-y run's own security-review note posted under the operator account, not an operator answer — left open; the run (pid 70844) is still live. Run: mr-sup-native-20261211T150159Z-384254-23629
-
 

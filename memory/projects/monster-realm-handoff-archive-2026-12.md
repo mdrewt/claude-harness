@@ -426,3 +426,8 @@ Operator session (Drew + Claude, code-intel test batch) launched rb-148, rb-149,
 - **rb-152 is queued at the head, on operator direction.** It fixes the account-e2e cross-session SIGKILL and the default data-dir lock. Drew wants it soon, not strictly next. Its spec section and the rb-149 section are in harness PR #363 (docs-only). Until #363 merges, the same content sits uncommitted in the main checkout.
 - **Notes from residual slices cannot fold.** rb-148 n1 and rb-150 n1 stay pending: `residuals close` deleted their sections, so `mr-gates notes fold` reports NOTES-NO-SECTION. Both notes describe the defect rb-152 now specs, so they are consumed in substance. Do not try to fold them.
 - **wr261204-y is still in inflight, but its leader pid 70844 is dead.** Reconcile it on the next tick.
+## 2026-12-11T15:03:58Z — 2026-12-11T15:03:58Z — consumed #976 → wr261211-d
+Decision monster-realm#976 consumed and closed: operator ruled a character owner's unlink erases the handle and the character (same sweep as the account-deletion reaper, extracted). Spec slice wr261211-d added (claude-harness#358, merged), queued; hard tier. Defaults 976.2/976.3 (owner's drop) kept. NOT consumed: monster-realm#983 shows answered, but its only comment is the live wr261204-y run's own security-review note posted under the operator account, not an operator answer — left open; the run (pid 70844) is still live. Run: mr-sup-native-20261211T150159Z-384254-23629
+
+
+

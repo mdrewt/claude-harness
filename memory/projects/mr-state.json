@@ -1,21 +1,13 @@
 {
- "awaiting_merge": [
-  {
-   "slice": "wr261204-m",
-   "pr": 1017,
-   "head": "dfdac8a3",
-   "ci": "green",
-   "since": "2026-12-13T00:07:22Z"
-  }
- ],
+ "awaiting_merge": [],
  "consecutive_standdowns": 0,
  "inflight": [],
  "master": {
-  "sha": "7501e87d",
+  "sha": "daaea090",
   "ci": "pending",
   "nightly": "green"
  },
- "notes": "2026-12-13T03:49:41Z: consumed monster-realm#1012 -> claude-harness#383 (wr261204-y4 overnight runner; wr261204-y5 blocked on operator run). master 7501e87d CI still pending (watcher). wr261204-m #1017 green awaiting audited merge after master green. st-42 quiet-held by wr261204-m. Harness pre-commit test leak set core.bare=true (fixed) - see handoff.",
+ "notes": "2026-12-13T03:59:05Z: #1012 consumed (harness #383: wr261204-y4/-y5). wr261204-m merged #1017 -> daaea090, master CI pending (mr-ci-watch). Harness chores #384/#385 (operator). NOTES-PENDING fold: wr261204-m, rb-163. No launch: master pending, tree not PR-green.",
  "park_counters": {
   "acs-2": 0,
   "acs-3": 0,
@@ -272,7 +264,7 @@
   "supervisor_stores": "All at /home/mdrewt/projects/ai-apps/claude-harness/memory/projects (== /home/mdrewt/projects/ai-apps/claude-harness/memory/projects): mr-state.json, monster-realm-handoff.md, monster-realm-usage-ledger.jsonl, mr-brief-template.md, mr-launch.sh, supervisor-archive-full-prompt-2026-07-02.md. These were exactly where the task said."
  },
  "schema_version": 3,
- "updated_by": "mr-sup-native-20261213T034356Z-1650741-28678",
+ "updated_by": "mr-sup-native-20261213T035646Z-1680761-5663",
  "updated_utc": "2026-12-12T18:21:05Z",
  "updated_at": "2026-12-11T10:30:31Z",
  "last_tick": "2026-12-12T18:21:05Z"
