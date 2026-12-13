@@ -70,6 +70,18 @@ test('check-secrets flags a planted secret and passes a clean tree', async () =>
     'a clean file list passes',
   );
   assert.equal(run(SECRETS, [path.join(dir, 'leak.txt')], dir).code, 1, 'a staged leak fails');
+  // A known false positive is allowed by `gitleaks:allow` on its own line (the marker gitleaks
+  // honours in CI); the marker covers that line only, never a leak elsewhere in the file.
+  const quoted = `a line like \`api_key = '${'some-long'}-literal'\` fails the scan`;
+  await writeFile(path.join(dir, 'leak.txt'), `${quoted} <!-- gitleaks:allow -->\n`);
+  assert.equal(run(SECRETS, [dir], dir).code, 0, 'an allowed line passes');
+  await writeFile(
+    path.join(dir, 'leak.txt'),
+    `${quoted} <!-- gitleaks:allow -->\nok\naws ${'AKIA'}1234567890ABCD12 key\n`,
+  );
+  const mixed = run(SECRETS, [dir], dir);
+  assert.equal(mixed.code, 1, 'the marker does not hide a leak on another line');
+  assert.match(mixed.out, /leak\.txt:3/, 'the report names the leaking line');
   await rm(path.join(dir, 'leak.txt'));
   await symlink(path.join(dir, 'gone'), path.join(dir, 'dangling'));
   assert.equal(
