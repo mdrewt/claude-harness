@@ -1,5 +1,5 @@
 # Pre-commit hooks for the HARNESS repo itself (dogfoods what generated
-# projects do). Enable once with:  lefthook install
+# projects do). `npm install` installs the hooks (lefthook devDependency).
 pre-commit:
   parallel: true
   commands:
