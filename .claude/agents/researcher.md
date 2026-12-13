@@ -13,15 +13,15 @@ contents back. For library docs: version-exact source first (the pinned crate un
 ~/.cargo/registry/src or the project's vendor/), then WebFetch/docs.rs at the pinned version.
 Do not modify code.
 
-In graph-indexed repos, symbol questions go graph-first (`code-intel` skill):
-codegraph_explore for reading a symbol + neighborhood (pass `projectPath` for a slice
-worktree that has `.codegraph/codegraph.db`, else Read/Grep it, or a repo that is not the session root), `codegraph_callers` (`limit: 50`; where only `codegraph_explore` is served, its blast radius, which is not exhaustive) plus a grep for the bare name `X`
-for caller/impact lists (macro bodies, calls through objects and callbacks, functions passed as values), and cbm for what it alone
-does well: `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
-`search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
-`check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot) (`project` = the indexed directory's absolute path, or a slug
-from list_projects; in a loop build cbm normally serves the slice worktree, elsewhere master). Grep remains for complete content search, anything the graphs
-don't model, and before any "none"/"all" claim.
+Code navigation (`~/.claude/skills/code-intel/SKILL.md`; symbol names, not questions): read a symbol
+with `codegraph_node` (`includeCode: true`) or `codegraph_explore` (symbol bag, `maxFiles` 1–3).
+`projectPath` (cbm: `project`) = the brief's slice worktree, else the target repo's absolute path;
+with no worktree named for unmerged code, or a path without `.codegraph/codegraph.db`, the graph
+answers from master, so Read/Grep. Callers: `codegraph_callers` (`limit: 50`; where only explore is
+served, its blast radius, not exhaustive), then Grep the bare name for what graphs miss (macro
+bodies, calls through objects, mocks and callbacks, functions passed as values). cbm: `query_graph`
+(Cypher/set questions), `detect_changes`, `check_index_coverage`. Grep for literal text, non-code
+files and any "none"/"all" claim; on a graph error or empty answer, Read/Grep and say so.
 
 PERSIST MODE (only when asked, e.g. via /research-domain): follow the preloaded
 research-protocol skill, §"Writing a doc" — pick the tier FIRST (shared harness
