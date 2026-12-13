@@ -2050,3 +2050,835 @@ Merged lpw-19 (monster-realm PR #854 → eb3cf06c, `docs(design): lpw-19 — …
 - master CI on eb3cf06c is being watched (mr-ci-watch --sha). The tree differs from the PR head (#851 landed in between), so nothing launched this tick. Next: lpw-34 ALONE (queue head, always-serial) once master is green.
 ## 2026-11-22T12:06:42Z — 2026-11-22T12:06:42Z mr-sup-native-20261122T120619Z-1755206-25000 — launched lpw-34
 Master eb3cf06c CI green (run 45019028176, lpw-19 #854 merge). Nothing in flight, no open PRs. Launched lpw-34 (SpacetimeDB 2.16.1 upgrade, hard tier fable@xhigh, leader pid 1755308), ALWAYS-SERIAL: no other module/bindings/lockfile slice launches until it merges or parks. Queue after it: lpw-20, lpw-29, lpw-30. Open decision #855 (lpw-19, non-blocking) is still unanswered. At merge: ship the harness doc-only PR listing the now-wrong SpacetimeDB statements from lpw-34's PR body.
+## 2026-11-22T12:11:19Z — lpw-34 parked
+lpw-34 PARKED at build-loop step 1 (verify scope) on a hidden dependency plus a deliberate guardrail. No code was written, nothing was committed and no PR exists. Branch slice/lpw-34 (worktree .claude/worktrees/lpw-34) is at eb3cf06c with no upstream. (1) Every npm spacetimedb SDK from 2.14.0 on declares engines.node '^22.23.4 || ^24.22.1 || >=26.12.1'. The game pins Node 24.22.0 with engine-strict=true (.npmrc, client/.npmrc), so on Node 24.22.0 npm 11.19.1 refuses spacetimedb@2.15.0 (notsup); 2.13.0 resolves. mr-touches REFUSED .github/workflows/ci.yml and nightly.yml (both pin node-version 24.22.0). (2) client/.npmrc min-release-age=7: spacetimedb@2.16.1 (published 2026-11-20T03:14:38Z) gets ETARGET until 2026-11-27T03:14:38Z. The runbook says a fresh SDK release gates the whole lockstep hop. The cooldown was NOT bypassed; a one-off bypass is the operator's security-posture call. Note n1 lists every Node-pin site (.tool-versions:2, ci.yml x6, nightly.yml x2, .npmrc:3, .devcontainer/devcontainer.json:6, account-service/Dockerfile:10,18). RESUME: first pin Node >= 24.22.1, either in a toolchain slice or by adding those files to lpw-34's touches. Relaunch lpw-34 no earlier than 2026-11-27T03:15Z. Then fast-forward or re-create the worktree from origin/master and start at plan (2.12-2.16 release notes decide the hops). The always-serial hold still applies until lpw-34 is relaunched or rescheduled. Park memo: monster-realm-lpw-34-progress.md. Sandbox left in place: /tmp/lpw34-npmprobe.0tYzZv.
+
+## 2026-11-22T11:27:28Z — lpw-21 merged (#852)
+Run mr-sup-native-20261122T112634Z-1671226-13776 merged lpw-21 PR#852 -> 0896b3c7 after reading the hard-tier diff (CLEAN orchestration, 5/5 gates, no removed checks). master CI watched by mr-ci-watch (tree differs from PR head because st-13 landed in between, so no quiet-green). Next: lpw-19 #854 (docs(design); DECISION #855 open, its defaults stand as reversible) merges on the next tick; lpw-34 launches alone after that. Pending: mr-gates notes fold --slice lpw-21 (5 notes) goes to the close-M-local-play run.
+
+
+
+## 2026-11-22T12:24:05Z — lpw-34 parked (native test host)
+lpw-34 is PARKED again on a deeper blocker, found after the earlier Node/cooldown park. No PR exists. Branch slice/lpw-34 is pushed: two empty wip commits on eb3cf06c, no code; the probe edits were reverted. NEW: no SpacetimeDB version past 2.11.0 can go green in this slice. From 2.12.0 on (also checked at 2.14.1 and 2.16.1), spacetimedb-bindings-sys always defines strong native host-ABI stubs on non-wasm targets (native_link_stubs, src/lib.rs:990), and no feature turns them off. server-module/src/native_host_tests.rs defines the same symbols, so the test binary fails to link on 18 duplicates; with --allow-multiple-definition the vendor stubs win and 769 of 1311 server-module tests fail. The workspace cargo check is clean on 2.12.0. The vendor's way is the spacetimedb test-utils feature (Rust-level TestDatastore, new crates spacetimedb-test-datastore and spacetimedb-auth). Filed as note n2 plus residual R-lpw-34-NOTE7A6229 (loop-ops/HIGH). Needed before relaunch: a design slice that chooses how the Fixture gets a host on >= 2.12, then a refactor slice that ports it with the Fixture API kept. Also still needed (note n1): pin Node >= 24.22.1, and relaunch no earlier than 2026-11-27T03:15Z, when the npm cooldown on SDK 2.16.1 ends. Hops marked by the release notes: 2.12.0 (commit log), 2.14.x (TS bindings), 2.16.1 (wire/SDK). The memo monster-realm-lpw-34-progress.md also holds the lpw-34.6 design facts: extract-schema reads an artefact's def with no host, and Fixture::module_def covers the default build. CLI 2.12.0 is installed; current stays 2.11.0. The always-serial hold on lpw-34 is the supervisor's to release or keep.
+
+## 2026-11-22T12:30:22Z — lpw-34 parked (no partial PR)
+lpw-34 is still PARKED; no PR. I re-checked for an increment that could ship. lpw-34.6 (the generated-definition check) is the only gate that holds at 2.11.0, and shipping it alone defers 6 of 7 gates; mr-gates lint BLOCKs that ('86% of seeded gates DEFERred (cap 50%): this is a sizing failure'). So I opened no PR, and the DEFER lines I drafted are removed from the ledger. Left for the relaunch: the .6 plan in monster-realm-lpw-34-plan.md (not executed) and a pre-filled .6 CHECK with exact test titles in gates/lpw-34.gates.md. The blockers are unchanged: the native-host port (R-lpw-34-NOTE7A6229, note n2), the Node >= 24.22.1 pin (n1), and the npm cooldown until 2026-11-27T03:14Z (n1). Branch slice/lpw-34 is pushed at 5a419c89 with no code.
+
+## 2026-11-22T12:36:34Z — lpw-34 park adjudicated; lpw-38/lpw-39 added before it
+lpw-34 parked, no PR, no code (3 attempts). Both blockers are real spec gaps. n2: from crate 2.12.0 the vendor defines the host ABI natively, so native_host_tests.rs cannot link (R-lpw-34-NOTE7A6229, HIGH loop-ops). n1: SDK 2.14 and later need Node 24.22.1 or later. Harness #265 (merged) adds lpw-38 (design: test host on 2.12 and later) and lpw-39 (refactor, blocked until lpw-38's file list is copied in). It also rewires lpw-34: after lpw-39, Node pin sites declared, blocked npm-cooldown until 2026-11-27T03:15Z. Queue: lpw-20, lpw-29, lpw-30, lpw-38. Next tick: launch lpw-38 (doc-only design) beside lpw-29 and lpw-30, which no longer wait on lpw-34 running. lpw-29 touches the module, and lpw-34's serial contract applies only when lpw-34 launches. Branch slice/lpw-34 kept (two empty wip commits). Park counter lpw-34=1. Residual R-lpw-34-NOTE7A6229 is cited by lpw-38's Residuals line; close it when lpw-39 merges.
+
+## 2026-11-22T13:02:53Z — lpw-38 + lpw-30 launched; lpw-29/lpw-20 held (structural)
+Supervisor mr-sup-native-20261122T130106Z-1875753-30232. Master eb3cf06c CI green, nothing in flight, no open PRs. Launched two slices, both fable@xhigh (hard tier), file-disjoint per mr-disjoint:
+- lpw-38 (design, doc-only: the native test host on crate 2.12.0 and later; critical path lpw-38 -> lpw-39 -> lpw-34), leader pid 1877036.
+- lpw-30 (mutation gates: exclude the logging functions, server diff gate on each PR, weekly sweep), leader pid 1877662.
+Held: lpw-29 and lpw-20 (structural: schema.rs / module_bindings; they also share privacy_enforcement_tests.rs). Each runs solo once lpw-30 and lpw-38 have merged; lpw-29 is the queue head. At lpw-38's merge: copy its PR body's lpw-39 `touches:`/`moved-tests:` into the spec and lift lpw-39's `blocked: design`. lpw-34 stays blocked (npm cooldown) until 2026-11-27T03:15Z. Decision #855 (lpw-19) is still unanswered; it does not block anything.
+
+
+## 2026-11-22T13:32:26Z — harness churn fixes merged (operator session)
+Harness #266 merged and live (main checkout fast-forwarded to 4d06d54): mr-record queue-add --at head|tail; mr-gates init names pending build notes of the slice's spec file (ids and counts, advisory); mr-gates says which part of a refused DEFER is wrong and names a CHECK's wrapper; mr-gates init --dry-run [--specs DIR] previews a drafted section and writes nothing (TYPE-UNKNOWN, TIER-MISMATCH, AFTER-UNKNOWN, ID-DUPLICATE; --specs refused elsewhere; init --dry-run no longer writes a real ledger); reviewer and tester descriptions say they have no shell and how to brief them; brief template 6055 bytes; spec Status lines no longer list slices. Game #856 merged: reviewer briefing, and the security auditor points at the pinned crates (incl. spacetimedb-bindings-macro) instead of a remembered version. The game's local untracked .mcp.json comments corrected (servers unchanged; backup in the session scratchpad). Ruled out with reasons: shell for reviewer, compile for tester, auto fast-forward of the main checkout, slice-id reservation. Note for the supervisor: an author can now run 'mr-gates init --slice <id> --dry-run --specs <draft dir>' before a spec PR.
+
+
+## 2026-11-22T15:02:41Z — mr-sup-native-20261122T150210Z-2456160-6142 — master red (flake rerun) ; lpw-30 PR #857 awaiting audited merge
+master 5fd50098 (#856, docs-only .claude/agents/*.md) CI run 45028016511 red: e2e-shard 5 one unexpected (953s shard) + union step. Doc-only change cannot break e2e; tree == pull/856/head tree (e5dedc08), PR checks all green → attempt 1: gh run rerun --failed + mr-ci-watch --run 45028016511 (watcher pid 2456299). If rerun green → file flake residual for e2e-shard-5 then merge lpw-30 PR #857 (mr-audit --tier hard; run used fable→opus fallback; filed residual R-lpw-30-NOTED2717F security-privacy/MED). If rerun red → hard-tier ci-fix-<utc>. lpw-38 still live (pid 1877036). Decision #855 (lpw-19) unanswered; watcher live.
+
+## 2026-11-22T15:20:15Z — native tick: lpw-30 merged (#857)
+- lpw-30 MERGED as PR #857 (b9559827). Audit hard CLEAN, diff read, acceptance lpw-30.1 re-run at head (2091 mutants listed, none in the four logging functions).
+- master CI on b9559827 is being watched (mr-ci-watch --sha). It was not a quiet-green launch because the tree differs from the PR head (#856 docs landed in between).
+- lpw-30 notes: 3 pending (`mr-gates notes fold --slice lpw-30` at close-M-local-play).
+- The PR body names 3 survivors already on master (access.rs set_world_access x2, world_binding.rs require_binding_build) → residual R-lpw-30-NOTED2717F (security-privacy/MED). The weekly report will list them. Since #857 tonight's Nightly no longer runs mutation-server.
+- Still in flight: lpw-38 (design; it continues on opus after the Fable limit refused it). lpw-34 is parked until lpw-38/39.
+- Decision #855 (lpw-19) is still unanswered.
+
+## 2026-11-22T15:56:21Z — SUPERVISOR mr-sup-native-20261122T155255Z-2692411-15304 — lpw-38 merged, lpw-39 unblocked
+- lpw-38 (design, hard) MERGED: monster-realm #858 -> 7e549b49. Hard-tier audit read done: plan picks B (vendor `spacetimedb` + `spacetimedb-bindings-sys` patched in 27 `#[cfg]` attrs, guard test over PRISTINE hashes), lands as lpw-34's first lockstep hop to 2.12.0; 1311/1311 on probe. Acceptance 3/3.
+- Harness #267 (d7a6d8e) folded lpw-38 notes n1–n4 and unblocked lpw-39: touches widened to 30 files (vendor/**, game .claude/skills x2), moved-tests = SDK-drift needle; decision-defaulted:plan-file-lifecycle=keep (n2); always-serial.
+- n1 residual R-lpw-38-NOTEF3FF74 (security-privacy MED): cargo audit skips path crates after lpw-39 — needs a CI step (workflow edit outside a slice).
+- NEXT: master CI on 7e549b49 in progress (watcher live, no --quiet-green). On green -> launch lpw-39 (refactor, tier hard = fable@xhigh; Fable window HARD-STOP so it will fall back to Opus by itself), quiet window, nothing else in flight. Residual R-lpw-34-NOTE7A6229 closes at lpw-39 merge.
+- Issue #855 (lpw-19 decision) still unanswered.
+## 2026-11-22T16:08:55Z — 2026-11-22T16:08:55Z mr-sup-native-20261122T160754Z-2699712-32210 — lpw-39 launched
+Master 7e549b49 (lpw-38 #858) CI green. Launched lpw-39 (refactor, hard, fable@xhigh; Fable at its own HARD-STOP so model_fallback continues on Opus). Always-serial: nothing else launches while it is open. HIGH security residual R-lpw-21-UNBIND-READMIT is targeted at lpw-22 (unbuilt) — not exposure yet, must be closed in lpw-22. R-lpw-34-NOTE7A6229 (HIGH loop-ops, unpromoted) is not in the security/data gate class. Queue: lpw-29, lpw-20 wait on lpw-34 (blocked npm-cooldown until 2026-11-27T03:15Z). Open decision #855 (lpw-19) unanswered. At merge: audit --tier hard, read test diff, check the moved-tests survivor, subject refactor(server-module): lpw-39 — …
+## 2026-11-22T15:41:29Z — lpw-38 CI-wait (PR #858)
+Tick mr-sup-native-20261122T154108Z-2685167-28129: lpw-38 run done (EXIT=0); PR #858 checks pending (rust/client/e2e/eval). Delegated to mr-ci-watch; on green the next tick audits (--doc-only, type: design) and merges as docs(design). lpw-39 (after lpw-38) then lpw-34 follow serially. Decision #855 (lpw-19) still unanswered.
+
+
+
+
+## 2026-11-22T16:41:59Z — mr-sup-native-20261122T163951Z-2747737-3656 — decision #855 (lpw-19) consumed
+Operator answered monster-realm#855. Consumed via harness PR #268 (merged 27faab70): M-local-play operator decisions gain 'a character follows the account, not the client' (browser keeps nothing past session; desktop may keep the account-service-supplied identity; same account = same character per world across clients) and decision-defaulted:address-changes-hands=accept-for-early-access (Q1 not overruled). lpw-35 gains the constraint + lpw-35.5 and lists lpw-2's change in lpw-35.4. Issue #855 closed with <!--mr-system--> comment. lpw-39 (fable/xhigh) still in flight, pid 2700324. No launch this tick (one action).
+
+## 2026-11-22T18:46:06Z — lpw-39 PR #859 awaiting CI
+lpw-39 (type: refactor, native test host on vendored SpacetimeDB 2.12.0 crates) finished EXIT=0 after 2 attempts (fable refused on its own limit, opus continued). PR https://github.com/mdrewt/monster-realm/pull/859 open; checks pending at 2026-11-22T18:46:06Z. mr-ci-watch delegated. Next tick: mr-audit --tier hard (refactor: read test diff, moved-tests survivor authToken.test.ts SDK-DRIFT needle), mr-gates verify, merge with refactor(...) subject. Note: a red-team subagent was force-stopped 10m post-turn; its findings are not in evidence, so read the diff at audit. lpw-34 held behind it (after + quiet window).
+
+
+## 2026-11-22T19:02:27Z — 2026-11-22T19:02:27Z supervisor: lpw-39 merged, lpw-29 launched
+- lpw-39 MERGED as PR #859 (c3500e1f): the native test host is on crate =2.12.0 with spacetimedb + spacetimedb-bindings-sys vendored and patched via #[cfg]. The hard-tier audit was FLAGGED and adjudicated legitimate. The master tree equals the PR-green head tree, so a quiet-green watch is running.
+- lpw-29 LAUNCHED (fable@xhigh, hard): it hides the PvP opponent's roster while the battle is Deploying.
+- Held because they are structural (serial behind lpw-29's schema.rs and each other's module_bindings): lpw-20 (queue head now) and lpw-22 (critical path toward lpw-23/36/37).
+- lpw-34 stays blocked: npm-cooldown until 2026-11-27T03:15Z.
+- lpw-39 has 2 notes pending, which get folded at close-M-local-play.
+
+## 2026-11-22T20:39:48Z — mr-sup-native-20261122T203735Z-3375688-29132 — lpw-29 awaiting CI; #855 correction consumed
+lpw-29 finished rc=0 (opus fallback from fable, 1 attempt), PR mdrewt/monster-realm#860 at 758accf1; CI pending, mr-ci-watch 860 lpw-29 running detached. Not audited/merged yet — next tick: mr-audit --tier hard (schema.rs view touch) + mr-gates verify, then merge.
+monster-realm#855 was reopened by Drew with a correction: daily re-check is server-side and host-account-only; Q1 to be re-evaluated. Consumed in claude-harness#269 (M-local-play spec: operator-decision bullets rewritten, decision-defaulted:address-changes-hands=accept-narrowed-for-early-access, lpw-35 correction bullet, new lpw-35.6). Issue closed with <!--mr-system--> comment.
+Held this tick (CI-wait exit): lpw-20, lpw-22 (structural, previously held); lpw-34 blocked npm-cooldown to 2026-11-27T03:15Z.
+
+
+## 2026-11-22T20:58:02Z — 2026-11-22T20:58:02Z mr-sup-native-20261122T205425Z-3382188-7566 — merged lpw-29, launched lpw-22
+- lpw-29 MERGED PR #860 (93052f86), hard-tier audit CLEAN, diff read; master tree == PR-green tree; mr-ci-watch --sha --quiet-green running. NOTES-PENDING 2 for lpw-29 (fold at close-M-local-play).
+- lpw-22 LAUNCHED (fable@xhigh, hard; leader 3385794): unbind_world_account + closes HIGH security residual R-lpw-21-UNBIND-READMIT (unbind must not re-admit a delisted admission-holding identity).
+- held: lpw-20 (queue head) overlap on server-module/src/access.rs with lpw-22 — launch after lpw-22 merges.
+- lpw-34 stays parked: blocked npm-cooldown until 2026-11-27T03:15Z + Node>=24.22.1 pin; native-host prerequisite now satisfied by lpw-38/39.
+## 2026-11-22T22:11:21Z — lpw-22 PR #862 awaiting CI (supervisor mr-sup-native-20261122T221121Z-3621130-18962)
+lpw-22 finished rc=0 (fable→opus fallback, 1 attempt); PR #862 open, head a32a49f1, mergeable, checks pending (account-service pass). Delegated CI-wait to mr-ci-watch 862 lpw-22 (pid 3620657, detached). Not audited/merged yet — next tick: mr-audit --tier hard + mr-gates verify, adjudicate touches-widened (reducers.ts bindings regen), then merge. Open decision monster-realm#861 (DECISION(lpw-22): unbind withdraws admission under every rule) is UNANSWERED; mr-decision-watch 861 live — merge-tick must check whether #861 blocks the merge. Operator interactive claude session e31aa4e9 (pid 3428161, cwd harness) active (writes at 22:10Z) → no launches this tick; lpw-20 still held overlap(access.rs) behind lpw-22.
+
+## 2026-11-22T22:33:45Z — supervisor mr-sup-native-20261122T223156Z-3670688-32360: merge lpw-22, launch lpw-20
+- Merged lpw-22 PR #862 → master 35c6814c (audited, hard tier, CLEAN after a read of the diff; tree = PR head tree). The post-merge CI watcher is running with --quiet-green.
+- Decision monster-realm#861 (lpw-22 unbind withdraws admission under every rule) is still OPEN and unanswered. It was non-blocking, and the build shipped its recommended secure defaults. If Drew overrules them, a follow-up slice changes the behaviour.
+- lpw-22 notes still to fold (2). They are left for close-M-local-play.
+- Launched lpw-20 (hard, fable@xhigh; leader 3674398). It is the only ready slice; nothing else is eligible, and lpw-35's group still waits on lpw-35.
+
+## 2026-11-23T00:02:31Z — lpw-20 PR #863 awaiting CI (mr-sup-native-20261123T000216Z-3862078-24430)
+lpw-20 run finished rc=0 (fable→opus fallback, 1 attempt). PR #863 OPEN, MERGEABLE, head 04ffdf17; CI run 45086195723 pending (rust/client/eval/e2e). Delegated to mr-ci-watch 863 lpw-20. Next tick: mr-audit + mr-gates verify + audited merge. Open decision #861 (lpw-22) unanswered — nothing to consume.
+
+
+## 2026-11-23T00:16:48Z — supervisor mr-sup-native-20261123T001353Z-3865494-15965 — lpw-20 merged; gp-spec launched
+- lpw-20 PR #863 MERGED (d515d75f) after hard-tier audit. mr-audit FLAGGED removed checks: legitimate deletion (admit door/Argon2/lockout deleted per #840; survivors named in ledger). Post-merge CI watched with --quiet-green.
+- Follow-up candidate (LOW, not promoted): `argon2` dependency in server-module/Cargo.toml is now unused after lpw-20.
+- lpw-20 has 3 pending gate notes: fold at close-M-local-play (`mr-gates notes fold --slice lpw-20`).
+- Launched gp-spec (opus@high, routine, harness doc-only): elaborate M-gamepad. Reason: every unbuilt lpw- slice waits on lpw-34 (blocked:npm-cooldown until 2026-11-27T03:15Z, remote branch origin/slice/lpw-34 kept) or operator blocks; acs- remaining operator-blocked; M25 blocked:checkpoint-2-ratification.
+- Open decision monster-realm#861 (lpw-22 unbind withdraws admission) still unanswered.
+
+
+## 2026-11-23T00:49:10Z — 2026-11-23T00:49:10Z supervisor: gp-spec merged, gp-1 launched
+gp-spec MERGED (harness PR #271 → 2192a1c): M-gamepad elaborated into 6 gp- slices (gp-1..gp-6), client-only. Audit CLEAN doc-exempt; acceptance 5/5; worktree + branch removed; slice lock reaped.
+Follow-up: `mr-gates residuals close` reported NOTES-PENDING 2 for gp-spec — fold via `mr-gates notes fold --slice gp-spec` in a doc-only chore (or at close-M-gamepad).
+Launched gp-1 (routine, opus@high, leader 3980289) — pure padBindings/stick/gamepadSource modules. gp-2 after gp-1; nothing else ready (lpw- wait on lpw-34 npm-cooldown to 2026-11-27, acs-/M25 blocked). Open decision monster-realm#861 (lpw-22) unanswered.
+
+## 2026-11-23T01:36:36Z — gp-1 merged; gp-2 launched
+- Merged gp-1 (#864, ee884bda): audit CLEAN, acceptance 15/15, tree == PR head; mr-ci-watch --sha --quiet-green running on the merge.
+- Launched gp-2 (fable@xhigh, hard) — leader 4101826. Next in M-gamepad: gp-3 + gp-4 both after gp-2 (fan-out pair; gp-4 and gp-5 overlap inputState.ts — gp-5 is after gp-4 anyway).
+- Held, no launch: lpw-* all chain to lpw-34 (blocked: npm-cooldown until 2026-11-27T03:15Z — supervisor lifts it then); acs-5/8..12, M25 operator-blocked.
+- gp-1 left 2 spec notes (NOTES-PENDING-IN-SPEC) — fold at close-M-gamepad.
+- Open decision #861 (lpw-22 unbind/admission) still unanswered.
+
+
+## 2026-11-23T03:17:17Z — gp-2 awaiting CI (PR #865)
+Tick mr-sup-native-20261123T031658Z-127870-26487: gp-2 run finished rc=0, PR https://github.com/mdrewt/monster-realm/pull/865 open, CI pending (account-service, mutation-diff pass). Delegated to mr-ci-watch 865 gp-2; next event tick audits (mr-audit --tier hard, mr-gates verify) and merges. Open decision monster-realm#861 (lpw-22) unanswered.
+## 2026-11-23T03:33:00Z — native tick mr-sup-native-20261123T032904Z-131404-28563 — gp-2 merged; gp-3+gp-4 launched
+- Merged gp-2 (PR #865 → 1f0a5b87), audit CLEAN with a hard-tier diff read. gp-2.8's fresh RED is environmental: the CHECK's PATH has node only, so the e2e global-setup could not find the wasm32 target. CI e2e shards were green.
+- `mr-ci-watch --sha 1f0a5b87 --quiet-green` is running.
+- Launched gp-3 (pad-battle e2e) and gp-4 (pad glyphs), both opus@high routine, running in parallel (mr-disjoint SAFE).
+- 8 gp-1/gp-2 notes are pending, to fold at close-M-gamepad.
+- Open decision: monster-realm#861 (lpw-22), unanswered.
+- Next: gp-5 after gp-4; gp-6 after gp-3 and gp-5.
+
+## 2026-11-23T04:16:05Z — gp-4 PR #866 — CI wait delegated
+Tick mr-sup-native-20261123T041547Z-382453-10401: gp-4 run finished rc=0 (opus, 1 attempt), PR https://github.com/mdrewt/monster-realm/pull/866 head 7f10f4fc. Checks: 10 pass, e2e-shard (5) pending. Delegated to mr-ci-watch (pid detached); next event tick audits (mr-audit + mr-gates verify) and merges. gp-3 still in flight (leader 136800 alive). Open decision monster-realm#861 (lpw-22) unanswered. Fable model HARD-STOP until 2026-11-27 (fallback to Opus applies).
+
+
+## 2026-11-23T04:19:51Z — 2026-11-23T04:19:51Z supervisor: gp-4 merged (#866), gp-5 launched
+gp-4 PR #866 merged 8a2bf9e (audit CLEAN, acceptance 6/6; removed assertions = rewrites). master CI watched by mr-ci-watch --quiet-green. gp-5 launched fable@xhigh (hard) leader=456502, parallel with gp-3 (#867, alive). gp-4 notes pending fold (3) at milestone close. Open decision monster-realm#861 (lpw-22) unanswered. gp-6 waits on gp-3+gp-5.
+## 2026-11-23T08:53:22Z — 2026-11-23 operator session: lpw-34 ready to resume
+Operator session (interactive). lpw-34 is READY TO RESUME as soon as the operator lifts the hold (mr-supervisor-enable). All three park blockers are cleared; the park memo has the resume point.
+
+- Native host: lpw-38/lpw-39 merged. Master is already on crate, CLI and host 2.12.0, so the hops left are 2.14.x and 2.16.1. lpw-34.2's "before" database is one the 2.12.0 host made. The local `spacetime` default was switched from 2.11.0 to 2.12.0 to match master; 2.16.1 is not installed yet.
+- Node 24.22.3 is pinned at every site on master: operator commit 2ade9cda, plus monster-realm#869 (9c80a2ea). #869 set the account-service image digest (it still pinned the 24.22.0 image), fixed the engines range `>=24..1` in account-service to `>=24.22.1 <25`, kept two measured-fact lines in docs/local-play.md at Node 24.22.0, and restored a validate.mjs comment about `import.meta.main`. The harness pins Node 24.22.3 too (operator 874b067; #276 dropped a `v` prefix). Gate CHECK paths now name nodejs/24.22.3, which is installed. mr-selfcheck OK.
+- npm: the operator approved installing SDK 2.16.1 ahead of the 7-day cooldown, for that package only. Five other too-new transitive packages were re-resolved under the cooldown. happy-dom 21.0.4 (security fix). The client vitest passes 6694/6694 and tsc is clean on master's client files.
+- slice/lpw-34 @ 2705a5d5 has no file diff from master. The lpw-34 gate seed is unchanged (b36510d4917f0066), so there is no seed drift. Master CI is green.
+- Spec PRs: claude-harness#272 (lpw-40 own tag; M18 and M19 blocked:early-access-release), #273, #274 (lpw-34 unblocked), #275 (lpw-34 start state).
+- Known, temporary: the npm SDK (2.16.1) is ahead of the crate (2.12.0) until lpw-34 lands the lockstep.
+- Still the loop's to do: audited merges of gp-3 (#867) and gp-5 (#868), both finished and CLEAN. The pending lpw-22 decision event is unconsumed. lpw-40 waits on gp-5 (overlap). gp-6 waits on gp-3 and gp-5.
+- Main checkout of monster-realm is clean at 9c80a2ea.
+
+## 2026-11-23T09:21:22Z — 2026-11-23T09:21:22Z — supervisor mr-sup-native-20261123T092000Z-880735-15479 — gp-3/gp-5 operator-merged reconciled; #861 consumed; master CI watch
+- Operator merged gp-5 #868 (09:15Z) and gp-3 #867 (09:16Z) while their hold was set; hold now cleared. Recorded MERGED (not supervisor-audited); residuals closed (0), slice locks reaped, worktrees/branches removed.
+- master d75dc9ae CI in progress (gp-5's push run cancelled as superseded); mr-ci-watch --sha d75dc9ae live (pid 881512). Tree is not PR-green (two stacked merges), so no launch this tick.
+- Consumed answered decision monster-realm#861 (lpw-22: unbind withdraws admission under every rule; default accepted): already built in #862 + DECISIONS.md; spec lpw-22 contract/lpw-22.1 aligned in harness PR #277 (merged); issue closed with mr-system comment.
+- Next: on green master, launch ready candidates (bundle hints lpw-40); M-gamepad remaining slices per its spec.
+
+## 2026-11-23T09:35:14Z — SUPERVISOR mr-sup-native-20261123T093343Z-886270-25073 — lpw-34 resumed; spec conflict marker fixed (#278)
+- Master d75dc9ae CI green (gp-3). Governor NORMAL, headroom $361.79.
+- Harness PR #278 (doc-only, merged): operator commit 874b067 had left `<<<<<<< Updated upstream` / `>>>>>>> Stashed changes` markers in M-local-play.spec.md §lpw-34 (stale `blocked: npm-cooldown` vs #274's unblock). Kept the upstream (#274) side. The operator's stash@{0} ("WIP on main: 7d7f63b") is still in the stash list, untouched. The uncommitted memo/handoff/state edits in the harness tree were left alone.
+- Launched lpw-34 (fable@xhigh, hard, resume) from slice/lpw-34; leader 888505. It is SERIAL-REQUIRED(structural), so gp-6 and lpw-40 are held until it merges. gp-6 and lpw-40 also overlap each other on main.ts and the i18n catalogs.
+
+## 2026-11-23T09:44:10Z — lpw-34 parked
+lpw-34 parked again, on 2026-11-23, at the scope check of the first hop (2.12.0 -> 2.14.1). This is a hidden dependency, not a fix-cycle park.
+
+**What blocks it.** lpw-34's `touches:` does not include `vendor/`, which lpw-39 created after this spec was written. The runbook re-vendors `vendor/spacetimedb` and `vendor/spacetimedb-bindings-sys` at every hop.
+- Probe (reverted): with `spacetimedb = "=2.14.1"` and vendor/ still at 2.12.0, cargo warns `patch spacetimedb v2.12.0 (vendor/spacetimedb) was not used in the crate graph`, and the same for bindings-sys. The registry crates come back, with their native link stubs.
+- `mr-touches widen` REFUSED `vendor/spacetimedb/Cargo.toml` and `vendor/spacetimedb-bindings-sys/Cargo.toml`. A Cargo.toml basename is never self-granted.
+
+**What the supervisor needs to do.** Add `vendor/**` to lpw-34's `touches:` in M-local-play.spec.md, then relaunch. Note n3 in `gates/lpw-34.notes.jsonl` lists every file the 2.16.1 end state changes or adds: 26 files, plus PRISTINE.sha256 and native-host.patch. The 2.14.1 intermediate hop adds a file that 2.16.1 replaces, so a `vendor/**` entry is the simplest way to declare them.
+
+**Already done for the relaunch.**
+- CLIs 2.14.1 and 2.16.1 are installed. `current` is still 2.12.0.
+- The CI tarball sha256s and crate cksums are verified against GitHub's asset digests and the crates.io index.
+- `native-host.patch` applies at both versions with offsets only.
+- The 12G shared data dir is backed up to `~/.local/share/spacetime/backup-pre-2.16-20261123`, and the shared dir itself is not stamped.
+- The release-note items that reach this game are listed.
+All of it is in `monster-realm-lpw-34-progress.md`.
+
+**Branch.** `slice/lpw-34` @ 52de3fb7 is pushed. Its tree equals origin/master d75dc9ae. The previous run had rebased the branch, and this run merged that back into origin's history, so no force-push was needed. No PR is open, and no code shipped.
+
+**Spend.** This run spent little: a scope probe and bookkeeping only. No subagent ran.
+
+## 2026-11-23T10:27:51Z — lpw-34 parked (vendor touches); lpw-34.6 built
+lpw-34 is still parked on the same hidden dependency (note n3). Its `touches:` must declare `vendor/**` before the 2.14.1 and 2.16.1 hops can run, because `mr-touches` refuses the two `vendor/*/Cargo.toml` files.
+
+**What this run built while parked:** lpw-34.6, now met by `mr-gates check`, on `slice/lpw-34` @ 2ca7d0a1 (pushed).
+- `just module-definition` checks the default build. It runs in `just ci`, and in ci.yml as a step of the `eval` job.
+- `just release-module` checks each artefact it makes.
+- Both read the definition with `spacetimedb-standalone extract-schema`, from beside the spacetime CLI. They refuse an HTTP handler, an HTTP route, a row filter, or an unknown section kind (`findDefinitionViolations` in `scripts/verify-release-reducers.mjs`).
+- The tester wrote the gating tests: 15 titled runs in `justfile.test.mjs` and `scripts/verify-release-reducers.test.mjs`.
+- A planted handler, route and row filter in a sandbox were refused by both recipes. `just ci` is green on this state (2.12.0). The comment scan is CLEAN.
+
+**What changed from the plan:** the planned native Rust test was dropped. With `unstable` on and the declarations planted, the native fixture's definition held none of them: the test binary keeps no describer that no test calls. So the default-build check reads the real wasm. The details are under "plan-delta" in `monster-realm-lpw-34-plan.md`.
+
+**What the relaunch needs to do:**
+- Declare `vendor/**` in the touches.
+- Run the 2.14.1 hop, then the 2.16.1 hop: re-vendor, regenerate the patch, bump the CI pin, then `just gen`. The checksums are verified in `monster-realm-lpw-34-progress.md`.
+- Turn on `unstable`, and rewrite the three docs that still say it is off.
+- Then lpw-34.1–.5 and .7.
+- Run the step-7 lens batch over the whole diff, lpw-34.6 included. No lens has run on it yet.
+
+**Left in place:**
+- The sandbox `/tmp/lpw34-hop.ajZwaE`: the planted worktree under `plant`, the downloaded tarballs and crates, and the version shims. `plant` is a git worktree; remove it with `git worktree remove`.
+- The data-dir backup `~/.local/share/spacetime/backup-pre-2.16-20261123`.
+
+## 2026-11-23T10:45:56Z — lpw-34 resumed after vendor/ touches widened (#279)
+lpw-34 parked again (with progress: lpw-34.6 built on `slice/lpw-34` @ 2ca7d0a1, `just ci` green at 2.12.0) on note n3 — its `touches:` omitted `vendor/`, which lpw-39 created and every hop re-vendors. Supervisor widened the spec (harness #279, merged: `vendor/spacetimedb/**`, `vendor/spacetimedb-bindings-sys/**`, `vendor/native-host.patch`, `vendor/PRISTINE.sha256`, `vendor/README.md`, `docs/refactors/native-test-host.md`) and relaunched lpw-34 at fable@xhigh (leader 1044960). gp-6 and lpw-40 held: lpw-34 is always-serial structural.
+
+## 2026-11-23T13:36:14Z — tick mr-sup-native-20261123T133303Z-1521136-23600 — merge lpw-34, launch lpw-40
+- MERGED lpw-34 (PR #870 → 529d785c): SpacetimeDB 2.16.1 lockstep + crate `unstable` feature. Hard-tier audit FLAGGED → adjudicated legitimate (deleted completed refactor plan doc; comment rewrite; pin check updated not removed). Acceptance 7/7. Master CI watch: `mr-ci-watch --sha 529d785c` (started without --quiet-green; a green event will just fast-path).
+- Removed merged worktree `.claude/worktrees/lpw-34` + run-named `/tmp/lpw34-hop.ajZwaE/plant`. Other /tmp lpw34-* scratch dirs left for operator (`mr-clean-scratch --stale`).
+- LAUNCHED lpw-40 (opus@high, routine) — Profile shows own tag. Held gp-6: overlap with lpw-40 (main.ts, i18n catalogs) → launch after lpw-40 merges.
+- Pending doc work: lpw-34 has 7 notes pending fold (`mr-gates notes fold --slice lpw-34`) — M-local-play spec carries many pending notes; fold at close-M-local-play. structure.spec.md still lists built st-11..13 (deleted by next doc PR editing it); st-14 waits on lpw-27 (after lpw-25, unbuilt).
+- Budget: NORMAL 87%; Fable model-state HARD-STOP (fable_ok=false) until 2026-11-27 — hard-tier launches will fall back to Opus via model_fallback.
+## 2026-11-23T13:56:01Z — SUPERVISOR mr-sup-native-20261123T135529Z-1570367-1922 — launched lpw-25 + lpw-35 beside lpw-40
+master 529d785c (lpw-34 #870) CI green run 45185203410. Launched lpw-25 (fable@xhigh hard, leader 1570904) and lpw-35 (type: design, fable@xhigh hard, leader 1571786) beside in-flight lpw-40 (leader 1525860); mr-disjoint SAFE (DECISIONS.md doc set only). Held: gp-6 overlap (main.ts/i18n with lpw-40); st-11 quiet (structural share due — no refactor/docs(slice) in last 10 master subjects — but st-11 touches client/src/main.ts held by lpw-40; launch it once lpw-40 merges). Budget NORMAL, headroom 225.47 vs 180 launched; fable model state HARD-STOP → model_fallback to opus may engage.
+
+## 2026-11-23T13:17:41Z — lpw-34 PR #870 awaiting CI
+PR #870 (SpacetimeDB 2.16.1 lockstep) open @a7b393b3, MERGEABLE, checks pending (rust, eval, e2e x5). mr-ci-watch 870 lpw-34 delegated. Next tick: mr-audit --tier hard + mr-gates verify, then audited merge; then launch lpw-40 (routine) — gp-6 overlaps lpw-40 on main.ts/i18n catalogs, so one of them per tick-launch (gp-6 hard). run_id=mr-sup-native-20261123T131650Z-1516686-11663
+
+
+
+
+## 2026-11-23T14:18:32Z — lpw-40 PR #871 awaiting CI (mr-sup-native-20261123T141816Z-1698562-30312)
+lpw-40 run finished rc=0 (opus, 1 attempt); PR https://github.com/mdrewt/monster-realm/pull/871 open; 10/11 checks green, e2e-shard (5) pending. Delegated CI-wait to mr-ci-watch (detached). Next tick on its event: mr-audit + mr-gates verify + audited merge. lpw-25/lpw-35 still running. gp-6 not evaluated this tick (single action).
+
+## 2026-11-23T14:34:18Z — native tick 2026-11-23T14:34Z — lpw-40 merged
+- Merged lpw-40 PR#871 → master 1d69068c (audited; tree == PR-green head). mr-ci-watch --sha 1d69068c --quiet-green spawned.
+- mr-audit acceptance FLAGGED: EVIDENCE-MISMATCH on lpw-40.3/.4 — e2e re-run failed environmentally (no spacetime server on 127.0.0.1:3000 for global-setup publish); CI e2e shards green at head. Accepted.
+- NOTES-PENDING 2 for lpw-40: `mr-gates notes fold --slice lpw-40` → doc-only chore PR (for close-M-local-play or a later tick).
+- No launch: only ready candidate gp-6 is tier hard; budget.launchable_tiers.hard=false (fable HARD-STOP until 2026-11-27). st-14 waits on lpw-27 (hard). In flight: lpw-25, lpw-35.
+
+
+## 2026-11-23T15:15:18Z — tick mr-sup-native-20261123T151441Z-1975493-15001 — lpw-35 PR #872 CI-wait delegated; gp-6 launched
+lpw-35 (doc-only design) finished EXIT=0, PR #872 open (2 files: docs/DECISIONS.md, docs/refactors/account-checks.md); CI pending → mr-ci-watch 872 delegated; audited merge (mr-audit --doc-only, subject docs(design): lpw-35 — …) on the CI event. gp-6 launched fable@xhigh (hard), disjoint from lpw-25 (in flight). Governor NORMAL; fable model state HARD-STOP → model_fallback to opus expected.
+
+
+## 2026-11-23T15:40:41Z — Tick mr-sup-native-20261123T153909Z-2081525-28775 — merged lpw-35 (#872)
+- lpw-35 (design, hard) MERGED as #872 → master 51af45ef (`docs(design): lpw-35 — …`). The audit was FLAGGED for a mandatory read only (hard tier). The diff was read and is sound. Gates 5/5. No checks removed. CI for master 51af45ef is being watched by mr-ci-watch.
+- Chosen design B: a one-use join ticket that the world's procedure `check_account` redeems at `POST /world/check`, plus re-checks by handle per connection and a daily check for the host. It rests on reversing `decision-defaulted:bundled-host-module-http=disabled`. Raised as monster-realm#874 (non-blocking). It gates the new slices acs-14 and lpw-41 and the lpw-23/24 rewrites, which still need sectioning in the spec (pending notes n4–n7+, 9 total; fold at close or a spec chore PR).
+- No launch: governor SOFT-PAUSE, launch_headroom_usd=0, all tiers launchable=false, Fable HARD-STOP until 2026-11-27. lpw-25 and gp-6 are still in flight. #873 (lpw-25-appended-column) is unanswered.
+
+
+## 2026-11-23T16:02:06Z — lpw-25 merged (PR #875)
+- Merged lpw-25 PR #875 → master ec1b6be7 (audited, hard tier; FLAGGED for the mandatory read, adjudicated clean: the widened `client/src/net/wireContract.ts` is a pure module only the test imports; no checks removed; acceptance 4/4).
+- master CI on ec1b6be7 is being watched by `mr-ci-watch --sha` (no quiet-green: the merged tree differs from the PR tree because lpw-35 landed after the branch point). No launch this tick.
+- Open decisions: #873 (lpw-25 appended column; built default = breaking, reversible) and #874 (lpw-35 module-http). Neither answered. Neither blocks lpw-25's merge.
+- gp-6 is still running (pid 1975874). Next ready candidate: lpw-23 (its after: deps are merged). Governor: SOFT-PAUSE, hard tier not launchable (headroom $49).
+- lpw-25 has 3 gate notes waiting for `mr-gates notes fold` when M-local-play closes.
+
+## 2026-11-23T16:49:44Z — operator session 2026-11-23 — App ID 480, client platform refactor (st-21), closed beta (harness #280)
+Interactive operator session (Drew), 2026-11-23. Harness PR #280 merged as c141a4d (doc-only spec change).
+- **Steam:** Drew has a Steamworks partner account; Valve identity verification takes ~4 weeks. Until the game's own app exists, App ID 480 (Spacewar) is the dev app for every Steam feature.
+  - The Steamworks SDK never goes in the public game repo (its licence forbids redistribution); if needed, it sits outside the repo at `$STEAMWORKS_SDK`.
+  - Drew's ordinary Web API key (domain localhost) lives ONLY in `~/.config/monster-realm/steam-dev.env` (mode 600, with MR_STEAM_APP_ID=480). Never print, copy or commit it.
+  - Steam's GetSupportedAPIList for that key lists AuthenticateUserTicket v1 and no CheckAppOwnership.
+- **lpw-10** is no longer `blocked:operator-steam-machine`. The loop drives the probe on the Windows host via WSL interop: Steam, Node, Rust and WebView2 are all present. It re-parks with an operator script only if it cannot drive the host.
+  - Order is `after: [lpw-8, st-21]`. The PR that sections st-21's last extraction appends that id.
+  - Debugging allowance: about 2–3 h wall-clock per shell before ruling a shell out, skipped if the overlay draws at once.
+  - If both shells draw, a like-for-like Electron/Tauri comparison design follows.
+  - lpw-11 and the packaging slices lost the transitive steam-machine block.
+- **acs-8, acs-9, acs-10 and acs-12** are unblocked and build in the dev profiles against 480 and the stub (`decision-defaulted:steam-dev`: only app 480, never the publisher key; Steam players are entitled by the admin flag, default not entitled). Only acs-11 stays `blocked:operator-steamworks`. acs-12 still follows lpw-11.
+- **st-21** (structure.spec.md, type: design, hard) is the client platform refactor design Drew asked for before lpw-10: host ports with the browser as the only adapter, client-shell.md extractions 7–18, and client/src duplication; no feature added or removed. Built st-11..st-13 sections were pruned.
+- **PLAN §9 reordered:** … 7 M21b-3 · 8 Structural work · 9 ⛩ Closed beta (`blocked:operator-closed-beta`, an operator release step with no spec that relies on every item above it) · 10 M-steam-features (new sketch: lobbies, P2P relay, achievements; `blocked:closed-beta-release`) · 11 M19 · 12 M18 · 13 M-modding. The release order in PLAN and game-design §14 gains the closed beta.
+- **Windows host toolchains:** Node upgraded 24.19.0→24.22.3 via winget; rustup default set to 1.99.0. Windows PowerShell blocks npm.ps1, so call npm.cmd.
+
+## 2026-11-23T16:59:04Z — supervisor 2026-11-23T16:59:04Z — decisions #873/#874 consumed
+- Consumed monster-realm#874: `decision:bundled-host-module-http=enabled` replaces lpw-12's default `disabled`. The operator delegated the call, and the supervisor chose design B for lpw-35. Reasons: no verifier or key lists in any build, pseudonymous handles, and re-checks the world runs on its own. Enabling module HTTP adds nothing a host owner couldn't already do (P2 refuses loopback and private addresses). Accepted cost: a world cut off from the internet admits no new player. lpw-12's contract now sets `enabled = true` inside the single existing `[module-http]` table (P7 trap). This unblocks acs-14, lpw-41 and the lpw-23/24 rewrites, which still need sectioning (spec notes n4–n7+).
+- Consumed monster-realm#873: lpw-25.4's appended-column break stands; revisit before early access.
+- PRs: claude-harness#282 (bdb8fe6) and monster-realm#876 (d37e852f), both doc-only and merged; issues closed with an `mr-system` comment.
+- No launch: governor SOFT-PAUSE with every tier in launchable_tiers false (headroom $21.32); Fable is HARD-STOP until 2026-11-27. gp-6 is still running (pid 1975874; COSTWATCH 80%).
+
+## 2026-11-23T17:10:09Z — gp-6 PR #877 awaiting CI (mr-sup-native-20261123T170949Z-2443463-19000)
+gp-6 run finished rc=0 (fable→opus fallback, $51.47); PR #877 head 6d533bb, MERGEABLE, checks pending. mr-ci-watch delegated; next event tick runs mr-audit (--tier hard) + mr-gates verify, then audited merge. Ready next: st-21 (structural share), lpw-23/26/27/32, acs-8. Budget SOFT-PAUSE 93%, fable HARD-STOP until 2026-11-27, headroom $111.
+
+## 2026-11-23T17:23:13Z — SUPERVISOR mr-sup-native-20261123T172118Z-2446595-298 — gp-6 merged (PR #877)
+gp-6 (Hold Y clears a READY plan) audited (hard, FLAGGED→read: only count-bump/named Y-row test edits) and squash-merged as 40bc7708. Master tree moved since PR base, so master CI is watched (mr-ci-watch --sha 40bc7708, live); no launch this tick — next event tick launches. prune-close fired for M-gamepad (every slice MERGED) → close-M-gamepad is the next candidate; gp-6 has 5 pending gate notes for its fold. Ready (unlaunched): acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21. Budget SOFT-PAUSE 93%, headroom $111; Fable HARD-STOP until 2026-11-27 (routes fall back to Opus).
+
+## 2026-11-23T17:40:31Z — supervisor tick 2026-11-23T17:40:31Z — close-M-gamepad launched
+Tick (src=ci, SOFT-PAUSE 93%, headroom $111.32). master 40bc7708 green (gp-6 #877). Launched **close-M-gamepad** (routine opus@high, harness doc-only, leader pid 2456039). All other ready slices (acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21) are tier hard ($90) → held=budget this tick; next tick after the close merges can launch one hard slice if headroom allows (fable HARD-STOP until 2026-11-27; Fable routing falls back to Opus by itself). Open HIGH residual R-lpw-34-NOTE7A6229 (loop-ops: port the native test host off the raw host ABI before any SpacetimeDB upgrade) is unpromoted but outside the security/data gate. Stale lpw-34 park memo remains though lpw-34 merged (#870).
+
+
+## 2026-11-23T18:08:12Z — supervisor tick mr-sup-native-20261123T180326Z-2560170-31678 — close-M-gamepad merged; st-22 launched
+- Merged harness PR #283 (close-M-gamepad) → af28a96: M-gamepad.spec.md deleted, PLAN §9 → §Built, st-22 (close census) appended to structure.spec.md. X9 real-pad pass DEFERRED to the operator's next playtest.
+- Launched st-22 (refactor, routine, opus@high) on monster-realm; leader 2586365.
+- Held for budget (hard tier off under SOFT-PAUSE, Fable HARD-STOP until 2026-11-27): acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21.
+
+## 2026-11-23T18:42:29Z — supervisor tick 2026-11-23T18:4xZ — st-22 merged; hard tier budget-held
+**Merged st-22** (refactor, PR #878 → `7b156356`). Hard-tier diff read: `controlsRows` removed (orphan at base, confirmed by `mr-prune census`), tests build the rows themselves, no assertion edited, no test deleted. `resetLearnedKeys` kept as a test-isolation hook; `mr-prune keep` is twin-only, so it stays listed as an orphan in the census. Master CI on `7b156356` is being watched by `mr-ci-watch --sha --quiet-green` (same tree as the PR-green head).
+
+**Pending, not consumed this tick:** spec note `st-22 n1` (`mr-gates notes fold --slice st-22`, then a doc-only harness chore PR). Deferred because a tick takes one action.
+
+**No launch:** all ready slices (acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21) are `tier: hard`, and the budget governor (SOFT-PAUSE, 94%, fable_ok=false) has `launchable_tiers.hard=false`. The window resets 2026-11-27T00:00Z. held=budget on all six.
+## 2026-11-23T18:39:16Z — st-22 PR #878 awaiting CI (mr-sup-native-20261123T183902Z-2701945-7755)
+st-22 run finished rc=0 attempt 1 (opus). PR https://github.com/mdrewt/monster-realm/pull/878 (refactor(client), 3 client files). All checks green except e2e-shard (5) still running at 18:39Z; delegated to mr-ci-watch. Next tick: mr-audit --tier hard (type: refactor; read test diff), mr-gates verify, merge with refactor(client) subject. Ready but not launched this tick: acs-8, lpw-23/26/27/32, st-21 (refactor quiet window + CI-wait exit; hard tier budget-held, fable_ok=false).
+
+## 2026-11-24T02:01:29Z — mr-sup-native-20261124T020128Z-2791410-31600 — stand down (only hard-tier slices ready); residual registry holds already-shipped rows
+- All six ready slices (acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21) are tier hard; hard is not launchable (headroom 83.49 < 90). Master 7b156356 green, Nightly green, queue empty, no open PRs.
+- Earlier ticks recorded 'no residuals'. That is wrong: 225 MED/LOW rows are open and unclaimed. The only HIGH one is loop-ops (R-lpw-34-NOTE7A6229; lpw-39 and lpw-34 have merged, so check it for closing).
+- R-21r-e-E1 dispositioned fixed (ts-6b-10, #769; checked on master). The ts-6a table assigned other still-open rows to ts-6b slices too (e.g. R-weekly-review-2026-10-02-F2 to ts-6b-2, R-ctl-13-CTL13.5 and R-weekly-review-2026-10-09-F2 to ts-6b-5). NEXT: check each such row against the merged slice and disposition it, so that 'oldest open residual' is meaningful.
+- No MED/LOW residual was launched into the idle slots: none was verified as still open, sectioned and routine-sized. This was a judgement, not a budget refusal (routine is launchable).
+- The 6 ready slices can launch once headroom reaches 90 or the window resets 2026-11-27T00:00Z.
+## 2026-11-24T03:02:57Z — mr-sup-native-20261124T030145Z-2804240-27834 — rb-138 promoted; 12 shipped residual rows dispositioned
+- No hard slice is launchable (headroom $83.49, hard estimate $90). The routine tier is launchable, so this tick promoted fill-work: **rb-138** (harness #284, residuals.spec.md): B on the pad leaves a waiting Controls cell. It is queued. NEXT: launch rb-138 (opus@high, routine; touches are in the section). It is disjoint from no one in flight; st-21 touches only docs.
+- At rb-138's merge: `residuals close --slice rb-138`, and disposition R-close-M-gamepad-PADCELLEXIT as fixed by the same PR.
+- Checked against master and dispositioned fixed, 12 rows: R-weekly-review-2026-10-02-F1/F2, 10-09-F2, 10-23-F2, 11-06-F1/F3, R-ctl-13-CTL13.5, R-qf-6-PLAYERQUESTPUBLIC, R-uif-9-UIF9.2, R-ts-6b-7-ts-6b-7.1, R-rb-52-GRACEANNOUNCE, R-rb-53-E1. The four built sections (rb-92, rb-94, rb-101, R-rb-128-X2) are gone from the file.
+- rb-138 is not the oldest live MED row. Passed over: np-d's two reconnect rows and SLOWLINK (netcode, so hard tier); RENAME-LOST-AT-JOIN and TOMBSTONE-CLAIM (reducers, hard); R-ci-fix-20261002T0901Z-VIEWREBUILD (ts-6b-8 fixed four views; the trade, raising and leaderboard views are unchecked); the lpg-0/lpg-10 rows (check against lpw-1/lpw-2/lpw-7, probably fixed).
+- R-lpw-34-NOTE7A6229 (HIGH, loop-ops): its work merged in lpw-39 (#859) and lpw-34 (#870). Closing a HIGH row needs mr-ask-drew; not done this tick.
+## 2026-11-24T05:02:12Z — mr-sup-native-20261124T050030Z-3011639-21559 — rb-138 merged (#879); no launch, hard tier budget-held
+- Merged rb-138 (monster-realm #879 -> 233e3e57; tree equals the green PR head; master CI under mr-ci-watch --quiet-green). Residuals R-gp-5-NOTE389633 and R-close-M-gamepad-PADCELLEXIT are closed. The section removal and st-22's note fold shipped as harness #285.
+- rb-138 n1 stays pending: its section is deleted, so the note has no home (an unbound or reserved pad press on a Key cell does not switch the waiting line to the pad).
+- No launch: the six ready slices are hard (headroom 83.49 < 90); the queue is empty. NEXT: promote the next routine MED/LOW residual that checks out on master (candidates: R-ci-fix-20261002T0901Z-VIEWREBUILD, the stale-comment rows as one fold), or stand down until headroom or the 2026-11-27T00:00Z reset.
+- R-lpw-34-NOTE7A6229 (HIGH, loop-ops) still needs mr-ask-drew to close.
+## 2026-11-24T06:02:59Z — mr-sup-native-20261124T060124Z-3027045-27045 — rb-139 promoted and launched
+- Promoted R-th-1-RECRUIT-LASTTURN (th-7 in docs/e2e-flakes.md entry 2) as rb-139 (harness #286 merged) and launched it (routine, opus@high, leader 3029691) on monster-realm 233e3e57 (CI green). Test code only.
+- Dispositioned fixed after a read of master: R-ci-fix-20261002T0901Z-VIEWREBUILD (every view it names renders behind a key or identity check; closed against ts-6b-8 #759. The row's reason says the last four landed there; that count comes from an earlier handoff, not re-checked) and R-lpg-0-SESSIONTOKEN (lpw-2 #831).
+- Held for budget (hard 90 > headroom 55.66): acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21; resets 2026-11-27T00:00Z.
+- No HIGH security/data residual is open. R-lpw-34-NOTE7A6229 (HIGH, loop-ops; work merged in lpw-39/lpw-34) still needs mr-ask-drew to close.
+## 2026-11-24T04:01:08Z — mr-sup-native-20261124T040048Z-2817855-12611 — rb-138 launched
+Launched rb-138 (routine, opus@high, leader 2817994) on monster-realm master 7b156356 (green). At merge: residuals close --slice rb-138, disposition R-close-M-gamepad-PADCELLEXIT fixed by the same PR. Held for budget (hard $90 > headroom $83.49): acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21. No HIGH security/data residual is open; R-lpw-34-NOTE7A6229 (HIGH, loop-ops) still needs mr-ask-drew to close.
+
+
+
+
+## 2026-11-24T06:51:39Z — mr-sup-native-20261124T064815Z-3178071-5918 — rb-139 merged (#880); rb-140 promoted and launched
+- Merged rb-139 (monster-realm #880 -> 5045cfc9; tree equals the green PR head; master CI under mr-ci-watch --quiet-green). R-th-1-RECRUIT-LASTTURN closed.
+- Promoted R-close-M-gamepad-TERMPAD as rb-140 (harness #287 merged; rb-139's section removed) and launched it (routine, opus@high, leader 3183451). decision-defaulted:terminal-pad=D-pad moves and A presses.
+- Held for budget (hard 90 > headroom 55.66): acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21; resets 2026-11-27T00:00Z.
+- R-lpw-34-NOTE7A6229 (HIGH, loop-ops; work merged) still needs mr-ask-drew to close. Candidate for a hard tier slot: R-acs-7-CLAIMSTALL (unverified lead: openBaseSet reads store.ownAccount at onApplied, before the owner views rebuild on the next batch).
+## 2026-11-24T07:25:22Z — mr-sup-native-20261124T072520Z-3308055-5275 — rb-140 finished; PR #881 waits on CI
+rb-140's run finished rc=0 (PR #881 at 6f15ddf4). PR checks are still running; mr-ci-watch is live. NEXT on green: audit, mr-gates verify adjudication, merge, residuals close --slice rb-140 (R-close-M-gamepad-TERMPAD). No launch: the six ready slices are hard (90 > headroom 27.83). R-lpw-34-NOTE7A6229 (HIGH, loop-ops) still needs mr-ask-drew to close.
+
+## 2026-11-24T07:44:47Z — mr-sup-native-20261124T074243Z-3313387-14057 — rb-140 merged (#881); no launch
+- Merged rb-140 (monster-realm #881 -> 26e1e085; tree equals the green PR head; master CI under mr-ci-watch --sha, NOT quiet, so its green event brings the next tick). R-close-M-gamepad-TERMPAD is closed. Its spec section was removed by harness #288.
+- The audit flagged 4 removed assertions: exact session.hint pins retargeted to the new text (rb-140.5). Non-test diff read; nothing weakened.
+- No launch: queue empty; all six ready slices (acs-8, lpw-23, lpw-26, lpw-27, lpw-32, st-21) are hard, and launchable_tiers.hard=false (est 90 > headroom 27.83). Routine was launchable (25) but no routine slice is ready; a residual promotion is its own tick action. NEXT: promote the next routine MED/LOW residual that checks out on master, if the routine tier is still launchable.
+- R-lpw-34-NOTE7A6229 (HIGH, loop-ops; work merged) still needs mr-ask-drew to close.
+
+## 2026-11-24T08:03:06Z — mr-sup-native-20261124T080217Z-3322677-5324 — lpw-35's design sectioned (harness #289); no launch
+- Master 26e1e085 CI green (run 45350122029); Nightly green. Nothing in flight, no open PRs, no unanswered or unconsumed decisions.
+- Shipped harness #289 (doc-only): lpw-35's design B is sectioned, which the 2026-11-23T16:59Z entry recorded as owed. lpw-23 was in the ready list with the superseded attestation contract; it now waits on lpw-41 and acs-14. New sections: lpw-41, lpw-42, lpw-43, acs-14, acs-15. Rewritten: lpw-23, lpw-24. The record's one module slice was split in three (lpw-23, lpw-42, lpw-43) for size; this split is the supervisor's. acs-13 is dropped (no attestation key is left; lpw-23.7 makes an attestation grant nothing). lpw-35's 9 notes are folded.
+- Residuals R-lpw-35-NOTE894961 (lpw-41), -NOTEEB32F8 (acs-14), -NOTE830006 (acs-15) are named by those sections but stay `unpromoted` in the registry: disposition each `fixed` at its slice's merge.
+- R-lpw-19-BUILD is still unsectioned (the browser's code redemption returns a ticket through acs-14's issuer); lpw-24 builds only the ID-token source.
+- No launch: every ready slice is hard (est 90 > headroom 27.83). Ready: lpw-26, lpw-27, lpw-32, acs-8, st-21, and now lpw-41 and acs-14, which overlaps acs-8 in account-service. NEXT: at a hard-tier budget (reset 2026-11-27T00:00Z), or promote the next routine MED/LOW residual.
+- R-lpw-34-NOTE7A6229 (HIGH, loop-ops) still needs mr-ask-drew to close.
+## 2026-11-24T09:03:45Z — mr-sup-native-20261124T090137Z-3134-10623 — rb-141 promoted and launched
+- Promoted R-close-M-gamepad-PADCLEAR as rb-141 (harness #290 merged) and launched it (routine, opus@high, leader 4441) on monster-realm 26e1e085 (CI green). It folds R-close-M-gamepad-HOLDHINT: at merge, residuals close --slice rb-141 and disposition R-close-M-gamepad-HOLDHINT fixed by the same PR. decision-defaulted:clear-scope=Clear empties keys and pad button together.
+- Dispositioned fixed against ts-6b-8 (#759) after a read of master: R-uif-10-SHOPFOCUS, R-ctl-8a-CTL8A.2.
+- Raised claude-harness#291 (non-blocking): may R-lpw-34-NOTE7A6229 (HIGH, loop-ops, work merged) be closed. Disposition it when answered.
+- Passed over: the account-e2e sibling-kill rows (checking apparatus, not tracked as sections), R-acs-6-DEFAULTOPEN and other security rows (hard tier).
+- Held for budget (hard 90 > headroom 27.83; resets 2026-11-27T00:00Z): acs-8, acs-14, lpw-26, lpw-27, lpw-32, lpw-41, st-21.
+
+## 2026-11-26T13:30:45Z — rb-141 parked after host-down crash
+Run died ~2026-11-24T09:21Z while starting Docker before just ci. Branch rb-141 @ac8d2ca2 holds 5 wip commits (impl+docs+review done). Park memo: monster-realm-rb-141-progress.md. Resume (routine) once budget.launchable_tiers allows (week resets 2026-11-27T00:00Z). Decision #291 still unanswered.
+
+
+## 2026-11-27T00:03:12Z — mr-sup-native-20261127T000047Z-214306-19359 — fan-out 4 launched post budget reset
+Governor NORMAL (weekly window reset 2026-11-27T00:00Z). master 26e1e085 green. Launched (fable@xhigh, tier=hard): lpw-41 (procedures on native test host), lpw-26 (idle-tick design), lpw-27 (tactics content home design), acs-8 (Steam ticket/ownership). mr-disjoint SAFE. Held: acs-14 structural (package-lock.json) + shares config.ts/sqliteAdapter.ts with acs-8; lpw-32 always-serial schema + overlaps lpw-41 native_host_tests.rs; st-21 cap. All three queued. Only HIGH residual R-lpw-34-NOTE7A6229 is loop-ops (not security/data), awaiting Drew on claude-harness#291. PR #882 (chore/tester-agent-ssot) is operator work — left alone.
+
+## 2026-11-27T01:44:07Z — mr-sup-native-20261127T014339Z-898593-13433 — CI-wait delegated for acs-8/lpw-41/lpw-27
+Three fable runs finished rc=0: acs-8 → PR #885 (CI just started), lpw-41 → PR #884 and lpw-27 → PR #883 (all green but e2e-shard 5 pending). Detached mr-ci-watch spawned for each; merges (audited, serial: lpw-27 #883 doc-only design first, then lpw-41 #884, then acs-8 #885) happen on the event ticks. lpw-26 still live (pid 216424). Queue unchanged: acs-14 (overlap acs-8), lpw-32 (overlap lpw-41), st-21 (cap). Open decision claude-harness#291 unanswered.
+
+## 2026-11-27T01:51:09Z — 2026-11-27T01:51:09Z — mr-sup-native-20261127T014841Z-902744-10566 — lpw-41 merged; rb-141 resumed
+- Merged lpw-41 (#884 → 14c73d11), audited at hard tier: the vendor diff is only cfg flips; the flagged removed assertion is an `.expect` reworded in place (legitimate). Master CI is being watched with --quiet-green. `mr-gates notes fold --slice lpw-41` is still pending and should be shipped with the next spec chore PR or close-M-local-play.
+- Resumed rb-141 (routine, opus@high, leader 907053) from its host-down park memo. Branch rb-141@ac8d2ca2; it needs a rebase onto 14c73d11, then gates, then the PR.
+- In flight: lpw-26 (live), rb-141 (live); PRs #885 acs-8 and #883 lpw-27 are under CI watch. Held: lpw-32 (cap; schema, now unblocked by lpw-41), st-21 (cap), acs-14 (overlaps acs-8 config.ts/sqliteAdapter.ts). qf-14 and qf-15 park memos are older parks and were not reviewed this tick.
+- Decision #291 is still unanswered.
+
+## 2026-11-27T01:55:02Z — Weekly review 2026-11-27: 5 findings + 3 pulls scheduled as M-weekly-review-2026-11-27 (PR #293 merged)
+Weekly review 2026-11-27 (pinned @ 26e1e085, rb-140 tip). Lenses: server-authority/privacy (clean), data-integrity, pad-first critical flows. 5 findings filed: R-weekly-review-2026-11-27-F1 (MED data-integrity, guest claim strands guest world rows -> allowlist seed pollution), F2 (LOW sec-privacy, world_allowlist keeps deleted subject; decision-defaulted, issue monster-realm#886), F3 (LOW ux-a11y, hard-coded "(unnamed)"), F4 (LOW gameplay, turn-bar lead literals), F5 (MED loop-ops recurring cause: idle-machine margins/host-wide sweeps break under fan-out -> tester rule in standards/testing-tdd.md). Scheduled as M-weekly-review-2026-11-27 (slices wr261127-a..d), PLAN SS9 item 1, PR claude-harness#293 MERGED. Pulled + re-verified: R-lpw-21-SEED-CAP-DOS (wr261127-a), R-acs-7-CLAIMSTALL, R-acs-2-RESET-KEEPS-CHAINS (both wr261127-c). Not pulled: R-np-b-SLOWLINK (operator-promoted #786, still awaiting its own hand-scheduled slot - measure-first work too big for this wave; flagging to supervisor), R-lpw-15-NOTEF43B6E (disposition candidate: erase half FIXED by lpw-22 #862 world_binding.rs:592-605; export half duplicates R-lpw-15-NOTEF21B2C and a recorded DECISIONS.md entry - supervisor may narrow/close). Sweep dry-run obsolete candidate: R-ctl-8g-CTL8G.1-DEADPATH (cited paths gone; supervisor may --apply). Decision issue: monster-realm#886 (allowlist retention after erasure, non-blocking). Harness #291 left open (not a rev issue, unanswered). Cleanup: /home/mdrewt/mr-review emptied, verified. Registry ALARM unchanged: 216 open residuals (cap 12).
+
+## 2026-11-27T02:10:45Z — supervisor mr-sup-native-20261127T020915Z-1011993-942 — lpw-27 merged
+- Merged lpw-27 (design, PR #883 → 4571371e). The audit was CLEAN-doc-exempt and acceptance met 2/2. The hard-tier read agrees with the plan: the fold moves the tactical fields onto their rows, adds no table column, and leaves lpw-33 no `encounter` change, with the reason recorded. The DECISIONS entry was superseded in place.
+- A master CI watcher is running on 4571371e. The merged tree ≠ the PR head tree, because lpw-41 landed in between, so nothing was launched this tick.
+- Still pending: 12 mr-gates notes for lpw-27 need `mr-gates notes fold --slice lpw-27`, shipped in a doc-only chore PR (or at close-M-local-play).
+- Awaiting merge, green: acs-8 #885, rb-141 #887 (one check still pending at tick start). Next tick merges acs-8, then launches the ready set (acs-14, lpw-32, st-21; re-verify).
+- Open decisions, unanswered: monster-realm#886, claude-harness#291.
+
+## 2026-11-27T02:46:39Z — 2026-11-27T02:46Z supervisor — rb-141 merged (monster-realm#887)
+Run mr-sup-native-20261127T024422Z-1038443-2304. Audited merge of rb-141 PR #887 → master 40d7892f (squash). mr-audit FLAGGED → diff read: ticker.ts widening justified (replaceLast), removed asserts are the named 94/54→93/55 roster change, orchestration no-roles is a resume artifact (prior attempt had tester/reviewer/red-team). Acceptance 5/5. Residual section closed (harness#294, merged). Master CI watcher live on 40d7892f (tree ≠ PR tree because acs-8 landed first → no quiet-green launch this tick). lpw-26 still in flight. Next tick: launch ready slices (acs-9, acs-14, lpw-32, st-21, st-14 per disjointness) once master CI green. Open decisions #886 (monster-realm) and harness#291 are unanswered.
+## 2026-11-27T02:28:09Z — tick mr-sup-native-20261127T022648Z-1024659-7418 — acs-8 merged
+Supervisor tick merged acs-8 (PR #885, hard tier, Steam Web API client + ownership rule + deny-list). Audit CLEAN, 6/6 gates, diff read (fail-closed entitlement, key header-only, https-only base). One assertion removal adjudicated legitimate (superseded by stronger acs-8.5 tests). master 6c6c1694 CI pending under mr-ci-watch --sha. Next: rb-141 (PR #887, green, .done) awaits audited merge; ready: acs-14, lpw-32, st-21, st-14. lpw-26 in flight. 6 pending mr-gates notes for acs-8 to fold at milestone close.
+
+
+## 2026-11-27T03:17:32Z — supervisor tick mr-sup-native-20261127T031637Z-1184367-18532 — master-red rerun
+master 40d7892f (rb-141, #887) CI run 45930176206 red on e2e np-c2.6 tap-to-turn (known flake R-np-c2-tap-turn-flake). Tree differs from pull/887 head only by sibling merges acs-8 (account-service/) + lpw-27 (docs/) — no client code delta. Action: ONE gh run rerun --failed + detached mr-ci-watch --run 45930176206 (pid 1184883). lpw-26 (#889, design doc PR) .done EXIT=0 but leader 216424 still alive and PR checks pending — merge audit deferred to a later tick. Ready held: acs-9,acs-14,lpw-32,st-21,st-14 (master red). Open decisions #886/#888/#291 unanswered.
+
+## 2026-11-27T03:32:49Z — lpw-26 merged (PR#889); CI watch + notes fold next
+lpw-26 MERGED as PR#889 (squash 1e17ffda, docs(design)). Choice C: interval row stays, NPC wander step written once at rest (zt-1); design D (remove empty ticks, zt-2) awaits monster-realm#888 (non-blocking, default "no"). Audit hard/doc-only CLEAN, 3/3 acceptance.
+Pending next tick: (1) master CI for 1e17ffda — mr-ci-watch --sha spawned (no quiet-green: PR base was stale, tree differs); (2) `mr-gates notes fold --slice lpw-26` (3 notes naming zt-1/zt-2) → doc-only chore PR; (3) then launch ready candidates (acs-9, acs-14, lpw-32, st-21, st-14 — re-verify).
+Kept: /tmp/lpw26.E1d5lG/proto-* + rig worktrees (proto/lpw-26-* branches cited by the record's §8 "how to repeat"); not removed.
+Open decisions unanswered: mr#886, mr#888, harness#291.
+
+## 2026-11-27T04:03:21Z — 2026-11-27T04:03Z mr-sup-native-20261127T040056Z-1197185-13568 — launched acs-14 solo
+Master 1e17ffda CI green. No open decision answered (#886, #888, harness#291 pending). Only HIGH residual is loop-ops (R-lpw-34-NOTE7A6229, harness#291) — not a security/data gate. Structural share satisfied (st-22 refactor + lpw-26/lpw-27 docs(design) in last 10). Queue head acs-14 launched solo, fable@xhigh (structural: package-lock.json), leader=1199555. Held: acs-9 overlap (provider.ts, rateLimit.ts with acs-14); lpw-32, st-21, st-14 structural (mr-disjoint SERIAL-REQUIRED while acs-14 runs). FINDING: M-weekly-review-2026-11-27 (PLAN §9 item 1) has no '## Slices' heading and its EARS bullets are not id-led, so mr-situation does not list wr261127-a..d and mr-gates would seed garbled gates. It must be elaborated (milestone-loop-prompt; add '## Slices' + id-led **wr261127-a.1:** bullets) before launch. Queued wr261127-a at head as a pointer. wr-a defaults decision #886 (allowlist erasure, reversible). lpw-34 park memo is stale (lpw-34 merged #870).
+
+## 2026-11-27T05:42:18Z — acs-14 PR #890 opened — CI wait delegated
+mr-sup-native-20261127T054201Z-1455247-12599: acs-14 finished rc=0 (fable/xhigh, 1 attempt), PR https://github.com/mdrewt/monster-realm/pull/890 open; checks pending (account-service/mutation-diff/observability green). Delegated CI-wait to mr-ci-watch. Next tick: mr-audit --tier hard + mr-gates verify, merge, then fan out acs-9/st-21/st-14 (lpw-32 solo).
+
+
+## 2026-11-27T05:59:39Z — native tick mr-sup-native-20261127T055356Z-1458757-24957 — merge acs-14, launch acs-9/st-21/st-14/wr261127-spec
+- Merged acs-14 PR #890 (ce7f0000), hard-tier audit diff-read clean; master CI watched --quiet-green.
+- Launched 4 (fan-out): acs-9 (fable/xhigh), st-21 design (fable/xhigh), st-14 docs (opus/high), wr261127-spec (harness doc-only elaboration of PLAN §9 item 1; opus/high).
+- Incident (self-caused, fixed in-tick): first spawn of acs-9/st-21/st-14 had touches parsed to end-of-file by a bad regex (167–247 entries); killed within ~1 min (no commits, clean worktrees removed), relaunched with the spec's real touches lines.
+- held: lpw-32:structural (schema, solo) — after the current wave; wr261127-a waits on wr261127-spec (also schema.rs → serial with lpw-32).
+- NOTES-PENDING 8 for acs-14 (fold at close-M-account-service). Open decisions #886, #888, harness#291 unanswered.
+
+## 2026-11-27T06:30:54Z — native tick mr-sup-native-20261127T062509Z-1725499-15297 — merged #295, launched wr261127-b
+- Merged harness PR #295 (wr261127-spec): M-weekly-review-2026-11-27 now has 4 seedable slices (a hard/structural, b, c routine; d blocked on mr-ask-drew for standards/). Audit doc-only CLEAN; the FLAGGED removed "Test:" line survives as EARS wr261127-a.1; verify 5/5.
+- Launched wr261127-b (opus@high, routine) as the 4th fan-out slot beside acs-9, st-21, st-14.
+- Held: wr261127-a structural (solo; queue head), wr261127-c overlap with acs-9 provider.ts (queued), lpw-32 structural, lpw-23 cap.
+- Open decisions unanswered: monster-realm#886, #888; claude-harness#291 (HIGH loop-ops residual R-lpw-34-NOTE7A6229 — not security/data, so it does not pre-empt).
+
+## 2026-11-27T07:03:26Z — 2026-11-27T07:03:26Z supervisor — st-14 merged, st-15 launched
+- Merged st-14 (PR #891 → 10cd813a, docs-only; reviewer answers st-14.1/.2 read and spot-checked). Master CI watch spawned on 10cd813a (tree == audited PR head).
+- Launched st-15 (opus@high routine, decision-log range 2) into the free slot. In flight: acs-9, st-21, wr261127-b, st-15.
+- Held: wr261127-a, lpw-23, lpw-32 = structural (schema.rs; solo when nothing unmerged); wr261127-c = overlap with acs-9 (provider.ts).
+- Open decisions unanswered: monster-realm #886, #888, #892; harness #291. st-14 NOTES-PENDING 2 (fold at close).
+
+
+## 2026-11-27T07:20:39Z — wr261127-b PR #893 opened — CI wait delegated
+Run finished rc=0 (opus/high, 1 attempt). PR https://github.com/mdrewt/monster-realm/pull/893 head 2878c750, MERGEABLE, CI run 45957527220 pending (client/rust/eval/e2e shards). Delegated to mr-ci-watch 893 wr261127-b; audited merge (mr-audit + mr-gates verify; judge touches-widened catalogParity.test) on the ci event tick. In flight: acs-9, st-21 (fable/hard), st-15 (opus). run_id=mr-sup-native-20261127T072024Z-2275583-32710
+
+
+## 2026-11-27T07:22:05Z — acs-9 PR #894 open — CI pending, delegated to mr-ci-watch
+Tick mr-sup-native-20261127T072144Z-2339823-21466: acs-9 run finished rc=0 (fable/xhigh, attempt 1, $31.05); PR https://github.com/mdrewt/monster-realm/pull/894 open, mergeable, remote checks pending (account-service + mutation-diff pass). Delegated CI-wait to mr-ci-watch (pid 2339918). Audit + gates verify + merge on the CI event tick. wr261127-b PR #893 still under its own watcher (2275592). st-15 / st-21 runs live. Open decisions #886 #888 #892 (monster-realm) and harness #291 unanswered.
+
+## 2026-11-27T07:32:09Z — tick mr-sup-native-20261127T073042Z-2413598-14105 — merged wr261127-b
+Merged wr261127-b (PR #893 → 192b8b3d) after an audited read: mr-audit CLEAN, gates 4/4, spotcheck re-ran green. The removed assertions are the spec's F4 change (badge thresholds come from the tuning minus the lead, not fixed constants); the new boundary assertions are in place. mr-ci-watch is watching master 192b8b3d. Its tree differs from the PR head because st-14's docs commit #891 landed first, so no launch this tick. Two NOTES are still pending for wr261127-b: `mr-gates notes fold`, then a doc-only chore PR (or at close-M-weekly-review-2026-11-27). Still in flight: st-15 and st-21 (live). acs-9 PR #894 is UNSTABLE and its watcher is live. Ready next: wr261127-a, wr261127-c, lpw-32, lpw-23 (re-verify after master goes green).
+
+## 2026-11-27T07:42:44Z — native tick mr-sup-native-20261127T074110Z-2516307-5290 — acs-9 merged (#894)
+- acs-9 MERGED via PR #894 → master 8e9a782 (squash). mr-audit CLEAN, hard-tier diff read (steamTicket grant, provider/server wiring); acceptance 3/3, spotcheck acs-9.3 fresh=agrees.
+- Sandbox worktree /tmp/acs-9-rt.FI1Bvq/wt + slice worktree removed; slice lock reaped; residuals closed (1).
+- NOTES-PENDING 8 for acs-9 (fold at close-M-account-service).
+- Master CI on 8e9a782 pending (wr261127-b run 192b8b3 also in progress); `mr-ci-watch --sha` delegated. Merge→launch skipped: merged tree ≠ PR-green tree.
+- In flight: st-15 (pid 1981955), st-21 (pid 1467759, PR #895 UNSTABLE). Ready hints for next tick: lpw-23, lpw-32, wr261127-a, wr261127-c.
+- Open decisions unanswered: monster-realm #886 #888 #892, harness #291.
+
+
+## 2026-11-27T07:53:42Z — SUPERVISOR mr-sup-native-20261127T075245Z-2647030-20640 — st-15/st-21 PRs in CI, watchers delegated
+st-15 finished rc=0 → PR #896 (ARCHITECTURE.md+docs/DECISIONS.md; base 8e9a782, MERGEABLE; CI pending). st-21 finished rc=0 (fable) → PR #895 (design: docs/refactors/client-platform.md, client-shell.md, ARCHITECTURE.md, DECISIONS.md; base 192b8b3, MERGEABLE; CI all green except e2e-shard 5 pending). Both overlap only in the doc set → union at merge; merge serially with mr-audit (#895 --doc-only, docs(design) subject). Master 8e9a782 (acs-9) CI in progress, watcher 2547909; tree not PR-green so no launches. Watchers: mr-ci-watch 895 st-21, 896 st-15. Ready next: acs-10, lpw-23, lpw-32, wr261127-a, wr261127-c. Open decisions unanswered: #886 #888 #892 (st-21 bridge) harness#291.
+## 2026-11-27T07:58:18Z — SUPERVISOR mr-sup-native-20261127T075646Z-2649572-12201 — merged st-21 (#895)
+st-21 (client platform design) PR #895 audited (--doc-only CLEAN; acceptance 3/3; scope IN-SCOPE; ST21.1 call-site rows spot-checked against live grep of client/src) and merged as 33daf59b. mr-ci-watch spawned on the merge sha; master CI on acs-9 (8e9a7822) still in progress, watcher live. Worktree/branch removed, slice lock reaped.
+Follow-ups: (1) `mr-gates notes fold --slice st-21` (6 notes) + structure.spec.md: st-21 built, and section the plan's first three extractions (docs/refactors/client-platform.md §4) as a doc-only chore PR — the structural-share next action; the PR sectioning the last one adds it to lpw-10's after:. (2) Decision #892 (shell bridge vs no channel) open, non-blocking; needed before lpw-11. (3) st-15 PR #896 UNSTABLE, its mr-ci-watch live — awaiting its event.
+No launch this tick: master CI not yet green after the merge (tree differs from the PR-green head).
+
+## 2026-11-27T08:06:34Z — native tick mr-sup-native-20261127T080519Z-2654497-3425 — st-15 merged
+st-15 (PR #896) merged as 5acbc317 after a doc-only audit (CLEAN-doc-exempt, in scope; both acceptance gates were answered by the reviewer, so NO-CHECK-EXECUTED was adjudicated as expected). Master CI for 5acbc317 is being watched by mr-ci-watch --sha (a watcher for 33daf59 is also live). No launch this tick: master's tree != the PR-green tree (st-21 landed between).
+Next-tick follow-ups (doc-only chore, harness): `mr-gates notes fold --slice st-15` (3 notes pending); append one `type: docs` section to structure.spec.md for the "Table privacy" DECISIONS entry, `after:` M25 S3 (spec note n2). R-st-15-NOTECC1004 (data-integrity/LOW, movement.rs:164 comment) is fan-out filler only.
+Ready candidates (not launched, CI pending): acs-10, lpw-10, lpw-23, lpw-32, wr261127-a, wr261127-c — re-verify after master goes green.
+
+## 2026-11-27T08:22:05Z — native tick mr-sup-native-20261127T082032Z-2660119-14476 — launched wr261127-a (solo, hard)
+Master 5acbc317 CI green (33daf59 run cancelled, superseded by green 5acbc317). No in-flight runs; operator PRs MR#882 and harness#292 left alone. Structural share satisfied (st-21 design, st-15 docs among last 10). No HIGH/CRITICAL security/data residual (R-lpw-34-NOTE7A6229 HIGH is loop-ops, awaiting claude-harness#291). Queue head wr261127-a launched fable@xhigh (leader 2661358), solo because it touches schema.rs/module_bindings (mr-disjoint structural). Held behind it: wr261127-c, st-16, lpw-10, acs-10 (acs-10 also overlaps wr261127-c on account-service router.ts). Open decisions #886/#888/#892/harness#291 unanswered; wr261127-a runs on decision-defaulted:allowlist-erasure (#886).
+
+## 2026-11-27T09:22:50Z — wr261127-a PR#897 opened; CI-wait delegated
+mr-sup-native-20261127T092227Z-2830076-32315: wr261127-a (fable@xhigh, 1 attempt, EXIT=0) opened PR #897 (feat(server-module): claim/deletion leave no stale world rows; touches-widened server-module/src/guards.rs, schema.rs deletion manifest). Self-reported gates 8/8 met — unverified until audit. PR checks pending -> mr-ci-watch 897 detached (pid 2830159). Next: on ci event, mr-audit --tier hard + mr-gates verify, read the widened-touches reasons, merge if clean. Ready slices (acs-10, lpw-10, lpw-23, lpw-32, wr261127-c, st-16) stay held as structural until #897 merges.
+
+## 2026-11-27T09:41:12Z — SUPERVISOR mr-sup-native-20261127T093734Z-2834036-26208 — merge wr261127-a, launch lpw-23 + wr261127-c + st-16
+- MERGED wr261127-a PR #897 → master c8651a08 (hard-tier audit: mandatory read done, CLEAN; acceptance 8/8; residuals closed 2). Master CI on c8651a08 pending — mr-ci-watch --sha spawned. 4 notes pending fold for wr261127-a (close-milestone fold).
+- LAUNCHED lpw-23 (fable/xhigh, structural slot — critical path), wr261127-c (opus/high), st-16 (opus/high, docs).
+- Held: lpw-32 (structural, serial behind lpw-23; queued), acs-10 (overlap router.ts with wr261127-c; queued), lpw-10 (overlap docs/local-play.md with lpw-23; queued).
+- Open decisions unanswered: monster-realm#886 (allowlist retention — wr261127-a shipped the documented default delist-unless-carried), #888, #892; harness#291.
+
+## 2026-11-27T11:01:29Z — native tick mr-sup-native-20261127T105805Z-3117684-7795 — merged #898, launched acs-10
+Tick mr-sup-native-20261127T105805Z-3117684-7795 (src=done). Merged wr261127-c PR #898 → e3b77675 (audit orch CLEAN; one test-only out-of-scope file and a strengthened key-roster assertion adjudicated legit; acceptance 5/5). master CI push run watched by mr-ci-watch --sha --quiet-green. Composite launch: acs-10 (fable@xhigh, hard, leader 3142852) on the PR-green tree.
+Still awaiting merge: st-16 PR #899 (docs, CI 12/12 green, CLEAN) — next tick (its pending event remains). wr261127-c has 4 NOTES-PENDING (fold via mr-gates notes fold at milestone close).
+Held: lpw-10 (overlap docs/local-play.md with lpw-23), lpw-32 (structural/overlap with lpw-23). wr261127-d touches standards/ → needs mr-ask-drew approval before a supervisor launch (anti-reaccretion).
+Open decisions unanswered: monster-realm #886 #888 #892, harness #291.
+
+## 2026-11-27T11:58:05Z — SUPERVISOR mr-sup-native-20261127T115616Z-3370495-25486 — st-16 merged; lpw-23 awaiting mutation-diff
+- Merged st-16 (PR #899, doc-only decision-log reshape, squash c6f654f0). Audit CLEAN-doc-exempt; NO-CHECK-EXECUTED expected for all-MANUAL docs ledger; reviewer claims spot-checked.
+- master CI for c6f654f0 delegated to mr-ci-watch --sha (tree differs from PR head → no quiet-green launch this tick).
+- lpw-23 PR #900: all checks green except mutation-diff pending → mr-ci-watch 900 delegated; audit+merge next tick (hard tier → read diff).
+- acs-10 still live (leader 3142852).
+- Ready next: lpw-10 (queue, overlap with lpw-23 docs/local-play.md until #900 merges), lpw-32 (queue, structural serial).
+- st-16 NOTES-PENDING 1: fold at close of structure work.
+
+## 2026-11-27T12:10:07Z — SUPERVISOR mr-sup-native-20261127T120757Z-3385013-7332 — merged lpw-23 (#900)
+- Merged lpw-23 (PR #900 → 791e0478) after a hard-tier audited diff read. The removed assertions all covered the deleted binding-entitlement functions, and the behaviours they pinned still have tests. Acceptance 11/11.
+- master CI on 791e0478 is pending, watched by mr-ci-watch --sha. No launch this tick: the merged tree is not the PR-green tree (#898/#899 landed after the base).
+- Waiting in the queue: lpw-32, lpw-10 (its docs/local-play.md overlap with lpw-23 is gone now), st-17 (added this tick). acs-10 is still in flight.
+- lpw-23 has 4 spec notes pending (`mr-gates notes fold --slice lpw-23`), to fold at the milestone close.
+- Small note: `world_account.is_host` is always inserted false (nothing sets it yet). Check it at lpw-33/close.
+
+## 2026-11-27T12:33:11Z — acs-10: docs/account-service.md refused by mr-touches (lpw-23 holds it); slice went on without it
+acs-10 asked to widen docs/account-service.md and was REFUSED (claimed by unmerged lpw-23). No acs-10 gate needs the file, so the slice was built and its PR opened without it; nothing in that file was edited. After acs-10 merges the doc states three false things (Design/Sign-in: 'steam has no step in this build'; Profiles: 'no steam sign-in step'; Steam: 'the browser's Steam sign-in is not in this build') and does not describe the browser Steam sign-in. Follow-up residual R-acs-10-NOTE37DA4D (loop-ops/MED), note n2 of acs-10, carries the corrections; fold them in once lpw-23 has merged.
+
+
+## 2026-11-27T12:42:19Z — SUPERVISOR mr-sup-native-20261127T124153Z-3517989-32034 — launched st-17
+Master 791e0478 green (cancelled c6f654f0 run superseded). Launched st-17 (docs, routine, opus@high) beside in-flight acs-10. Held: lpw-32 and lpw-42 (structural — schema slices run solo; launch lpw-32 first once acs-10 and st-17 merge), lpw-10 (after — its spec waits on the st-21 extractions being sectioned and merged). Open decisions #886 #888 #892 #291 unanswered. PR monster-realm#882 and harness#292 are operator work.
+
+
+## 2026-11-27T13:14:18Z — SUPERVISOR mr-sup-native-20261127T130836Z-3640907-25405 — acs-10 merged (PR #901)
+acs-10 PR #901 was green; audited (hard, FLAGGED by policy only: hard-tier + 4 widened non-test files) and squash-merged as 01314e05. Diff read: OpenID checks strict (exact op_endpoint/return_to, claimed_id regex, signed-list coverage, nonce window + replay recorded only after Steam vouches, configured endpoint only, capped read/timeout/no redirect). Gate acs-10.5 was NOT-REVERIFIED (verify budget) — re-run by supervisor at head: GREEN (29 tagged, 726/726). Residuals closed (2). master tree == PR head → mr-ci-watch --sha 01314e05 --quiet-green. Worktree removed, slice lock reaped.
+- acs-10 has 9 pending gate notes → fold at close-M-account-service (acs-11 still blocked: operator-steamworks).
+- No launch: lpw-32 and lpw-42 held=structural (mr-disjoint SERIAL-REQUIRED(structural) vs in-flight st-17); launch lpw-32 when st-17 merges. lpw-10 held=after (spec waits on st-21 extractions). MED/LOW residuals not used to fill slots — keeps the lane clear for the serial schema slice.
+- Open decisions #886 #888 #892 (game) and harness#291 unanswered. PR #882 = operator work.
+## 2026-11-27T12:49:21Z — acs-10: docs/account-service.md granted after lpw-23 merged; the doc is corrected in the slice
+Follow-up to the earlier acs-10 note. lpw-23 (#900) merged while acs-10 was at its gate, so mr-touches then granted docs/account-service.md. origin/master 791e0478 was merged into slice/acs-10 (no overlap, clean) and the doc was corrected in the slice (commit 023d8c68). Residual R-acs-10-NOTE37DA4D can be closed at merge: note n9 of acs-10 says so.
+
+
+
+## 2026-11-27T13:23:49Z — st-17 PR #902 awaiting CI (mr-sup-native-20261127T132335Z-3801296-23059)
+st-17 (docs: DECISIONS.md/ARCHITECTURE.md reshape) finished EXIT=0 attempt 1, PR https://github.com/mdrewt/monster-realm/pull/902 open, CI pending. mr-ci-watch delegated; next event tick audits (mr-audit --doc-only, type docs) and merges, then fans out ready lpw-10/lpw-42/lpw-32 (re-verify after:). master 01314e05 green. Open decisions #886 #888 #892 (monster-realm), #291 (harness) unanswered.
+## 2026-11-27T13:42:51Z — mr-sup-native-20261127T134028Z-3816715-18336: st-17 merged (#902), lpw-32 launched
+- st-17 merged as #902 (fb5cea26); doc-only audit CLEAN, reviewer DoD 2/2 PASS verified; st-17 worktree/branch removed; master CI watched --quiet-green.
+- lpw-32 launched (fable@xhigh, hard, always-serial schema consolidation). lpw-42 stays queued behind it (schema serial).
+- lpw-10 held: its spec says the supervisor PR that sections st-21's 22 extractions adds the last extraction id to lpw-10's after:. That sectioning (structure.spec.md) is not done yet — next structural-share tick should section the next three from docs/refactors/client-platform.md.
+- st-17 has 1 pending spec note (fold at close / chore PR).
+- Open decisions unchanged/unanswered: monster-realm #886, #888, #892; harness #291.
+
+## 2026-11-27T13:55:06Z — lpw-32 parked
+lpw-32 is PARKED at build-loop step 1 (verify scope) on a hidden dependency. Nothing is built: the worktree `.claude/worktrees/lpw-32` (branch `slice/lpw-32`) sits at origin/master fb5cea26 with no commits, nothing pushed and no PR. No tester, lens or gate has run; the ledger's CHECKs are unfilled.
+
+Blocker: `evals/client-surface-privacy.eval.mjs` is outside lpw-32's `touches:` and `mr-touches widen` refused it (`gate or loop-control file: never self-granted, the spec declares it`). The slice cannot reach a green `just ci` without it. The eval's rule (C) fails any `HIDDEN_TYPES` row whose type the generated `types.ts` no longer declares, and that list holds `BattleWild`, `BattleAction`, `PvpAction` and `PvpDeadlineSchedule`, which the Contract's removals take out of the bindings. Measured on a sandbox copy of the bindings with those four declarations deleted (`/tmp/lpw-32-probe.PwMFSS`): four `[C liveness] hidden type ... is not declared in types.ts` failures, and a pass on the untouched copy. The regen itself was simulated by that edit, not run.
+
+To unblock: add `evals/client-surface-privacy.eval.mjs` to lpw-32's `touches:` in M-local-play.spec.md, then relaunch. The edit is small: delete the four `HIDDEN_TYPES` rows and re-label the `individuality_seed` row's `source` to `battle_wild_unit`. Your call in the same amendment: `scripts/verify-release-reducers.mjs` (`ALLOWED_SCHEDULES` keeps `pvp_deadline_schedule: 'pvp_deadline_reaper'`) and `scripts/verify-release-reducers.test.mjs` (its fixture row). Both stay green untouched, and `scripts/` is not grantable either.
+
+Resume point: step 2 (plan review), from `memory/projects/monster-realm-lpw-32-plan.md`. It holds the removal list with line numbers, the contracts for the consolidation marker and `seed_intent`, the test design with draft CHECKs, and the grantable files the build will have to widen at the first compile error (`server-module/src/guards.rs` and about fifteen `*_tests.rs` that build a `Player` or `WorldAccess` literal). That plan is a draft no reviewer has read. Spec note: `mr-gates notes list --slice lpw-32` (n1).
+
+The always-serial lane stays held: the worktree exists, so lpw-42 waits. Scratch left in place: `/tmp/lpw-32-probe.PwMFSS`.
+
+## 2026-11-27T15:11:52Z — lpw-32 parked, PR 903 open
+lpw-32 is PARKED with PR https://github.com/mdrewt/monster-realm/pull/903 open (branch `slice/lpw-32`, head c5f59634, worktree `.claude/worktrees/lpw-32`). This replaces the earlier "lpw-32 parked" entry, which said nothing was built. The slice is built; one file outside its set keeps the gate red.
+
+Blocker: `evals/client-surface-privacy.eval.mjs` is not in lpw-32's `touches:` and `mr-touches` refuses it (asked twice; the second time with the real regenerated bindings as proof). Its rule (C) fails a `HIDDEN_TYPES` row whose type the bindings no longer declare, and the list holds `BattleWild`, `BattleAction`, `PvpAction` and `PvpDeadlineSchedule`. `just eval` therefore fails that one eval with four `[C liveness]` lines; the other 14 evals pass.
+
+To unblock: add `evals/client-surface-privacy.eval.mjs` to lpw-32's `touches:` in M-local-play.spec.md and relaunch. Resume point, in order: (1) delete the four `HIDDEN_TYPES` rows and re-label the `individuality_seed` row's `source` to `battle_wild_unit`; (2) run the full lens batch on the diff (reviewer, red-team, reducer-security-auditor, desync-guard, verifier): none has run on the built code, and the tester's 13 test deletions have had no second role's adjudication; (3) `just ci`, then `mr-gates check --slice lpw-32` (the four gates are met with evidence now; reset a box if a count moved); (4) update the PR body (saved at `memory/projects/monster-realm-lpw-32-pr-body.md`).
+
+Gate state measured locally: `lint`, `typecheck`, `test`, `module-definition`, `security`, `wasm`, `client-typecheck`, `client-test`, `client-verify-build`, `observability-validate`, `account-typecheck` green. `eval` red on the blocked eval only. `account-test` red on one test, 3 runs of 3: `deployment.test.ts` "discovery is served through Caddy" gets ECONNREFUSED from the Docker port forward; the slice changes nothing under `account-service/`, and I could not reproduce it on master (the main checkout has no install there). Not run: Playwright e2e, `just smoke-republish`.
+
+What the next run should know:
+- `account-e2e` now publishes its three databases with `--delete-data`: the eval's in-memory host keeps a database's definition between runs, and the old schema refused the consolidated module. The e2e suite's databases on a persistent local host may need the same wipe; I did not run e2e.
+- The playtest wipe is not done: no SpacetimeDB host is listening here, and `just playtest-wipe` publishes the current tree, so it belongs to the merged commit. The runbook has the step.
+- The budget warning flag `/tmp/mr_warn_lpw-32` was up when I stopped, which is why the lens batch did not run.
+- Spec notes n1 to n3 are stored (`mr-gates notes list --slice lpw-32`); n3 carries residual R-lpw-32-NOTE8C9423 for stale text outside the set.
+- Plan and briefs: `memory/projects/monster-realm-lpw-32-plan.md`, `-tester-brief.md`, `-tester-brief-r2.md`, `-tester-brief-r3.md`.
+
+The always-serial lane stays held while this PR is open, so lpw-42 waits. Scratch left in place: `/tmp/lpw-32-probe.PwMFSS`, `/tmp/lpw-32-mut.tNXYAT`, `/tmp/tmp.7vrETTf042`.
+
+## 2026-11-27T15:16:49Z — Supervisor mr-sup-native-20261127T151335Z-4029344-11115 — decisions #886/#888/#892/#291 consumed; lpw-32 #903 CI delegated
+Decisions consumed (all four: operator accepted the recommendation): #886 allowlist erasure → wr261127-a defaulted decision is now the answer (flip contingency removed); #888 idle ticks stay, zt-1 (design C) only, zt-2 not built (lpw-26 note + DECISIONS idle-tick entry); #892 shell bridge allowed → lpw-11 Contract + lpw-11.3 amended, DECISIONS host-ports entry updated; claude-harness#291 → R-lpw-34-NOTE7A6229 dispositioned fixed. PRs: claude-harness#296, monster-realm#904 (doc-only, auto-merge). Issues closed.
+lpw-32: run finished rc=0 PARKED with PR #903 open, all 4 gates met with evidence; run reported local reds (eval client-slice, account-service test) outside its touches. Remote CI: account-service PASS, eval FAIL (log not yet available at tick time). mr-ci-watch delegated for #903; next tick adjudicates the eval failure (in-scope fix → resume lpw-32 hard tier; infra → one rerun).
+lpw-32 seeded gate lpw-11.3 text changed by #296 — expect SEED-DRIFT on lpw-11 when it seeds/verifies; reseed is legitimate.
+
+## 2026-11-27T15:29:36Z — tick mr-sup-native-20261127T152820Z-4062686-26853 — lpw-32 resumed for eval red
+lpw-32 PR #903 came back red on ONE check (eval → client-surface-privacy: HIDDEN_TYPES still lists BattleWild/BattleAction/PvpAction/PvpDeadlineSchedule, retired by the consolidation). Resumed lpw-32 on its branch (fable@xhigh, hard) to drop exactly the retired entries, with the deletion rationale in the PR body; touches widened +evals/client-surface-privacy.eval.mjs. Audit at merge: read the eval diff, make sure only types that are gone from types.ts were removed.
+Held: lpw-42 (overlap with lpw-32 schema set); lpw-10 (spec: its after: still waits on the st-21 extraction id the st-21 sectioning PR adds).
+Decision #886 (allowlist retention) was already consumed by harness #296 and is closed. The pending decision event is stale.
+Residual review is due (60 merges since). It will be picked up once the schema slice is no longer the critical path.
+
+## 2026-11-27T16:14:01Z — lpw-32 merged (#903) — schema consolidation
+lpw-32 MERGED as #903 (7115d0e2) after hard-tier audit read (CLEAN orchestration; FLAGGED removed-checks adjudicated legit — every deleted test/eval row's subject is removed by the Contract, survivors named in PR body and spot-checked).
+- master CI on 7115d0e2: pending, mr-ci-watch --sha running (no --quiet-green: tree != PR head tree because master had 2 doc commits).
+- OWED TO OPERATOR: playtest DB wipe after this declared schema break — `just playtest-wipe` from merged master; local dev DBs need `spacetime publish --delete-data -y` + `sync_content` (docs/runbooks/playtest-ops.md "A schema consolidation"). PROTOCOL/MIN_CLIENT_PROTOCOL now 7.
+- mr-gates NOTES-PENDING 4 for lpw-32 (`mr-gates notes fold --slice lpw-32`) — fold at close-M-local-play or next spec chore PR.
+- Next tick: residual_review.due=true (60 merges since) → rv-<utc> launch per playbook; ready: lpw-10, lpw-42.
+- Scratch left by run in /tmp/lpw-32-* (operator; mr-clean-scratch --stale).
+
+## 2026-11-27T16:27:28Z — 2026-11-27T16:27:28Z supervisor: launched rv-20261127t1627z
+Residual share: residual_review.due → launched rv-20261127t1627z (routine, opus@high, harness, touches memory/projects/residual-reviews/; first-ever residual review over 240 open rows). master 7115d0e2 CI green (run 46031746453). No HIGH/CRITICAL sec/data residuals; structural share satisfied (st-17 docs within last 10). Held: lpw-42 (SERIAL-REQUIRED structural — schema.rs/table-schemas/bindings; launches solo once nothing else game-side is in flight), lpw-10 (after: its spec requires st-21's client-platform plan extractions sectioned+merged first and their last id added to after:; client-platform.md extractions not yet sectioned in structure.spec.md — next structural-share candidate). Budget NORMAL, 49%.
+
+## 2026-11-27T17:15:35Z — 2026-11-27T17:15Z supervisor — #299 merged + 34 dispositions; lpw-42 launched
+- **Merged** harness PR #299 (rv-20261127t1627z, first residual review): squash 37556ae. mr-audit --doc-only CLEAN-doc-exempt; the folded acceptance pass timed out (NOT-REVERIFIED), so the supervisor re-ran all five gates itself: all pass, SELFCHECK-OK. Spot-checks at game 7115d0e2 hold (HEALTARGET, CLOCKSKEW FIXED; MARSHALTESTONLY OBSOLETE).
+- **Playbook After-merge step 1 done:** 34 LOW dispositions (26 fixed, 8 wontfix "obsolete: ..."). None was HIGH/CRITICAL.
+- **NEXT (playbook step 2, its own tick):** promote rv-20261127t1627z's 2 clusters (`mr-gates residuals promote --id <lead>`, replace the section body with the proposed one, `mr-record queue-add`) in one doc-only chore PR.
+- **Notes pending for rv-20261127t1627z (2), not folded (the slice has no spec):** n1 = a LOW loop-ops residual candidate (contextStack.test.ts:2962-2963, unseeded '> 50' floors, the same class as CTXSTACK-FLOOR); n2 = a playbook gap (comment-only rows have no covering test, so the review records them OBSOLETE). Handle both with the cluster tick.
+- **Launched lpw-42** at fable@xhigh (hard: a schema slice, so it runs alone; mr-disjoint SERIAL-REQUIRED(structural)). Leader 246520.
+- **lpw-10 held=after:** its spec wants the client bundle built after st-21's client-platform refactor merges. The PR that sections the plan's last extraction adds that id to its `after:`. st-21's design merged (#895, 22 extractions in docs/refactors/client-platform.md), but none is sectioned in structure.spec.md yet, and st-21's built section is still there. The next structural-share or sectioning tick should section the first three client-platform extractions and delete st-21's section.
+
+## 2026-11-27T18:56:06Z — lpw-42 PR #905 awaiting CI (mr-sup-native-20261127T185545Z-615606-22337)
+lpw-42 (fable@xhigh, rc=0, attempts=1, $55.43) opened PR #905 at f97eef94. Run reported a flaky account-service deployment test (src/deployment.test.ts acs-4.2 Caddy discovery) in local just ci; all recipes green across invocations. PR CI pending (account-service + observability pass so far). Delegated to mr-ci-watch (pid 615795). Next: audited merge (mr-audit --tier hard, schema slice) when green. lpw-10 held: SERIAL-REQUIRED(structural) vs lpw-42.
+
+
+## 2026-11-27T19:14:43Z — 2026-11-27T19:14Z supervisor: merged lpw-42 #905, launched lpw-43
+- Merged lpw-42 PR #905 (hard audit FLAGGED → adjudicated legitimate: lpw-23.1 held-handle refusal superseded by lpw-42.1; survivors = lpw-42.3 tests). master CI watch on merge sha delegated (--quiet-green; tree == PR-green tree).
+- Launched lpw-43 fable@xhigh (hard). Queued lpw-24 (held=structural beside schema slice).
+- lpw-10 still held: its spec says `after:` gains st-21 plan's last extraction id via the supervisor's sectioning PR of docs/refactors/client-platform.md — that sectioning has not been done; next eligible tick should section the next three client-platform extractions (structural share / doc-only chore).
+- lpw-42 has 5 NOTES-PENDING: `mr-gates notes fold --slice lpw-42` at close-M-local-play.
+
+## 2026-11-27T19:30:57Z — SUPERVISOR mr-sup-native-20261127T193039Z-644290-29730 — master CI red on 0c239ca4 (lpw-42 #905): rerun attempt 1
+Run 46055130257 failed only e2e-shard(5) zone-scope.spec.ts:447 (ANTI-VACUITY: no frames sampled on both sides of warp — timing-shaped). Tree 0c239ca4^{tree} == pull/905/head^{tree} (PR checks 12/12 green) → attempt 1: gh run rerun --failed + detached mr-ci-watch --run 46055130257. Green on rerun → record flake residual for zone-scope warp-sampling test. Red again → hard-tier ci-fix-<utc>. lpw-43 in flight (leader 625430 alive). Ready lpw-10/lpw-24 not launched this tick (CI-red gate takes precedence).
+
+## 2026-11-27T21:43:32Z — SUPERVISOR mr-sup-native-20261127T214102Z-1660504-26409 — merged lpw-43, launched lpw-24
+- MERGED lpw-43 #906 -> master 7dc55f56 (audited hard tier; 4 removed_checks adjudicated legitimate: count bumps/visibility/loop generalization; acceptance 6/6). Post-merge CI watched with --quiet-green (tree == PR-green head tree).
+- LAUNCHED lpw-24 (fable@xhigh, hard) — client ticket flow + per-tab token storage; leader 1663956.
+- HELD lpw-10 (held=after): its spec says the probe bundle is built after the client-platform refactor merges; docs/refactors/client-platform.md §4 extractions are not yet sectioned into structure.spec.md, and the sectioning PR for the last one must add that id to lpw-10's after:. Next structural-share tick (or an idle tick) should section the first three client-platform extractions (plan moves code out of client/src/main.ts → first priority).
+- NOTES-PENDING 5 for lpw-43 (fold at close-M-local-play).
+## 2026-11-27T21:26:26Z — 2026-11-27T21:26Z supervisor — lpw-43 PR #906 awaiting CI
+lpw-43 finished rc=0 (fable@xhigh, 3 phases), PR #906 head f7618b73 open; acceptance self-reported 6/6. CI pending → mr-ci-watch 906 delegated; next tick audits (mr-audit --tier hard: schema slice) + merges. Held: lpw-24 structural (mr-disjoint SERIAL vs lpw-43 schema/module_bindings), lpw-10 after. run_id mr-sup-native-20261127T212617Z-1656370-5001.
+
+
+## 2026-11-27T23:21:56Z — SUPERVISOR mr-sup-native-20261127T232045Z-2200597-28867 — lpw-24 CI-wait delegated; lpw-36 launched
+- lpw-24 finished rc=0 (fable, 1 attempt, $44.83 session). PR #907 head e4516448, mergeable, CI pending → delegated to mr-ci-watch (pid 2200606, lock /tmp/mr_ciwatch_lpw-24.lock.d). Audit + merge on the CI event. Run's own note: local `just ci` hit a Docker-test flake 3x before green — watch for it in PR CI (one rerun --failed if infra-shaped). Run added residual R-lpw-24-NOTE77AC36.
+- Launched lpw-36 fable@xhigh (hard: security surface) beside it; mr-disjoint SAFE vs lpw-24, no schema change. leader=2201515.
+- lpw-10 still held: after (st-21 unbuilt).
+
+## 2026-11-27T23:35:15Z — native tick 2026-11-27T23:35:15Z — merged lpw-24 #907; lpw-10 held=after (st-21 extractions unsectioned)
+- MERGED lpw-24 (PR #907, b1fde336) after hard-tier audit read; acceptance 8/8. Master CI push run watched by mr-ci-watch --sha --quiet-green.
+- Cleaned: worktree .claude/worktrees/lpw-24, sandbox /tmp/lpw-24-rt.68N3o4/wt, branch slice/lpw-24; lock reaped.
+- lpw-36 still in flight (fable@xhigh, leader 2201515).
+- HELD lpw-10 (queue head, bundle-ready): its spec says the probe runs on the bundle built after the client-platform refactor merged, and "the PR that sections the last [st-21 extraction] adds that id to lpw-10's after:". st-21's design merged (#895) with ~22 extractions in docs/refactors/client-platform.md, none sectioned into structure.spec.md yet. NEXT TICK ACTION: section the first three client-platform.md extractions into structure.spec.md (doc-only chore PR; client-platform moves code out of main.ts, so it sections first). Not done this tick: only merge→launch composite is allowed.
+- lpw-24 PR body: dev recipe (justfile + client/vite.config.ts VITE_STDB_KIND/FINGERPRINT) tracked as R-lpw-24-NOTE77AC36.
+- Stale: monster-realm-lpw-34-progress.md park memo although lpw-34 merged (#870) — park_counters lpw-34=1 harmless.
+
+## 2026-11-27T23:51:55Z — tick mr-sup-native-20261127T235132Z-2237422-27659 — master red b1fde336: attempt-1 rerun
+Master CI run 46083204938 (lpw-24 #907 squash) failed in e2e-shard 3: np-c2.6 tap-to-turn (e2e/tap-to-turn.spec.ts:429) — 1 of 71 sampled frames drew remote A at (1.004,1.000) with row (2,1) East at t=2504, just before the second tap (2508). Looks like a timing flake in the watcher render sample. PR#907 head tree == origin/master tree (d825754d) and PR checks green → ONE `gh run rerun --failed` issued; detached mr-ci-watch --run 46083204938 live. Next tick: green → file flake residual for np-c2.6 and resume normal pick (lpw-10 ready); red again → launch hard-tier ci-fix-<utc> (revert-first, touches client e2e tap-to-turn / lpw-24 area). lpw-36 run (leader 2201515) still live.
+
+## 2026-11-28T01:34:44Z — mr-sup-native-20261128T013444Z-2737520-4144: lpw-36 PR #908 awaiting CI
+lpw-36 (fable@xhigh, 1 attempt, 3 phases, EXIT=0) opened PR #908 (feat(server-module): shared entitlement gate on every client-callable reducer) at head 36518e47. Self-reported just ci green + 5/5 gates — unverified until audit. PR checks pending -> mr-ci-watch 908 detached. Next: on ci event, mr-audit --tier hard + mr-gates verify, adjudicate, audited merge, residuals close; then re-derive launches. Held: lpw-10 (after: st-21 last extraction id not yet sectioned).
+
+
+## 2026-11-28T01:48:05Z — supervisor mr-sup-native-20261128T014452Z-2740495-29436 — merge lpw-36, launch lpw-37 + st-18
+- Merged lpw-36 PR #908 (squash 814b8ada): the ownership gate is folded into `access::require_admitted` for every reducer a player plays through; `require_rule_admits` covers the five account-lifecycle reducers. Hard-tier diff was read; acceptance 5/5; master tree equals the PR-green tree, so mr-ci-watch was started with --quiet-green.
+- Launched lpw-37 (fable@xhigh, hard) and st-18 (opus@high, routine docs) in parallel. They share only docs/DECISIONS.md, at disjoint entries, so the doc-set union applies if they conflict.
+- lpw-10 is still held=after: the client-platform.md extractions from st-21 are not sectioned yet. That happens through the structural share once st-18 to st-20 are built.
+- Pending: `mr-gates notes fold --slice lpw-36` (6 notes); it rides the M-local-play close.
+
+## 2026-11-28T02:52:58Z — 2026-11-28T02:52:58Z mr-sup-native-20261128T025001Z-3366505-201 — merged st-18 #909; launched st-19
+- MERGED st-18 #909 (docs(decisions), squash 7a083029). Audit --doc-only: IN-SCOPE, gating CLEAN; acceptance FLAGGED only for NO-CHECK-EXECUTED (all-MANUAL ledger by design) — adjudicated met from reviewer pass-2 PASS/PASS, identical 92-heading set, spot-checked facts. Tree == PR head; mr-ci-watch --sha --quiet-green running. Worktree + branch removed; slice lock reaped.
+- st-18 left NOTES-PENDING 4 in structure.spec.md (mr-gates notes fold --slice st-18), and its PR names findings: R-st-18-NOTE195993 (ALLOWED_SCHEDULES still lists pvp_deadline_schedule), the cfg(feature) rules-out clause resting on a check, and lpw-37 making the ARCHITECTURE "Dev and load-test builds" default-build sentences stale (lpw-37 does not touch ARCHITECTURE.md) — adjudicate at lpw-37's merge.
+- LAUNCHED st-19 (routine opus@high, type: docs, beside lpw-37; mr-disjoint SAFE).
+- The bundle hinted lpw-10 as ready, but it is not (held=after). Its spec needs the client-platform extractions (docs/refactors/client-platform.md, 22 extractions, none sectioned), and the last one's id added to its after:. Next tick free for a doc-only action: section the next three extractions (a chore PR) and amend lpw-10's after:. That is the M-local-play critical path. queue-add refused it because there is no heading yet.
+## 2026-11-28T02:40:33Z — st-18 PR #909 awaiting CI (mr-sup-native-20261128T024017Z-3147780-31602)
+st-18 finished rc=0 attempt 1 (opus@high); PR https://github.com/mdrewt/monster-realm/pull/909 open, local just ci green at 81bb56b1. GH checks: observability/account-service/client/mutation-diff pass; rust, eval, e2e-shard 1-5 pending. Delegated to mr-ci-watch 909 st-18. Next tick: mr-audit (doc-only DECISIONS/ARCHITECTURE move; verify moved: rows + PR body phrase the local summary flagged), merge, then re-derive launches (lpw-10 hinted ready). lpw-37 run live (leader 2744210).
+
+
+## 2026-11-28T03:31:31Z — st-19 PR #910 awaiting CI (mr-sup-native-20261128T033102Z-3691252-29393)
+st-19 run finished rc=0 attempts=1 (opus@high); PR #910 open (docs(decisions) shape rewrite, DECISIONS.md + ARCHITECTURE.md), gates 2/2 met per run. Remote CI pending → delegated to mr-ci-watch 910; audited merge (mr-audit --doc-only, type: docs) on the watcher's event tick. Run notes n1–n4: seven entries remain over 25 lines (n4 corrects n1's counts). lpw-10 held: after — st-21's extraction plan not yet sectioned; spec requires the last extraction id in its after: and the refactor merged.
+
+## 2026-11-28T03:43:29Z — st-19 merged (#910); lpw-10 held=overlap
+st-19 MERGED as #910 (3236c7a9): the client-UI → post-stack range of docs/DECISIONS.md is now in decision-log shape, with mechanics moved to ARCHITECTURE.md. mr-audit --doc-only CLEAN. acceptance FLAGGED NO-CHECK-EXECUTED, which is expected for MANUAL type:docs gates; the reviewer's two passes are recorded in gates/st-19.review.md. Entry titles are identical base→head. The tree equals the PR-green head; mr-ci-watch --sha --quiet-green is live.
+Pending: `mr-gates notes fold --slice st-19` (4 notes) ships at the structure.spec fold, not this tick.
+No launch: lpw-10 held=overlap (docs/local-play.md shared with in-flight lpw-37, mr-disjoint SERIAL-REQUIRED). The queue note also says its after: lacks the client-platform last-extraction id. lpw-37 is live (leader 2744210).
+
+## 2026-11-28T03:59:34Z — Phase-split A/B analysed early: REVERT (experiment disabled)
+Recorded at 4 of 5 merged on the operator's instruction (Fable limit reached). Pre-registered label LEANING-REVERT; reviewed reading REVERT: phased cut main-thread context ~43% but turns +76%, cache writes +66%, output +48%; ledger cost +20% vs control (+14% matched pair, ~+$21/slice size-adjusted). Quality unchanged. lpw-32 excluded (built unphased). lpw-37 (phased) cut off by the limit, not in the figures. Report: memory/projects/phase-ab/analysis-2026-11-28T035922Z.md. Held wording harness#300 queued for merge (pending-events/phase-ab-held-changes.md).
+
+## 2026-11-28T04:02:10Z — 2026-11-28T04:02:10Z supervisor mr-sup-native-20261128T040100Z-3710598-1155 — merged harness#300
+Event phase-ab-held-changes consumed: mdrewt/claude-harness#300 marked ready, audited --doc-only CLEAN, squash-merged as 8770764 (brief-template scope/DoD/budget wording + milestone-loop-prompt docs-in-touches and slice-count lines). No conflict; wording untouched. lpw-37 (fable/xhigh, pid 2744210) still live. lpw-10 ready but held: overlaps lpw-37 on docs/local-play.md (mr-disjoint SERIAL-REQUIRED) — launch after lpw-37 merges. master 3236c7a9 CI green.
+
+
+## 2026-11-28T04:32:18Z — Fable vs Opus main thread (hard tier, pre-#292): no detectable cost difference
+Size-adjusted x1.01 (95% CI 0.87-1.16, n=56-62); concurrent subset x1.14 (0.94-1.37). Arm confounded with time/area (sr/gp all Opus); Opus never tried on the largest slices; subagents identical across arms; quality not measurable from loop records. Report: memory/projects/model-compare-2026-11-28.md (harness PR). Ledger model field fixed in the same PR (model_used).
+## 2026-11-28T04:50:26Z — lpw-37 merged (#911); st-20 launched
+Tick mr-sup-native-20261128T044701Z-3899969-32682: merged PR #911 lpw-37 (default cargo features now empty → no-feature build enforces ownership; every anon-play site names open_join). Audit hard FLAGGED on one modified assert (strengthened) — adjudicated legitimate. R-acs-6-DEFAULTOPEN → fixed #911. Master CI watch on d1737853 (--quiet-green). Launched st-20 (docs, opus@high). lpw-37 NOTES-PENDING 5 → folded at close-M-local-play. lpw-10 still held: its after: needs the last st-21 extraction id (plan docs/refactors/client-platform.md, unsectioned) — section via structural share when due.
+
+## 2026-11-28T05:49:57Z — st-20 PR #913 open — CI pending, watcher delegated
+run_id=mr-sup-native-20261128T054930Z-4108453-15620. st-20 finished EXIT=0 (opus@high, 1 attempt); PR #913 (docs(decisions), MERGEABLE, checks pending; account-service already PASS in CI despite the run's local account-test flake). Delegated to mr-ci-watch 913 st-20 (pid 4108765); audit+merge on its event tick. lpw-10 not launched: its after: awaits the st-21 plan's last-extraction id, added by the sectioning PR (not yet done) — structural share will section client-platform.md extractions once st-20 merges.
+
+## 2026-11-28T06:04:41Z — st-20 merged; st-23 sectioned; lpw-10 held on unsectioned client-platform refactor
+- run_id mr-sup-native-20261128T060010Z-4111864-18793 (src=ci). Merged st-20 (mdrewt/monster-realm#913 → 71c0bce7): audit --doc-only CLEAN-doc-exempt, scope IN-SCOPE (2 files), reviewer st-20.1/st-20.2 PASS after 4 passes. Acceptance ledger FLAGGED NO-CHECK-EXECUTED: expected for MANUAL docs gates, adjudicated met. Post-merge tree = PR-green tree; mr-ci-watch --sha --quiet-green spawned.
+- Harness #306 (squash --auto): folded st-20's 5 notes (n1–n5) and sectioned **st-23**, the Electron entry st-20 left for lpw-10 (`after: [st-20, lpw-10]`).
+- Not launched: held=lpw-10:after. The client-platform refactor (st-21 plan §4, 22 extractions) is still unsectioned, so lpw-10's `after:` still lacks the last extraction's id. The structural share did not trigger: the last 10 master subjects include `docs(decisions): st-*` slices. Next tick: section the client-platform extractions (critical path for lpw-10), unless the doctrine routes elsewhere.
+- st-20 n5: account-test Docker port-forward flake (R-lpw-39-NOTE8318F6) is now red on the same test every parallel run on this host; a stale mr-auth-test container had been Up 29h. Operator-visible risk, not a code fault.
+- PR #912 (chore/e2e-flake-lint) is operator work; left alone.
+
+## 2026-11-28T07:05:33Z — mr-sup-native-20261128T070057Z-4139938-25520 — sectioned client-platform extractions 1-3 (st-24..st-26)
+Master 71c0bce7 CI green. No in-flight runs, locks or .done files. Operator PR monster-realm#912 (chore/e2e-flake-lint) left alone. Governor NORMAL (headroom $342.6; fable_ok=false, stale sample).
+Gates: no HIGH/CRITICAL residuals (222 open, all MED/LOW). Structural share met (st-20 docs in the last 10). Residual review not due (9/12). No closable milestones.
+PLAN §9: item 1 M-weekly-review has only wr261127-d left, blocked on a standards/ approval nobody had asked for, so I raised a non-blocking ask: monster-realm#914. Item 2 M-local-play: lpw-10 is the only open slice, and its spec makes it wait on the LAST extraction of st-21's plan (22 rows). None was sectioned, so this tick's action: harness #307 (doc-only, merged) sections rows 1-3 as st-24 (handoff port, hard), st-25 (sign-in constants move, routine) and st-26 (command port, hard), chained after: st-21→st-24→st-25→st-26. st-24 is queued at the head, to launch next tick on a hard tier.
+Built sections st-14..st-22 were NOT deleted from structure.spec.md: their build notes are folded into them and not yet harvested. A later tick or the operator decides whether to delete them after a harvest.
+The plan files that still list extractions are client-platform.md and combat-carried-rules.md (client-shell.md now points into client-platform). That is 2, under the 3-plan ask threshold.
+## 2026-11-28T07:18:45Z — mr-sup-native-20261128T071622Z-4151214-32262 — consumed #914; launched st-24 + wr261127-d
+Decision monster-realm#914 (wr261127-d standards approval) answered 'accept recommendation': consumed by harness #308 (blocked: line replaced with the approval record, status line updated), issue closed with <!--mr-system--> comment. Launched st-24 (fable@xhigh, hard refactor, leader 4154538) and wr261127-d (opus@high, routine harness docs, leader 4155221); mr-disjoint SAFE. Held: lpw-10 (after/quiet: waits on st-24..st-26, which touch main.ts). Open PR #912 chore/e2e-flake-lint is operator work, left alone. No HIGH/CRITICAL security/data residuals. After wr261127-d merges, M-weekly-review-2026-11-27 should become closable.
+
+## 2026-11-28T07:38:03Z — SUPERVISOR mr-sup-native-20261128T073254Z-80917-3582 — merged wr261127-d (#309); launched close-M-weekly-review-2026-11-27
+- wr261127-d: harness PR #309 squash-merged @ 3227fab (doc-only standards/testing-tdd.md +22, operator approval monster-realm#914). mr-audit --doc-only CLEAN/IN-SCOPE; acceptance 2/2 (wr261127-d.1 MANUAL read by supervisor against EARS: met). R-weekly-review-2026-11-27-F5 closed/fixed #309. Worktree + branch removed; slice lock reaped.
+- M-weekly-review-2026-11-27 now closable (4/4 MERGED). Launched close-M-weekly-review-2026-11-27 (opus@high, routine, harness doc-only), leader 98919.
+- In flight: st-24 (fable@xhigh, refactor, quiet window on client/src/main.ts) and the close slice.
+- Held: lpw-10 (after: its spec waits for the client-platform refactor's last extraction to merge; only st-24..26 of 22 are sectioned so far).
+- master 71c0bce7 CI green. Operator PR #912 left alone. Governor NORMAL; Fable is at HARD-STOP (100%) until 2026-12-04, so Fable-routed runs fall back to Opus.
+
+## 2026-11-28T08:06:10Z — supervisor mr-sup-native-20261128T080054Z-262834-7136 — merged close-M-weekly-review-2026-11-27 (#310)
+- Merged harness PR #310 (close-M-weekly-review-2026-11-27, squash 259b4d9): spec deleted, PLAN §9 renumbered (M-local-play now item 1), §Built entry added. mr-audit doc-only CLEAN/IN-SCOPE; X1–X8 re-run fresh by supervisor post-merge, all PASS; 2 deferrals stay open residuals (DEFERRALS-OK open=4). No DECISIONS drafted for supervisor to ship. Worktree + branch removed; slice lock reaped.
+- st-24 (refactor, quiet window over client/src/main.ts) still in flight, leader 4154538 alive.
+- lpw-10 HELD (after): ready_slices lists it because its spec `after: [lpw-8, st-21]` is satisfied, but its own text says the client bundle is the one built after the client-platform refactor has merged and the supervisor's sectioning PR adds the plan's LAST extraction id to its `after:`. The plan lists ~19 extractions; only 1–3 are sectioned (st-24..st-26), and #307 did not add an id. Next tick to consider a doc-only chore adding the last extraction's id once sectioned (or a `blocked:` marker) so the hint stops proposing it.
+
+## 2026-11-28T08:46:13Z — st-24 PR #915 — CI-wait delegated
+st-24 run finished EXIT=0 ATTEMPTS=1 (fable→opus fallback, $21.90). PR #915 (refactor(client): platform/handoff.ts port) open; CI pending on rust + e2e-shard 1/2/3/5, all others green. Delegated to mr-ci-watch (pid 448442). Next tick on CI event: mr-audit --tier hard (refactor: read test diff, no assertion edits / no mocks, main.*.test.ts byte-identical), mr-gates verify, merge with subject `refactor(client): st-24 — … (#915)`. Note: run's local `just ci` red only at account-service deployment.test.ts (known Docker port-forward flake; no account-service/ops diff) — adjudicate against GitHub CI, which is authoritative. Follow-up residuals filed by the run: R-st-24-NOTE0CBBE4, R-st-24-NOTEF4C359 (main.* mutation survivors). lpw-10 held: its after: waits on the full client-platform refactor (st-21 plan's last extraction).
+
+## 2026-11-28T08:58:08Z — native tick mr-sup-native-20261128T085603Z-452018-16567 — st-24 merged, st-25 launched
+- Merged st-24 PR #915 (refactor(client), platform/handoff.ts) → master 1db08a9; hard-tier audit CLEAN, diff read, 2/2 gates met. Tree == PR head tree; master CI watcher on --quiet-green.
+- Launched st-25 (opus@high, routine refactor; quiet window holds client main.ts until it merges). st-26 follows serially.
+- NOTES-PENDING 4 for st-24 (fold at close or a chore PR). lpw-10 still held=after (needs the plan's last extraction id in after:).
+
+## 2026-11-28T09:28:25Z — st-25 PR #916 opened — CI-wait delegated
+Run st-25 finished EXIT=0 ATTEMPTS=1 (opus@high); PR https://github.com/mdrewt/monster-realm/pull/916 (refactor: sign-in constants → shell/config.ts; 6 files). PR CI pending (client/obs/account-service/mutation-diff pass; rust, eval, e2e 1-5 pending). Delegated to mr-ci-watch 916 st-25 (pid 594913). Next tick: mr-audit --tier hard (refactor: read test diff, no assertion edits), mr-gates verify, merge with refactor(client) subject. Run noted local just ci not green for the same env reason as st-24 — rely on PR CI. lpw-10 held: its after text waits on the client platform refactor (st-25/st-26) merging. run_id=mr-sup-native-20261128T092814Z-594904-31219
+## 2026-11-28T09:44:10Z — 2026-11-28T09:44:09Z supervisor: st-25 merged (#916), st-26 launched
+st-25 (sign-in constants → shell/config.ts) merged as ae4291fc after hard-tier audit CLEAN (1/1 met, in-scope, only added tests). origin/master tree == PR head tree; mr-ci-watch --sha ae4291fc --quiet-green running. Worktree st-25 removed. st-26 (command port, refactor, fable@xhigh) launched, leader 600267; quiet window: nothing overlapping client/src/main.ts launches until it merges. lpw-10 still held=after (needs the client-platform plan's last extraction id). st-25 has 3 pending notes for the close fold.
+
+## 2026-11-28T10:37:52Z — st-26 PR #917 awaiting CI (mr-sup-native-20261128T103736Z-798902-18745)
+st-26 run finished rc=0 (fable refused at launch → opus fallback, $15.18). PR #917 (refactor(client): st-26 — command port) open, MERGEABLE, CI pending (account-service/mutation-diff/observability pass; client/rust/eval/e2e pending). Delegated CI-wait to mr-ci-watch (pid 798911). Next tick: mr-audit --tier hard (type: refactor — read test diff, moved-tests survivors), mr-gates verify, merge with refactor subject. Run noted local just ci stopped on account-service deployment.test.ts (acs-4.2 docker port-forward flake) — CI account-service job passed. Quiet window: nothing overlapping st-26 touches launches until it merges; residual_review.due=true and lpw-10 ready are candidates after merge.
+
+## 2026-11-28T10:53:10Z — SUPERVISOR mr-sup-native-20261128T105109Z-802553-31864 — merge st-26, launch rv-20261128t1052z
+- Merged st-26 (monster-realm#917, af826856): command port `client/src/shell/commandPort.ts`; hard-tier audit CLEAN, acceptance 2/2. Master CI watched with --quiet-green (tree == PR head).
+- Launched rv-20261128t1052z (routine, harness residual review; residual_review.due at 12 merges).
+- Pending: `mr-gates notes fold --slice st-26` (NOTES-PENDING 4) → doc-only chore PR, still to do. client-platform.md §4 rows 4–22 are unsectioned. The structural share is satisfied (refactors are in the last 10 subjects), so the next sectioning comes from structural-share rotation.
+- Held: lpw-10, `after:` per spec text: the client bundle waits on the whole client-platform refactor (operator 2026-11-23), not only st-21.
+
+## 2026-11-28T11:21:24Z — supervisor mr-sup-native-20261128T111553Z-930025-11421 — merged rv-20261128t1052z (harness#311) + dispositions
+- Merged harness#311 (rv-20261128t1052z, second residual review: 45 rows; 4 FIXED, 4 OBSOLETE, 37 STILL-REAL). Audit doc-only CLEAN; gates 5/5 reverified; spot-checked FIXED/OBSOLETE citations at game af826856.
+- Merge-tick dispositions applied (playbook step 1): 4 fixed, 4 wontfix(obsolete). No HIGH/CRITICAL verdicts → no mr-ask-drew.
+- NEXT TICK (playbook step 2): promote rv-20261128t1052z's 2 clusters — Cluster 1 reconnect-attempt watchdog + stale timer + subscribe-owner (lead R-np-d-ATTEMPT-WATCHDOG, hard) and Cluster 2 spend-rule copies (R-ts-6b-3-NOTE40EA4E/NOTEF70629) — plus rv-20261127t1627z's still-unpromoted clusters (R-np-c2-tap-turn-flake, R-bt-11-SHAREDJOIN); one doc-only chore PR.
+- lpw-10 still held=after: its after: lacks the client-platform plan's last extraction id (st-24..26 merged); sectioning the rest of docs/refactors/client-platform.md / updating lpw-10 after: is the structural-share step.
+
+## 2026-11-28T12:04:55Z — 2026-11-28 12:0xZ supervisor — sectioned st-27..st-29 (claude-harness#312, merged)
+Action: structural sectioning (PLAN §9 item 7). M-local-play's only unblocked slice is lpw-10, and it waits on the client-platform refactor. st-23 is after lpw-10. acs-12/acs-15 wait on lpw-11/lpw-33, and the rest are blocked:. No HIGH/CRITICAL residual (211 unpromoted are MED/LOW). rv is not due and no rb- cluster is queued. The structural share is met (st-26 is in the last 10). claude-harness#312 sections client-platform.md §4 rows 4–6 as st-27 (notices, hard), st-28 (battle frame, hard, runs e2e) and st-29 (frames/context stack, hard, SO2 needle path retargeted, DECISIONS 'Context stack ownership' amend). The chain is serial: after st-26→27→28. The built sections st-14..22 and st-24..26 are deleted. NEXT TICK: launch st-27 (refactor, tier hard; fable@xhigh routes, but fable is HARD-STOP so model_fallback applies). Queue head lpw-10 is still held until extraction row 22 is sectioned and built. Open PR monster-realm#912 is operator work (chore/e2e-flake-lint); left alone. run_id=mr-sup-native-20261128T120048Z-965944-25029
+
+## 2026-11-28T13:02:14Z — SUPERVISOR mr-sup-native-20261128T130106Z-979406-24427 — launch st-27
+- Gates: no locks, no .done, HOLD-NONE, master af826856 CI green, 0 unclaimed HIGH/CRITICAL residuals, structural share not owed (st-24..26 refactors in the last 10). Residual review not due.
+- Action: launched **st-27** (client platform extraction 4, notices → shell/notices.ts), fable@xhigh, hard, leader=980140. Its quiet window holds st-28/st-29 and anything touching main.ts until it merges.
+- lpw-10 is still held=after. The bundle's ready_slices says it is ready, but that hint is stale. Its spec requires the id of client-platform.md §4's LAST extraction (row 17) in its after:, and only rows 4-6 are sectioned. Next structural sectioning (rows 7-9, then 10-17 in threes) must add the row-17 id to lpw-10's after:. The queue reason has been refreshed.
+- PR #912 (chore/e2e-flake-lint) is operator work and was left alone.
+
+## 2026-11-28T14:18:54Z — st-27 awaiting CI (PR #918)
+Supervisor mr-sup-native-20261128T141824Z-1223670-22440: st-27 run finished EXIT=0 and opened PR #918 (refactor(client): notices leave main.ts for shell/notices.ts) at head 12df0a43. PR checks pending; delegated to mr-ci-watch. Next tick: mr-audit --tier hard (refactor: read test diff, moved-tests survivors), mr-gates verify, merge with refactor subject. lpw-10 stays held on after: client-platform extractions st-27..st-29 not yet merged.
+
+## 2026-11-28T14:37:31Z — 2026-11-28T14:38Z supervisor — st-27 merged, st-28 launched
+- Merged st-27 (monster-realm#918 → 5a2eac1f): request notices extracted to `client/src/shell/notices.ts` behind 8 owner functions. Hard-tier audit CLEAN, diff read, gates 2/2. Post-merge master CI watched with `--quiet-green`.
+- Launched st-28 (battle frame, extraction 5; fable@xhigh, leader 1232515). It runs `just e2e` (ST28.3).
+- st-27 has 3 pending notes to fold (`mr-gates notes fold --slice st-27`) at the structure close.
+- lpw-10 is still held (after: the row-17 slice id, see queue reason). PR #912 chore/e2e-flake-lint is operator work and was left alone.
+## 2026-11-28T16:15:59Z — st-28 PR #919 awaiting CI (mr-sup-native-20261128T161559Z-1543691-12696)
+st-28 run finished rc=0 (fable→opus fallback, 1 attempt); PR #919 open, MERGEABLE, 3/3 local gates met. Remote CI pending (client/rust/eval/e2e shards); delegated to mr-ci-watch 919 st-28. Next tick: mr-audit --tier hard (type: refactor) + test-diff read, merge with refactor(client) subject. lpw-10 held=after (bundle must come from master after the client-platform refactor st-27..st-29 merges; quiet window on st-28 touches).
+
+
+## 2026-11-28T16:33:00Z — 2026-11-28T16:33:00Z supervisor — st-28 merged (#919)
+- Merged st-28 PR #919 (refactor, hard audit read; ST28.3 e2e adjudicated from PR CI). master cef336f8, CI watcher on merge sha.
+- Next: st-29 (after st-28) is the structural-share candidate once master CI green; lpw-10 still held (queue head: after: needs row-17 slice id).
+- Risk: worktree dir projects/monster-realm/.claude/worktrees/st-28 deregistered but `worktree remove` left non-empty dir (operator: mr-clean-scratch). 4 mr-gates notes pending for st-28 (fold at close).
+
+## 2026-11-28T16:50:16Z — st-29 launched (mr-sup-native-20261128T164909Z-1585354-12632)
+- master cef336f8 (st-28 #919) CI green, run 46165681690.
+- Launched st-29 (refactor, hard, fable@xhigh; fable model state HARD-STOP → model_fallback to opus expected). leader=1586189. Quiet window: nothing else in flight.
+- lpw-10 still held=after (queue head reason valid: needs row-17 slice id after client-platform rows 7-17 are sectioned).
+- Stale memo: monster-realm-lpw-34-progress.md still reads as parked, but lpw-34 merged as PR#870 (2026-11-23). It can be pruned at M-local-play close.
+- Next: st-29 .done → mr-audit --tier hard + test-diff read; after it merges, the structural share sections client-platform rows 7-9.
+
+
+## 2026-11-28T18:11:17Z — st-29 merged (#920); next: section client-platform rows 7-9
+- Merged st-29 PR #920 (refactor, hard audit CLEAN, gates 2/2) -> master 5fcb3dd6; tree == PR head tree. Master CI watcher pid 1860042 (no --quiet-green, so the green event fires the next tick).
+- Next action (next tick): structural share. structure.spec.md has no open section and docs/refactors/client-platform.md still lists rows 7-17 (it moves code out of main.ts, so it goes first). Section rows 7-9 (movement, account, screens) as st-30..st-32 in a doc-only chore PR. lpw-10 waits for the row-17 id in its after: (queue entry).
+- Pending: `mr-gates notes fold --slice st-29` (7 notes), to fold at sectioning or close. Note n6: no test reaches the clearOutcomeEdge battle-port hand-off (on R-st-28-NOTE25403B).
+- Cleaned: st-29 worktrees (.claude/worktrees/st-29, /tmp/st-29-work.*, /tmp/st-29-verify.*, /tmp/rt29.*), branch slice/st-29.
+
+## 2026-11-28T18:29:14Z — Supervisor mr-sup-native-20261128T182657Z-1864568-1950 — sectioned client-platform rows 7–9 (st-30..st-32)
+master 5fcb3dd6 green (st-29 #920). No in-flight, no open PRs. Queue head lpw-10 still held on after: (needs the row-17 extraction id; rows 10–17 still unsectioned). No earlier PLAN §9 item launchable → item 7 action: sectioned rows 7 (movement), 8 (account screens), 9 (screens) as st-30/31/32 (all hard, after-chained st-29→30→31→32), re-measured at 5fcb3dd6; st-31 names the E1-MAIN pin in client/src/net/connection.test.ts (path-only disposition, absence scans read both files). st-30 runs just e2e. Built st-27..29 sections deleted. claude-harness#314, squash --auto. Next tick: once #314 merges, st-30 is the structural candidate (refactor quiet window: nothing else in flight).
+
+## 2026-11-28T19:02:30Z — 2026-11-28T19:02:30Z — Supervisor mr-sup-native-20261128T190052Z-1872558-2951 — launched st-30
+master 5fcb3dd6 green (st-29 #920); claude-harness #314 merged (st-30..st-32 sectioned). Nothing in flight, no open supervisor PRs (harness #313 is operator work, left alone), no HIGH/CRITICAL residuals, structural share satisfied (st-27..29 refactors in last 10), residual review not due (3/12). Queue head lpw-10 still held=after (needs client-platform row-17 id; rows 10-17 unsectioned). PLAN §9 items 1-6 have no launchable slice (acs-12 after lpw-11; acs-11/15 blocked). → item 7: launched st-30 (client platform: movement) fable@xhigh hard, leader 1874411, rid mr-spawn-20261128T190211Z-1874318; gates seeded 3 (ST30.1-3, incl. just e2e). Refactor quiet window: nothing overlapping client/src/main.ts launches until st-30 merges. At merge: mr-audit --tier hard, read test diff (no assertion edited, no mock added; switchZoneAtomicity comment-only), subject 'refactor(client): st-30 — …'. Fable model_state HARD-STOP: session falls back to Opus by itself if refused. Pending still: mr-gates notes fold --slice st-29 (7 notes).
+
+## 2026-11-28T17:58:24Z — st-29 PR #920 awaiting CI
+st-29 finished rc=0 (fable→opus fallback, $26.83). PR #920 open, checks pending; mr-ci-watch 920 st-29 detached. Next tick: mr-audit --tier hard (refactor: read test diff, moved-tests survivors), mr-gates verify, merge with refactor(client) subject. Run noted full just ci never passed locally (account-test Docker port) — rely on PR CI. lpw-10 held=after until platform refactor lands.
+
+
+
+## 2026-11-28T21:37:33Z — st-30 finished — PR #922 CI pending, watcher delegated (mr-sup-native-20261128T213702Z-2359598-22465)
+st-30 run EXIT=0 ATTEMPTS=1 (fable→opus model_fallback, $49.71). PR https://github.com/mdrewt/monster-realm/pull/922 open, mergeable, head f68f91e4; CI run 46192279718 pending (rust/eval/e2e shards). Delegated to mr-ci-watch 922 st-30; next tick audits (type: refactor → mr-audit --tier hard, read test diff, moved-tests survivors) and merges with refactor(client) subject. Held lpw-10 (after): its spec prose requires the client-platform plan's LAST extraction in after:, and the plan lists extractions beyond st-32 (to ~22) — the bundle's ready hint reads only [lpw-8, st-21]. PR #921 (fix/account-deploy-test-port) not supervisor-launched — left alone.
+
+## 2026-11-28T21:55:57Z — 2026-11-28T21:56Z supervisor: st-30 merged (#922), st-31 launched
+st-30 merged as 4abf558d after hard-tier audit (CLEAN gating; ST30.3 e2e NOT-REVERIFIED by local timeout, adjudicated met from PR CI e2e shards green on the same head). Post-merge mr-ci-watch --sha 4abf558d --quiet-green running (tree == PR head tree). st-31 (account screens, fable@xhigh) launched, leader 2396439. Open items: mr-gates reports NOTES-PENDING 4 for st-30 in structure.spec.md (fold at the next structure prune/close); leftover dir projects/monster-realm/.claude/worktrees/st-30 (git worktree remove deregistered it but could not empty it; untracked residue, left for the operator / mr-clean-scratch). lpw-10 still held: after (queue entry reason stands; rows 10-17 sectioning pending). PR #921 is operator work, untouched.
+
+## 2026-11-28T23:55:01Z — 2026-11-28T23:55:01Z — st-31 merged (#923); st-32 launched (mr-sup-native-20261128T235206Z-2716452-6743)
+- **Merged st-31** as PR #923 (d01f47e2). Hard-tier audit read: the account screens moved whole into `client/src/shell/account.ts`. E1-MAIN changed only its paths, the catalogParity union is unchanged, and plan row 8 is removed. mr-gates 2/2 met, and the spotcheck is fresh. Tree == PR head, so the master CI watcher runs with `--quiet-green`. Worktree and branch removed. Slice lock reaped.
+- NOTES-PENDING: st-30:4, st-31:3. Run `mr-gates notes fold` at the next structure spec chore PR.
+- **Launched st-32** (fable@xhigh, hard refactor, extraction 9 of client-platform.md), leader 2721596. Quiet window: nothing that overlaps client/src/main.ts launches until it merges.
+- lpw-10 still held=after (queue reason stands; client-platform extractions 10+ not yet built/sectioned).
+- PR #921 (fix/account-deploy-test-port) is the operator's: left alone.
+## 2026-11-29T01:43:39Z — st-32 merged; next: section rows 10-12
+Merged st-32 (monster-realm#924, squash a5cdc22e, refactor(client)). mr-audit --tier hard CLEAN; acceptance 2/2 met; scope IN-SCOPE; no removed checks. I read the diff: the code moved from main.ts to shell/screens.ts unchanged, the batch listeners are named and their registration order is pinned by main.screensWiring.test.ts, and catalogParity moves 3 keys from main.ts's list to screens.ts's list with the union list unchanged. Tree equals the PR head tree. A master CI watch runs on a5cdc22e without --quiet-green, so its event drives the next tick. The worktrees .claude/worktrees/st-32 and /tmp/st-32-rt.xKvyw3/wt (named by the run) are removed and slice/st-32 is deleted. Residuals closed: 0. PENDING: `mr-gates notes fold --slice st-32` (3 notes).
+Nothing else launched: lpw-10 is still held=after (queue head). PLAN §9 items 1-6 have no launchable slice. structure.spec.md has only st-23 left, and it runs after lpw-10. The structural share is met (last 10 subjects are refactors). Residual review is not due (5/12). NEXT TICK: item 7, section client-platform.md §4 rows 10-12 (menu move routine, interact interface hard, bug report move routine) as st-33..st-35 in a doc-only chore PR, and delete the built st-30..st-32 sections. Open PR #921 (fix/account-deploy-test-port) is operator work; I left it alone. Fable is HARD-STOP (model_fallback applies). run_id=mr-sup-native-20261129T014140Z-2997932-18144
+## 2026-11-28T23:41:14Z — st-31 done → PR #923 CI pending (watcher)
+st-31 rooted run finished EXIT=0 (fable→opus fallback, 1 attempt); PR #923 open, checks pending (client/rust/eval/e2e shards). Delegated mr-ci-watch (pid 2713267). Next tick: hard-tier mr-audit + mr-gates verify + read test diff, merge with refactor(client) subject, then st-32. lpw-10 still held:after.
+
+
+
+## 2026-11-29T01:30:01Z — 2026-11-29T01:30Z st-32 finished → PR #924 CI pending (delegated)
+st-32 (refactor, extraction 9 of client-platform plan) finished EXIT=0 ATTEMPTS=1 (fable→opus fallback). PR mdrewt/monster-realm#924 OPEN head 09821b59 MERGEABLE; checks pending (account-service, mutation-diff pass). Delegated to mr-ci-watch 924 st-32; audited merge (mr-audit --tier hard, refactor subject) on its event tick. Held: lpw-10 (after — waits on client-platform refactor merging; st-32 open). PR #921 is operator work, untouched. run_id=mr-sup-native-20261129T012949Z-2994643-21895
+
+## 2026-11-29T01:58:36Z — 2026-11-29T01:58:36Z — SUPERVISOR mr-sup-native-20261129T015520Z-3005521-5774 — sectioned client-platform rows 10-12 as st-33..st-35 (#315)
+master a5cdc22e green (st-32 #924, CI run 46212418572). Nothing in flight, no parked/wip slices, no HIGH/CRITICAL security/data residuals, residual review not due, no closable milestones. Queue head lpw-10 still held=after (needs the id of client-platform.md §4's last extraction; the plan now runs to row 22, not 17). Action: doc-only chore claude-harness #315 (merged) sections rows 10 menu+sign-in gate (st-33, routine move; pin mainMenuScreen.test.ts UIF15C.1 → main.ts+shell/menu.ts concatenated), 11 world interaction (st-34, hard interface; evolutionNoticeOk → views.ts handle), 12 bug report (st-35, routine move); dropped built st-30..32. Next: launch st-33 (after st-32 built). PR #921 (fix/account-deploy-test-port) is operator work — left alone. Fable HARD-STOP (own window) until 2026-12-04 — hard-tier launches still route fable (model_fallback).
+
+## 2026-11-29T03:01:38Z — st-33 launched (supervisor mr-sup-native-20261129T030048Z-3019271-2617)
+Master a5cdc22e CI green. No high/critical security or data residuals unclaimed; rv not due (7/12 merges); queue head lpw-10 held=after (needs the last client-platform extraction id, rows 13-22 not yet sectioned). Launched st-33 (refactor, opus@high routine, leader 3019878) — quiet window: nothing overlapping st-33's touches (client/src/main.ts etc.) launches until it merges. PR #921 (fix/account-deploy-test-port) and harness PR #313 are operator work, left alone.
+
+## 2026-11-29T03:04:54Z — st-33 parked
+st-33 (refactor, routine move: menu + sign-in gate -> client/src/shell/menu.ts) PARKED at measurement, hidden dependency; no code written, no PR. Worktree .claude/worktrees/st-33, branch st-33 at a5cdc22e (no commits; nothing pushed). The sixteen names are declared as the spec measured, but the moved code reaches seven main.ts bindings outside the list: the world gate lpw-24 (#907) added after row 10's measurement base 192b8b3d (worldGate, applyWorldGate, syncGateFrame, gatesDown, formatGateTime), plus the boot constants LOCALE and WORLD_ACCESS that main.ts keeps. shell/menu.ts cannot import main.ts. Every arrangement (a port, moving the world gate and deciding who owns worldGate, a parameter on applyMenuStep/signInGateView, WORLD_ACCESS to shell/config.ts outside touches) is tier: hard under spec-driven.md §Refactor slices. Resume: re-spec st-33 with the recorded choice (see note st-33 n1 and memory/projects/monster-realm-st-33-plan.md for line-cited evidence and options), then relaunch from a fresh worktree; the existing st-33 worktree can be removed or reused (it is clean at a5cdc22e).
+
+## 2026-11-29T04:04:33Z — st-33 PR open
+st-33 PR #925 open (branch st-33, worktree .claude/worktrees/st-33). Supersedes the earlier 'st-33 parked' entry: the slice was built with three recorded adaptations (world gate's five names moved; installMenuHost port for LOCALE/WORLD_ACCESS; two named listener bodies). See notes n2-n4. mr-gates 2/2 met. just ci red only at account-test on the deployment.test.ts Docker flake (serial run 2862/2862; every other recipe green). Merge is the supervisor's; adjudicate the tier (routine vs hard) per n2.
+
+## 2026-11-29T04:06:38Z — st-33 PR #925 open — CI wait delegated
+mr-sup-native-20261129T040629Z-3243640-31734: st-33 run finished rc=0 (attempts=2, opus/high), PR #925 opened, gates 2/2 per run. PR CI still pending (account-service, mutation-diff pass; rest pending); delegated to mr-ci-watch 925 st-33. Next tick: mr-audit --tier hard (type: refactor), read test diff, merge with refactor(client) subject. lpw-10 held=budget (hard tier not launchable, SOFT-PAUSE).
+## 2026-11-29T04:25:57Z — st-33 merged; st-34 held on budget (hard tier)
+st-33 MERGED as #925 (43f05eaf), audited --tier hard: menu + sign-in gate (+ lpw-24 world gate) moved to client/src/shell/menu.ts; installMenuHost({locale, worldAccess}) port added and accepted as plan-delta. 4 notes pending `mr-gates notes fold --slice st-33` at close. Master CI watch running (--quiet-green).
+Next: st-34 (type: refactor, tier: hard) is the next structural slice and gates st-35 → held=budget (launchable_tiers.hard=false, SOFT-PAUSE 92%, window resets 2026-12-04). lpw-10 still held=after (needs rows 13-22 of client-platform.md sectioned). No HIGH/CRITICAL sec/data residuals. No launch this tick.
+
+## 2026-11-29T06:02:14Z — 2026-11-29T06:02:13Z — no launch (st-34 budget, lpw-10 after)
+mr-sup-native-20261129T060108Z-3269913-21034: master 43f05eaf green (st-33 #925). Nothing in flight, no .done, no open supervisor PRs (monster-realm #921 and harness #313 are operator work, left alone). No HIGH/CRITICAL sec/data residuals; rv not due (8/12); no closable milestones. Held: st-34 (refactor, tier hard) on budget (launchable_tiers.hard=false, SOFT-PAUSE 92%, resets 2026-12-04); st-35 waits on st-34; lpw-10 on after (queue reason stands). R-np-b-SLOWLINK is netcode (hard), hand-scheduled, and touches main.ts: not a fill candidate. Next: st-34 once hard fits (headroom 85.65 < est 90).
+
+## 2026-11-29T08:01:19Z — 2026-11-29T08:01:19Z — no launch (st-34 budget, lpw-10 after)
+mr-sup-native-20261129T080119Z-3290869-1572: master 43f05eaf green (st-33 #925). Nothing in flight, no .done, no pending events, no open supervisor PRs (monster-realm #921, harness #313 are operator work, left alone). No HIGH/CRITICAL security/data residuals; structural share met (last 10 subjects refactors); rv not due (8/12); no closable milestones. Held: st-34 (refactor, tier hard) on budget (launchable_tiers.hard=false, headroom 85.65 < est 90, SOFT-PAUSE 92%, resets 2026-12-04); st-35 after st-34; lpw-10 after (queue reason stands). Next: st-34 once hard fits.
+
+
+## 2026-11-29T10:56:07Z — SUPERVISOR tick mr-sup-native-20261129T105528Z-3321013-25704 — master CI pending, no launch
+Master 1d505bec (#921, operator PR test(account-service)) CI push run 46254443242 in_progress; tree ac9395ca != PR head tree a65c5d31 (merged behind st-33) → not PR-green, no launch per gate 3. Spawned detached mr-ci-watch --sha 1d505bec. Ready next tick once green: st-34 (structure, after st-33 merged) and lpw-10. Budget SOFT-PAUSE, headroom $85.65, hard tier not launchable.
+
+## 2026-11-29T11:09:52Z — mr-sup-native-20261129T110903Z-3333085-5125 — launched st-34 on operator direction (budget override)
+Drew (interactive) directed st-34 to start, waiving only the budget rule (hard tier false, est $90 vs headroom $85.65). All other gates held: master 1d505bec CI green (run 46254443242, waited for last e2e shard); no open PRs, nothing in flight/parked overlapping its touches (quiet window clear); after st-33 merged (#925). Launched fable@xhigh tier=hard via mr-spawn: leader=3334044, rid=mr-spawn-20261129T110926Z-3333872, gates seeded (2 criteria). Nothing overlapping client/src/main.ts may launch until st-34 merges. Merge must be audited --tier hard with test-diff read (no assertion edited, no mock added); subject 'refactor(client): st-34 — …'.
+## 2026-11-29T11:14:46Z — Licence block lifted (operator 2026-11-29) — mr-sup-native-20261129T111446Z-3343498-21873
+Operator relayed the licensor's clarification: player-run servers are not production instances and may be redistributed; the official server is the one production instance. Recorded in game docs/local-play.md §1 + DECISIONS.md (monster-realm#926, merged). Harness PR claude-harness#316 drops blocked: licence from lpw-12/13/14/16/17/18 + PLAN §9 + game-design open question. No slice becomes launchable yet (lpw-12 after lpw-11 after lpw-10). Still open (post-EA): mod tables vs 'Database Service' clause.
+## 2026-11-29T12:43:30Z — st-34 merged (#927)
+Supervisor mr-sup-native-20261129T124136Z-3563678-5067 merged PR #927 (st-34, refactor client: world interaction → shell/interact.ts; evolutionNoticeOk view handle) as 9c14c24f after a hard-tier audit (all CLEAN, 2/2 gates met, test diff read: moved catalog keys re-pinned on interact.ts). Master CI on 9c14c24f delegated to mr-ci-watch. Follow-ups: mr-gates reports NOTES-PENDING 3 for st-34 — fold via cmd_notes in a harness worktree and ship as a doc-only chore PR. lpw-10 (type design, tier hard) still held: budget launchable_tiers.hard=false (SOFT-PAUSE, fable HARD-STOP, headroom $51).
+
+## 2026-11-29T12:44:55Z — mr-sup-native-20261129T124202Z-3564834-13237 — st-34 #927 independent hard-tier read + post-merge gaps closed
+Operator asked for the supervisor steps by hand; wrapper tick native-20261129T124101Z-3562077 held the mutex and merged #927 (9c14c24f) first, so I did not race it. Independent read of base 1d505bec..head 1232b946: mr-audit FLAGGED(hard-tier mandatory read) / orchestration CLEAN / 0 asserts modified / scope IN-SCOPE 9 files / contract CLEAN / acceptance 2/2 met. Confirm-at-merge verified: all 19 row-11 names declared only in shell/interact.ts; evolutionNoticeOk declared in shell/views.ts, mounted via mountViews from main; no outside assignment of interactBatch/interactMemo/lastInteractErrorMessage; interact.ts registers nothing on store/window/document; countInteractBatch registered from main in the same (first) position; plan row 11 + its §4 line gone; main.*.test.ts unchanged. Gaps the tick left, now closed: spawned mr-ci-watch --sha 9c14c24f (none was running); removed run-named sandbox worktree /tmp/st-34-rt.b3TTPz/wt + prune; residuals close st-34 = 0. Pending: st-34 NOTES-PENDING 3 (mr-gates notes fold --slice st-34 → doc-only chore PR). Note: the tick logged lpw-10 held=budget; its real hold is after: (last client-platform extraction).
+## 2026-11-29T12:58:06Z — st-35 launched (supervisor mr-sup-native-20261129T125741Z-3581523-15303)
+Master 9c14c24f (st-34 #927) CI green. Launched st-35 (bug report extraction 12, routine opus@high, leader 3581655). lpw-10 still held=after: client-platform.md rows 13-22 remain unsectioned (queue head reason). Budget SOFT-PAUSE, fable HARD-STOP; hard tier not launchable.
+
+## 2026-11-29T13:46:31Z — st-35 merged
+st-35 merged (PR #929, 72e43d3d): bug report extracted from main.ts to shell/bugReport.ts. Hard-tier audit read: only flagged "removed assertion" is a comment reflow; acceptance 2/2. Master CI on 72e43d3d watched (quiet-green). Pending: `mr-gates notes fold --slice st-35` → doc-only chore PR. lpw-10 still held (tier hard, budget hard=false; also its after: awaits sectioning of client-platform.md rows 13-22).
+
+## 2026-11-29T14:06:33Z — 2026-11-29T14:06Z supervisor mr-sup-native-20261129T140207Z-3765076-5215 — sectioned client-platform rows 13-15 as st-36..st-38 (harness #317)
+Structural sectioning per PLAN §9 item 7 (nothing earlier launchable: lpw-10 hard tier is budget-held and after-gated; M-local-play's other unbuilt slices chain behind it; acs-11/acs-5 blocked; M25/battle-tactics blocked). Harness PR #317 merged (efffd2db), doc-only: st-36 commands (interface/hard; careInFlight.clear owner fn; DECISIONS 'Four message channels' filename), st-37 input (interface/hard; pointerSource/paintWorldPrompt/worldCanvasEl owner fns; keyup body; full e2e), st-38 dev hooks (move/routine; full e2e). All names measured at 72e43d3d; built st-33..35 sections dropped. Next: st-36 launches when the structural share or file-order rule picks it (hard tier: needs launchable_tiers.hard). Rows 16-22 remain to section; lpw-10 after: gets row 22's id. NOTES-PENDING folds (st-26/30/31/34/35) still not done. master 72e43d3d CI in progress, watcher 3755800 live.
+
+## 2026-11-29T17:11:53Z — st-36 PR #930 blocked by RUSTSEC-2026-0620 (cargo audit) — ci-fix held by budget
+PR #930 (st-36, client-only refactor) is green except `rust` → SCA (cargo audit): RUSTSEC-2026-0620,
+curve25519-dalek 5.0.0 (Scalar mult. bug in AVX-512 backend), published 2026-11-29, fix = upgrade >=5.1.0.
+Pulled in by ed25519-dalek, a direct dep of monster-realm-module. External advisory: origin/master
+Cargo.lock carries the same version, so every PR and master's next CI run will fail on it.
+
+- Not rerun (the advisory is deterministic, not a flake).
+- Filed residual R-st-36-rust-sca (HIGH, security-privacy, target backlog → intended hard-tier ci-fix).
+- No launch: budget 97% (launchable_tiers all false, headroom $0; fable HARD-STOP until 2026-12-04).
+- Next eligible tick: launch ci-fix-<utc> (Cargo.lock bump of curve25519-dalek only), then rerun #930's
+  checks / rebase st-36 onto it, then audited merge of #930 (refactor, --tier hard).
+## 2026-11-29T21:29:19Z — 2026-11-29 st-36 merged; launches held on budget
+- st-36 MERGED as PR #930 (squash 701a30f6, `refactor(client): st-36 — the commands leave main.ts for shell/commands.ts`). Hard-tier audit: verbatim move, comment-only re-points elsewhere, Cargo.lock RUSTSEC-2026-0620 bump. The orchestration FLAG is adjudicated: the reviewer/verifier evidence is in the prior attempt's log.
+- master CI watcher started on 701a30f6 (not quiet-green: nothing launched).
+- No launch this tick. The governor is SOFT-PAUSE at 0.97 and every tier in launchable_tiers is false (headroom $0; Fable HARD-STOP until 2026-12-04T00:00Z). Ready but held: lpw-10 (budget).
+- Pending: `mr-gates notes fold --slice st-36` reports 5 notes → a doc-only chore PR on a later tick.
