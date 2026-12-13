@@ -1900,7 +1900,7 @@ except Exception as e:
 if out["disposition"].get("status") == "AUDIT-ERROR":
     force_read(out, "disposition-corpus-unreadable")
 emit(out)
-# AUDIT LOG (2026-11-27, docs/DECISIONS.md "progress per credit"): one compact row per audit run,
+# AUDIT LOG (2026-11-27, docs/DECISIONS.md "genuine progress on the game per credit"): one compact row per audit run,
 # so the weekly review's `mr-weekly-rates` reads how often a slice merged over a DETECTOR finding
 # from what the audit itself said, not from the supervisor's own ledger notes. Append-only, never
 # raises, never changes the verdict. MR_AUDIT_NO_LOG=1 (mr-selfcheck's fixture runs) skips it.

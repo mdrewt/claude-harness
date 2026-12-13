@@ -438,7 +438,7 @@ def verdict(phased, control, base, timed_out=False):
         notes.append("main-thread cost per turn $%.3f vs $%.3f (%+.0f%%)" % (pt, rt, 100 * (pt - rt) / rt))
     if ps and rs:
         notes.append("ledger cost per merged slice $%.1f vs $%.1f (%+.0f%%)" % (ps, rs, 100 * (ps - rs) / rs))
-    # Report-only (2026-11-27, docs/DECISIONS.md "progress per credit"): what the figures above leave
+    # Report-only (2026-11-27, docs/DECISIONS.md "genuine progress on the game per credit"): what the figures above leave
     # out. Never a guard and never the label: the pre-registered reading stays as registered.
     if unmerged or uc:
         notes.append("unmerged at analysis (excluded above): phased %d ($%.1f), control %d ($%.1f)"

@@ -5,7 +5,7 @@
 # no-op string; sh/bash re-execs the file under python3. Statically enforced by mr-selfcheck.
 """mr-weekly-rates — two figures the weekly review reports and nothing gates on.
 
-WHY (operator 2026-11-27; docs/DECISIONS.md "progress per credit, no figure is a target")
+WHY (operator 2026-11-27; docs/DECISIONS.md "genuine progress on the game per credit")
 The loop has two ways to make work look finished that no per-run check sees: closing a residual
 as `wontfix` instead of fixing it, and merging a slice over a finding of its own audit (the
 supervisor adjudicates audits of slices it launched). Both are often right; a rising share is
