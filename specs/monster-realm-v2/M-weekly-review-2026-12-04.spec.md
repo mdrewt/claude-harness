@@ -1905,7 +1905,7 @@ after: [wr261204-y2, wr261204-y1]
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
-touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, justfile
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, justfile
 after: [wr261204-y3, wr261204-y2]
 
 - Added 2026-12-13 from decision issue monster-realm#1012 (operator ruling, a compromise between
@@ -1931,9 +1931,13 @@ after: [wr261204-y3, wr261204-y2]
     key. It reuses y3.1's profiles and replay link.
   - Stage 2's plan is computed by the runner from stage 1's data by the fixed rules below, so no
     builder run is needed between nights.
-  - One stop per walk. Each walk is the unit the exact intervals count.
+  - One measured stop per walk (its last). Each measure counts only its countable cases (y4.8),
+    and the exact intervals are paired across variants (walk k of every variant is the same walk).
   - y3.3's thresholds are unchanged. Its "on every profile" reads one pooled table per profile and
     variant (both passes, both frame rates); the per-frame-rate tables are reported beside it.
+    Its stand-still bar (0.05 excess per walk, set on the L walk) is restated per 100 tiles of
+    stand-still window, converted from the L walk's window length, so that short walks in the mix
+    neither loosen nor tighten it.
 - Data and telemetry:
   - The raw data lives outside the repository, under one run directory per run
     (`~/mr-experiments/<run-id>/` unless the operator names another). The issue says where;
@@ -1941,6 +1945,20 @@ after: [wr261204-y3, wr261204-y2]
   - The run's own files are the record of truth. The project's observability collector stays off
     during measured cells unless it runs identically in every lane and the calibration ran with
     it on. The builder records the choice and why in DECISIONS.
+- Walk patterns (operator, in session, 2026-12-13; plan reviewed by a `reviewer` pass before it was
+  written in):
+  - The rig's walks were a few fixed scripts: a 650 ms press from rest, a straight 20-tile held
+    walk, the 20-step L with one turn (`docs/remote-timeline.md` "The rig", "A walk with a turn").
+    Real play also has short walks, several turns, reversals, taps, turning then walking, short
+    stops then walking on, and bumps into walls, which is where a lower percentile is likeliest
+    to overshoot or recoil.
+  - So every percentile cell (calibration, pilot and stage 2) walks a seeded mix of patterns
+    (y4.7), with each measure defined for any path (y4.8). The watcher's y2 rig rows keep their
+    own protocols, because their bounds are defined on them; y3.3(c) is checked on those
+    protocols (y4.4).
+  - No source holds recorded movement inputs (`docs/net-capture.md` records link delays), so the
+    mix is synthetic: its classes, shares and parameters are fixed in the reviewed plan before
+    any pilot data exists. The shares change how much each class weighs in the pooled tables.
 
 - **wr261204-y4.1:** WHEN the experiment is planned, THE SYSTEM SHALL write `docs/net-experiment.md` with both
   stages, their cells, durations and tolerances, and SHALL put it through a `reviewer` pass whose
@@ -1955,23 +1973,32 @@ after: [wr261204-y3, wr261204-y2]
   - Each cell's estimated duration from a timed pilot cell. Every cut is named with the interval
     width it leaves.
   - The calibration's tolerances, fixed before any calibration run.
+  - The walk-pattern mix (y4.7): its classes (a partition: each walk in exactly one), their shares
+    and parameters, and the walks per night it allows, from a timed pilot cell.
+  - The measures for any path (y4.8), and the paired interval method (for example an exact
+    interval on the discordant pairs).
+  - The walk window W (y4.7) and the number of distinct trace offsets it gives.
 - **wr261204-y4.2:** WHEN the runner runs a stage, THE SYSTEM SHALL run its cells in isolated, pinned lanes
   with every variant rotated through every lane, and record one row per walk that a restart keeps:
   - run cells in isolated lanes, each with its own walker and watcher browsers, its own replay
-    process and its own server instance (or one shared server, if the calibration shows sharing
-    it changes nothing), each pinned to its own cores, at the lane count y4.3 chose;
+    process and its own database (one SpacetimeDB host may serve them all: every watcher's
+    `ServerClock` samples every character row of its zone, so lanes sharing a database would
+    feed each other's `Delta`), each pinned to its own cores, at the lane count y4.3 chose;
   - rotate every variant through every lane, staggered so that at any time each variant runs in
     about the same number of lanes (no variant holds a quieter slot);
   - record each walk as one row: stage, lane, cell, variant, profile, trace SHA-256, pass, frame
-    rate, walk index, seed, every measure y3.2 and the rig rows name, the walk's long frames, the
-    replay's lateness against its schedule, and the machine load;
+    rate, walk index, seed, pattern class and parameters (turn count and kinds, start facing,
+    pause regime), every measure y3.2, y4.8 and the rig rows name with a countable flag for each
+    (a measure that does not apply is n/a, never 0), the measured stop's trace time, whether each
+    interior stop was sent to the server, the walk's long frames, the replay's lateness against
+    its schedule, and the machine load;
   - write rows to an append-only, line-delimited file plus a run manifest (git SHA, build flags
     per variant, plan hash, lane count and pinning, start and end times, machine facts);
   - on a restart, keep every finished walk and resume at the first unfinished cell.
 - **wr261204-y4.3:** WHEN stage 1 starts, THE SYSTEM SHALL choose the largest lane count whose long frames,
   first pixel and replay lateness stay within the plan's tolerances of a 1-lane run:
-  - Run the P95 build in 1 lane and at each candidate lane count (for example 2, 4, 6, 8), about
-    30 minutes in all.
+  - Run the P95 build, walking the seeded mix (y4.7), in 1 lane and at each candidate lane count
+    (for example 2, 4, 6, 8), about 30 minutes in all.
   - Compare each count with 1 lane on the share of walks with a long frame, the median and p95
     first pixel, and the replay's p99 lateness.
   - Choose the largest count within the plan's tolerances (defaults, unless the reviewed plan
@@ -1981,16 +2008,24 @@ after: [wr261204-y3, wr261204-y2]
     1 lane and says so.
 - **wr261204-y4.4:** WHEN stage 1 ends, THE SYSTEM SHALL compute stage 2's plan from its data: only the
   variants whose pilot p95 first pixel is at least 10 ms below P95's go on, sized for about 800
-  stops per variant and profile:
+  countable cases per gated measure, variant and profile, with y2's own protocol rows for each
+  candidate:
   - The candidates are the variants other than P95 whose pilot p95 first pixel is at least 10 ms
     below P95's (y3.3(b)).
   - None: stage 2 is skipped, and the runner prints that P95 stands on (b).
   - Otherwise: stage 2 runs P95 and the candidates on every profile of J at 60 and 30 Hz in two
-    passes with the order swapped, plus J's held-out traces and y2.16's fifteen-walker phase. It
-    is sized for about 800 stops per variant and profile (pooled), split over one or two nights
-    as the plan's estimate requires; each night is one command.
-  - A variant leaves a profile early once its glitch count on that profile is so far above P95's
-    that y3.3(a) cannot hold even if every remaining stop is clean.
+    passes with the order swapped, plus J's held-out traces (on pattern seeds the tuning never
+    used) and y2.16's fifteen-walker phase, split over one or two nights as the plan's estimate
+    requires; each night is one command.
+  - Sizing: walks per profile = 800 ÷ the share of walks countable for the scarcest gated measure
+    (overshoot, 3 px recoil at the stop), pooled over passes and frame rates; stand-stills are
+    sized on their window tiles.
+  - y3.3(c): stage 2 also runs y2.8–y2.16's own protocol rows (press from rest, the L walk, the
+    stall rows, the fifteen walkers) for each candidate at y2's walk counts, beside stage 1's P95
+    rows.
+  - A variant leaves a profile early, per measure, once its glitches on that profile are so far
+    above P95's that y3.3(a) cannot hold even if every remaining countable case is clean; the
+    remaining countable cases are known from the seeded plan.
 - **wr261204-y4.5:** WHILE the runner runs, THE SYSTEM SHALL skip a failed or stalled cell with its error
   recorded and write a heartbeat and progress line:
   - A cell that fails or stalls past twice its planned duration is recorded with its error and
@@ -2012,10 +2047,56 @@ after: [wr261204-y3, wr261204-y2]
   - how to reply when it is all over (the run directory's path).
 
   The slice then merges.
-- DoD: y4.1–y4.6 green; the dry run's output under `docs/net-experiment.md`'s "Dry run"; `just ci`
+- **wr261204-y4.7:** WHEN a percentile cell runs, THE SYSTEM SHALL walk a continuous seeded sequence
+  of patterns from the plan's mix, on paths it checks against the zone map's own data, giving walk
+  k of every variant the same pattern, the same key timings fired in the page, and the same link
+  delays, with W covering the longest walk:
+  - The mix covers at least: held walks from 1 tile to the longest the map's open region allows
+    (a leg of about 19 tiles on row 7 of zone 1, plus a column), skewed short; 0 to 3 turns,
+    reversals included; a tap (one step from a press shorter than a step); turning in place then
+    walking; stop-and-go in two named regimes ("re-press before the next send" and "a real stop
+    of at least one step"); a walk ending in a bump against a wall. The release falls at a random
+    phase of a step. A tap that only turns, with no step, is not a walk of the mix.
+  - Paths: walkability is read from the zone map's source or the wasm map, never a hand copy. Every
+    path keeps one walkable, open tile beyond its end and beyond every turn corner along the
+    incoming leg (so an overshoot is possible there), and keeps off grass, sand, warps, the
+    watcher's tile and the tile in front of the shopkeeper (the L walk's route rule), so no
+    measured stop is an encounter or an interaction. Each pattern starts where the last ended,
+    with B drawing A at rest for four steps plus an offset swept over one tick before the first
+    key; a repositioning walk, where one is needed, is in the seeded plan and the night's estimate.
+  - Pairing: every random draw (lengths, turns, pauses, release phase, press timings) comes from a
+    seed of (profile, frame rate, pass, walk k), and the page itself changes keys at the planned
+    frame, as the L walk does, with no round trip through the test runner. A trace profile gives
+    walk k its stretch by y3.1's rule; a per-message link (40–120 ms, 20–140 ms) reseeds its
+    generator from (seed, k, direction) at each walk's start.
+  - W: covers the longest walk from its rest lead-in to B drawing it settled, and keeps every
+    trace's distinct offsets (W in whole seconds coprime with the trace's length, for example
+    11 s for 120 s traces); y3.1's tests follow the new value.
+  - The walk's measured stop is its last. Interior stops are recorded on the row; their recoils are
+    a reported measure (y4.8), not y3.3's stops.
+  - Wall-bump walks are reported only and leave every gated denominator: the watcher draws a bump
+    as no displacement, so their overshoots and recoils are 0 by construction.
+  - Encounter stops are not in the mix: `wr261204-m.4`'s row measures them.
+- **wr261204-y4.8:** WHEN the plan is written, THE SYSTEM SHALL define, in `docs/remote-timeline.md`
+  "What is measured" and before the pilot, every measure of y3.2 for any path of the mix, with its
+  countable cases, plus turn overshoots and recoils per 100 turns and interior-stop recoils per
+  100 interior stops:
+  - Progress is distance along the path. "The last tile" and an overshoot are taken along the last
+    leg, after its last turn. A turn's overshoot is the furthest drawn point past the corner along
+    the incoming leg, and a turn recoil is a backward run along the incoming leg after the turn's
+    keydown, for 90° and 180° turns alike (a reversal's second leg is not a recoil in itself).
+  - The stand-still window runs from the first frame more than one tile along the path to the
+    first frame on the last tile along the path, with any stop-and-go pause left out; excess
+    stand-stills are counted per 100 window tiles.
+  - First pixel, and so y3.3(b), is taken only on walks that start facing their first direction
+    from rest; a walk that turns first is reported apart.
+  - The definitions are cited by `docs/net-experiment.md`, checked by y4.1's reviewer, and
+    unchanged for the L walk (its figures stay comparable).
+- DoD: y4.1–y4.8 green; the dry run's output under `docs/net-experiment.md`'s "Dry run"; `just ci`
   green. The runner is a tool, not a check: it adds no test to `just ci` beyond the unit tests of
   its own pure parts (cell order, lane rotation, resume point, row schema, the stage-2 rules and
-  the early-stop bound).
+  the early-stop bound, the pattern generator's seeded reproducibility and pairing across
+  variants, and the path checker against the zone map's data); the dry run walks the mix.
 
 ### wr261204-y5 — `Delta`'s percentile chosen from the overnight data, and the watcher's rig rows recorded
 
@@ -2040,14 +2121,24 @@ blocked: operator-overnight-run — lifted by the supervisor (deleting this line
   - the watcher's rig rows beside y2's bounds;
   - the pilot's first-pixel table;
   - if stage 2 ran, y3.2's tables (one per variant and profile, pooled over both passes and both
-    frame rates, the per-frame-rate tables beside them), each variant's difference from P95 with
-    its exact 95 % interval, the machine load and the trace hashes.
+    frame rates, the per-frame-rate tables beside them), each variant's paired difference from
+    P95 with its exact 95 % interval, the machine load and the trace hashes;
+  - beside them, per pattern class pooled over profiles, frame rates and passes: countable cases,
+    overshoots, 3 px recoils at the stop, turn overshoots and recoils, interior-stop recoils and
+    excess stand-stills, each candidate's paired difference from P95 with its interval (a class
+    with few cases shows its counts and interval, not a bare rate);
+  - y2's protocol rows for each candidate beside P95's (y3.3(c)).
 
   Cells the run lost, and walks flagged by their long frames or replay lateness, are listed, not
   imputed. A flagged walk counts in the tables unless the plan excluded it before the run.
-- **wr261204-y5.2:** WHEN the tables are complete, THE SYSTEM SHALL apply y3.3's rule unchanged on
-  the pooled tables, its held-out step on stage 2's held-out cells included. When stage 2 was
-  skipped, no variant met (b), so P95 stands and no decision is raised.
+- **wr261204-y5.2:** WHEN the tables are complete, THE SYSTEM SHALL apply y3.3's rule on the pooled
+  tables (its held-out step on stage 2's held-out cells included, (c) on y2's protocol rows), AND,
+  when the chosen variant passes it but a one-sided exact sign test on the discordant pairs of some
+  pattern class and measure (overshoot, 3 px recoil at the stop, turn overshoot or recoil,
+  interior-stop recoil) rejects at 0.05 divided by the number of class × measure tests with an
+  excess of at least 1 per 100, SHALL raise y3.3's `mr-ask-drew` decision with the per-class table
+  and a recommendation, and park until it is answered. When stage 2 was skipped, no variant met
+  (b), so P95 stands and no decision is raised.
 - **wr261204-y5.3:** THE SYSTEM SHALL meet y3.4, setting `DELTA_PERCENTILE` only on a chosen variant and
   recording the choice in every case:
   - set `DELTA_PERCENTILE` only on a chosen variant, its tests at the new value;
