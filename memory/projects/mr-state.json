@@ -1,13 +1,30 @@
 {
  "awaiting_merge": [],
  "consecutive_standdowns": 0,
- "inflight": [],
+ "inflight": [
+  {
+   "slice": "wr261204-y4",
+   "leader": 1758271,
+   "model": "fable",
+   "tier": "hard",
+   "launched_at": "2026-12-13T06:02:56Z",
+   "run_id": "mr-sup-native-20261213T060118Z-1756759-18793"
+  },
+  {
+   "slice": "st-43",
+   "leader": 1956679,
+   "model": "fable",
+   "tier": "hard",
+   "launched_at": "2026-12-13T07:10:43Z",
+   "run_id": "mr-sup-native-20261213T070730Z-1952698-32584"
+  }
+ ],
  "master": {
-  "sha": "daaea090",
+  "sha": "ecd81842",
   "ci": "pending",
   "nightly": "green"
  },
- "notes": "2026-12-13T03:59:05Z: #1012 consumed (harness #383: wr261204-y4/-y5). wr261204-m merged #1017 -> daaea090, master CI pending (mr-ci-watch). Harness chores #384/#385 (operator). NOTES-PENDING fold: wr261204-m, rb-163. No launch: master pending, tree not PR-green.",
+ "notes": "2026-12-13T07:10:43Z mr-sup-native-20261213T070730Z-1952698-32584: merged st-42 #1022 (ecd81842); launched st-43; held wr261204-z:structural, st-44:quiet; st-42 notes fold pending",
  "park_counters": {
   "acs-2": 0,
   "acs-3": 0,
@@ -241,7 +258,10 @@
   "rb-160": 0,
   "rb-163": 0,
   "wr261204-m": 0,
-  "rb-161": 0
+  "rb-161": 0,
+  "st-42": 0,
+  "wr261204-y4": 0,
+  "st-43": 0
  },
  "queue": [
   {

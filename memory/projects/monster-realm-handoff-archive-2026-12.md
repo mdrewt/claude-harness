@@ -431,3 +431,14 @@ Decision monster-realm#976 consumed and closed: operator ruled a character owner
 
 
 
+## 2026-12-12T02:03:29Z — 2026-12-12T02:03:29Z — master red (G22 eval) → ci-fix-20261212T0203 launched; #983 closed
+- `master` 7d5007ba (#994 rb-151) RED: CI run 48911158997, the `eval` job failed `account-e2e (G22 live claim flow)`. The S9 driver exited before `S9-seed-ready` with an empty stderr, and the sql tail shows a websocket reset. PR #994's own run was green, but master's tree != the PR head tree (rb-150 #992 and rb-148 #993 merged in between), so there was no supervisor rerun. Launched rooted `ci-fix-20261212T0203` at fable@high (hard tier), leader 2897213. Merged siblings since the last handoff: #984, #987, #989, #990, #991, #992, #993, #994.
+- monster-realm#983 consumed and closed: Drew's 19:56Z clarification ("movement is public; only the raw input queue is private") is already on master in DECISIONS.md, and the spec followed in harness#360. The other points stand as built.
+- PR #995 (rb-149, argon2 removal) is red on `e2e-shard (2)` (my-battle-privacy test). It has not been triaged yet: next tick, apply the Red checks procedure (one rerun if infra/flaky).
+- Held until master is green: st-40, st-41, wr261211-d.
+- The mutex was stale (owner pid 382737 dead, last written 15:01Z); reaped with `mr-unlock` and retaken.
+
+
+## 2026-12-12T03:01:58Z — 2026-12-12T03:01:58Z — rb-149 PR#995 flaky e2e rerun
+Master 7d5007ba red (eval job); ci-fix-20261212T0203 (fable@high) live, started 02:03Z. PR #995 (rb-149) red only on e2e-shard(2): my-battle-privacy RNG wild-hit hunt exhausted MAX_HIT_HUNTS=3 — looks flaky, unrelated to rb-149's Cargo touches. Action: ONE `gh run rerun 48913272598 --failed` + detached mr-ci-watch --run. Next tick: rerun green → add flake residual for the MAX_HIT_HUNTS hunt, then audit + merge #995 (only after master green, or on PR-green tree per doctrine); rerun red → escalate. wr261204-y .done is stale (10:44Z) from a prior run — lock file still present; review for reap. run_id=mr-sup-native-20261212T030130Z-3057659-27862
+

@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-13T07:10:27Z — native tick mr-sup-native-20261213T070730Z-1952698-32584 — st-42 merged, st-43 launched
+- Merged st-42 (#1022, ecd81842): #reconcileKeyed takes eq; five keep-set loops call it. Audit --tier hard CLEAN; ST42.1 met; test edit comment-only. Post-merge watcher --sha --quiet-green.
+- Launched st-43 (fable@high, tier=hard, refactor extraction 20, connection.ts wireTables helper) beside wr261204-y4.
+- Held: wr261204-z (structural: schema/bindings slice, SERIAL-REQUIRED with y4 in flight — launch once y4 and st-43 clear), st-44 (quiet: one refactor at a time).
+- Pending: `mr-gates notes fold --slice st-42` (3 notes) → doc-only chore PR. Residual alarm: R-wr261204-j-wr261204-j.2->wr261204-q dead target.
+- Hint stale: ready_slices lists wr261204-y (merged #984).
+## 2026-12-13T06:02:48Z — native tick mr-sup-native-20261213T060118Z-1756759-18793 — launched st-42 + wr261204-y4
+Master daaea090 CI green (wr261204-m #1017; rb-163 7501e87d green). Resident IDE claude idle (CPU static, last operator write 04:59Z) — proceeded.
+Launched (fable@high, both tier=hard): st-42 (structural share; refactor quiet window on client/src/net/store.ts) and wr261204-y4 (overnight runner; file-disjoint). Est launch spend $180 of $342.6 headroom.
+Held: wr261204-z (quiet — touches store.ts, also schema/always-serial; launches after st-42 merges); st-43/st-44 (refactor one-at-a-time). Bundle hint wr261204-y was stale (merged #984).
+No HIGH/CRITICAL residuals unclaimed. rv not due (11/12).
 ## 2026-12-13T03:58:55Z — native supervisor 2026-12-13T03:58Z — #1012 consumed, wr261204-m merged
 - monster-realm#1012 consumed via claude-harness#383 (wr261204-y4 overnight runner; wr261204-y5 `blocked: operator-overnight-run`); issue closed.
 - Operator-requested harness chores: #384 committed the main checkout's accumulated strays; #385 adds a `gitleaks:allow` line marker to check-secrets.mjs and committed the three held-back tester briefs. Project repos pick up the scanner at their next template sync.
@@ -182,12 +193,3 @@ Client job failed only on render/art/packs/grade.test.ts WAP9.3 (Test timed out 
 Merged PR #996 (ci-fix-20261212T0203): the account-e2e eval's driver-exit/timeout errors now name exit code, signal, failed step and last events; the S9 wild-encounter walk shuttles between two grass tiles so every step rolls (chance bail 1.3e-4 → 1.8e-8). Master was already green again (rerun of 7d5007ba + #995). Merge sha 7ec5b730; mr-ci-watch --sha watching (tree differed from PR head, so no composite launch). Next: `mr-gates notes fold --slice ci-fix-20261212T0203` doc chore; ready st-40/st-41/wr261211-d.
 ## 2026-12-12T03:10:32Z — 2026-12-12T03:10:32Z — rb-149 merged (#995)
 rb-149 (drop unused argon2 from server-module) merged as 1e787571 after audited CLEAN; PR-green tree = master tree. master CI was red on 7d5007ba (eval account-e2e G22 S9 driver exit — the same eval passed in PR #995's run on that base, so likely flaky); ci-fix-20261212T0203 (fable@high) still live and owns it. mr-ci-watch --sha 1e787571 spawned (no --quiet-green; no launch this tick). Ready st-40/st-41/wr261211-d held: quiet (master red, ci-fix in flight).
-## 2026-12-12T03:01:58Z — 2026-12-12T03:01:58Z — rb-149 PR#995 flaky e2e rerun
-Master 7d5007ba red (eval job); ci-fix-20261212T0203 (fable@high) live, started 02:03Z. PR #995 (rb-149) red only on e2e-shard(2): my-battle-privacy RNG wild-hit hunt exhausted MAX_HIT_HUNTS=3 — looks flaky, unrelated to rb-149's Cargo touches. Action: ONE `gh run rerun 48913272598 --failed` + detached mr-ci-watch --run. Next tick: rerun green → add flake residual for the MAX_HIT_HUNTS hunt, then audit + merge #995 (only after master green, or on PR-green tree per doctrine); rerun red → escalate. wr261204-y .done is stale (10:44Z) from a prior run — lock file still present; review for reap. run_id=mr-sup-native-20261212T030130Z-3057659-27862
-## 2026-12-12T02:03:29Z — 2026-12-12T02:03:29Z — master red (G22 eval) → ci-fix-20261212T0203 launched; #983 closed
-- `master` 7d5007ba (#994 rb-151) RED: CI run 48911158997, the `eval` job failed `account-e2e (G22 live claim flow)`. The S9 driver exited before `S9-seed-ready` with an empty stderr, and the sql tail shows a websocket reset. PR #994's own run was green, but master's tree != the PR head tree (rb-150 #992 and rb-148 #993 merged in between), so there was no supervisor rerun. Launched rooted `ci-fix-20261212T0203` at fable@high (hard tier), leader 2897213. Merged siblings since the last handoff: #984, #987, #989, #990, #991, #992, #993, #994.
-- monster-realm#983 consumed and closed: Drew's 19:56Z clarification ("movement is public; only the raw input queue is private") is already on master in DECISIONS.md, and the spec followed in harness#360. The other points stand as built.
-- PR #995 (rb-149, argon2 removal) is red on `e2e-shard (2)` (my-battle-privacy test). It has not been triaged yet: next tick, apply the Red checks procedure (one rerun if infra/flaky).
-- Held until master is green: st-40, st-41, wr261211-d.
-- The mutex was stale (owner pid 382737 dead, last written 15:01Z); reaped with `mr-unlock` and retaken.
-
