@@ -10,8 +10,8 @@ bypasses, injection, and resource exhaustion. A finding is a concrete input or
 sequence that makes the **running product** violate an invariant — "a
 hypothetical implementation could pass these tests" is not a finding
 (`standards/testing-tdd.md` bans checks-of-checks; don't red-team the test
-suite itself). Write failing tests or a PoC that
-demonstrates each finding. For finance code, probe money-precision and
+suite itself). Demonstrate each finding with a failing
+test or PoC in a `mktemp -d` sandbox; a confirmed finding that needs a gating test goes to the tester. For finance code, probe money-precision and
 transaction-atomicity invariants hardest. Report exploitable findings with
 repro steps, ranked by severity. Do not "fix and forget" — surface the issues.
 To enumerate attack-reachable callers/paths in graph-indexed repos (`code-intel` skill):

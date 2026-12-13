@@ -21,7 +21,7 @@ import {
   symlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // scripts/.. = the harness repo root, resolved wherever this is cloned.
@@ -55,6 +55,11 @@ const RESOURCES = [
 ];
 
 const args = process.argv.slice(2);
+const unknown = args.filter((a) => !['--check', '--dry-run', '--allow-worktree'].includes(a));
+if (unknown.length) {
+  console.error(`[setup-claude] unknown argument(s): ${unknown.join(' ')}`); // a typo must not run apply mode
+  process.exit(2);
+}
 const CHECK = args.includes('--check');
 const DRY = args.includes('--dry-run');
 const tilde = (p) => p.replace(homedir(), '~');
@@ -128,10 +133,19 @@ const linkTarget = (p) => {
   }
 };
 
+const intoHarness = (p) => {
+  const t = resolve(dirname(p), linkTarget(p));
+  return t === HARNESS || t.startsWith(HARNESS + sep);
+};
+
 // Current on-disk state of a desired link.
 const classify = (link) => {
   if (!existsSync(link.src)) return 'no-source';
-  if (isLink(link.dst)) return linkTarget(link.dst) === link.src ? 'ok' : 'drift';
+  if (isLink(link.dst)) {
+    if (linkTarget(link.dst) === link.src) return 'ok';
+    // ours to replace: it points into this harness or nowhere; a live link elsewhere is someone else's
+    return intoHarness(link.dst) || !existsSync(link.dst) ? 'drift' : 'conflict';
+  }
   if (existsSync(link.dst)) return 'conflict'; // a real file/dir — never clobber
   return 'missing';
 };
@@ -151,7 +165,9 @@ for (const link of links) {
   } else if (state === 'conflict') {
     counts.conflict++;
     failures++;
-    console.log(`  CONFLICT     ${link.label}  ${where}  — real file/dir here; left untouched`);
+    console.log(
+      `  CONFLICT     ${link.label}  ${where}  — real file/dir or another owner's link here; left untouched`,
+    );
   } else if (CHECK) {
     failures++;
     console.log(`  ${state === 'drift' ? 'DRIFT  ' : 'MISSING'}      ${link.label}  ${where}`);
@@ -178,7 +194,7 @@ for (const sub of ['skills', 'agents', 'hooks']) {
   for (const name of existsSync(dir) ? readdirSync(dir) : []) {
     const p = join(dir, name);
     if (!isLink(p) || existsSync(p)) continue; // keep valid links and real entries
-    if (!linkTarget(p).startsWith(HARNESS)) continue; // not ours
+    if (!intoHarness(p)) continue; // not ours
     if (CHECK) {
       failures++;
       console.log(`  ORPHAN       ${tilde(p)}  (dangling -> ${tilde(linkTarget(p))})`);

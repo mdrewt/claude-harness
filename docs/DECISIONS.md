@@ -14,10 +14,11 @@ Rules out: relying on prompt instructions for destructive-command safety, and pe
 bespoke hook forks (the copies are synced from `_base`).
 
 ## Supply chain: pinned digests + Renovate
-GitHub Actions are pinned to digests via a Renovate preset; lockfiles are pinned; dependency
-review runs in CI. A tag is a mutable pointer — pinning by digest is the only shape that makes
+GitHub Actions are pinned to digests by a Renovate preset (`helpers:pinGitHubActionDigests`;
+template workflows ship `@vN` tags that Renovate pins on onboarding); lockfiles are pinned;
+dependency review runs in CI. A tag is a mutable pointer — pinning by digest is the only shape that makes
 a workflow reproducible and un-hijackable, and Renovate keeps pins fresh without manual upkeep.
-Rules out: `@vN` tag references in workflows.
+Rules out: `@vN` tag references in a project's workflows once Renovate has onboarded.
 
 ## One shared research library, consulted through the expert agent
 Durable, project-agnostic domain research lives in the harness's `docs/research/` (linted for
@@ -113,13 +114,10 @@ check is added only where no mechanism already covers it.
 What this adds is reporting, not steps: mr-phase-ab notes the slices its figures leave out, and the
 weekly review pastes `mr-weekly-rates` (wontfix share of residuals leaving the backlog; merges over
 a detector finding of the slice's own audit, read from mr-audit-log.jsonl). Nothing gates on
-either. The wording changes for build runs wait for the live phase-split analysis, because the brief
-also drives its baseline. They sit in a draft harness PR named by mr-phase-ab.json `held_pr`:
-the brief's BUDGET line ("a sizing TARGET; self-limit to it" becomes a ceiling, scope cut only by
-a recorded DEFER), doc lines a diff made false in scope, small findings on a slice's own new code
-fixed rather than filed, and milestone `touches:` that name the docs a slice's behaviour lives in
-(77 of 240 open residuals on 2026-11-27 were a slice's own fallout in a file it could not edit),
-with slice count never a goal. Recording the analysis queues a supervisor event to merge it.
+either. The matching build-run wording landed in claude-harness#300 (2026-11-28): the brief's BUDGET
+line is a ceiling with scope cut only by a recorded DEFER, doc lines a diff made false are fixed in
+scope, small findings on a slice's own new code are fixed rather than filed, and milestone `touches:`
+name the docs a slice's behaviour lives in, with slice count never a goal.
 Rules out: holding a ready slice to make the budget last (waits that protect quality — CI, green
 tree, quiet window, human activity — stay); splitting, shrinking or reordering work to move a
 number; picking work because it is cheap; reporting an estimate as a measurement; leaving
@@ -214,9 +212,11 @@ commands (they're left alone by design).
 
 ## Loop tool paths under `memory/projects/` are an external interface
 The user crontab, the operator's `~/.local/bin/mr-supervisor-*` commands and the Stop hook in
-`~/.claude/settings.json` call `memory/projects/mr-native-tick.sh`, `mr-usage-snap`,
-`mr-supervisor-disable`, the `.native-supervisor-disabled` flag and
-`.claude/hooks/gates-stop.mjs` by absolute path, so those files keep those paths.
+`~/.claude/settings.json` call `memory/projects/mr-native-tick.sh`, `mr-usage-snap` (and its
+`.log`), `mr-supervisor-disable` with its sibling `mr-hold`, `mr-situation`, the
+`.native-supervisor-disabled` flag and `.claude/hooks/gates-stop.mjs` by absolute path, and
+`mr-supervisor-status` reads `mr-native-tick.log`, `pending-events/` and `decisions/`; those keep
+their paths.
 The callers live outside git: a change that moves or renames one cannot update them, and no
 check fails — the loop just stops ticking, or every live session references a missing hook.
 Rules out: relocating the `mr-*` tools (to `scripts/`, say) or deleting `gates-stop.mjs` as a
@@ -327,7 +327,8 @@ than risk stopping work, so only the budget hold is ever marked. Its one blind s
 bounded: the plan can restore credit mid-window, and while nothing runs only a paid session takes
 the reading that shows it, so with no live run a restore is seen at most one tick (an hour) later.
 A window's own reset is never hidden — `mr-reset-watch` fires a `src=reset` tick, which never skips
-— and a live run's sample changes the fingerprint. `NOOP_MAX_AGE_S=0` turns skipping off.
+— and a live run's sample changes the fingerprint. Setting `NOOP_MAX_AGE_S=0` in
+mr-native-tick.sh turns skipping off.
 Rules out: predicting the session's decision in the wrapper, skipping event or manual ticks,
 marking a stand-down whose cause clears with time alone (a human at work, a quiet window, a merge
 left for the next tick), and writing the marker from the fingerprint alone (a failed attempt also
@@ -359,8 +360,7 @@ tokens they save decides nothing file order does not: `structure.spec.md`'s open
 `after:` chain plus one ready design slice, and plan extraction lists are fixed-order. Reads are
 concentrated (`client/src/main.ts` in 22 of 40 runs at about 73k characters a reading run;
 `docs/DECISIONS.md` in 35 of 40 at about 39k: `memory/projects/readshare-2026-11-26.txt`), so st-21
-takes that file as an input and the supervisor sections first the plan that moves code out of
-`main.ts`.
+takes that file as an input.
 Revisit when a tick finds more than five independent ready structural candidates, or three or more
 refactor plans list extractions at once (the supervisor files the question); st-21's plan names the
 extraction after which `main.ts` reads are measured again (a drop under 25% is an operator question,
