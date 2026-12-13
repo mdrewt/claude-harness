@@ -19,6 +19,7 @@ const SKIP = new Set([
   '.pytest_cache',
   '.ruff_cache',
   'site-packages',
+  '.agents', // derived skill vendoring (`npx skills add`); reinstalled from skills-lock.json
 ]);
 const PATTERNS = [
   [/-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/, 'private key'],
@@ -27,21 +28,20 @@ const PATTERNS = [
   [/\bghp_[A-Za-z0-9]{36}\b/, 'GitHub PAT'],
   [/(password|secret|api_?key)\s*[:=]\s*["'][^"']{8,}["']/i, 'hardcoded credential'],
 ];
+// .env / .env.* are gitignored by contract (never committed) and .env.example holds placeholders;
+// skipping them keeps a developer's real local .env from failing `just security` / `just ci`.
+const isEnv = (name) => name === '.env' || name.startsWith('.env.');
 let hits = 0;
 async function walk(d) {
   for (const e of await readdir(d, { withFileTypes: true })) {
-    if (SKIP.has(e.name)) continue;
+    // Symlinks are not followed: no dangling-link crashes, no escaping the tree, no cycles.
+    if (SKIP.has(e.name) || e.isSymbolicLink()) continue;
     const p = path.join(d, e.name);
     if (e.isDirectory()) {
       await walk(p);
       continue;
     }
-    // Skip env files: .env / .env.* are gitignored by contract (never committed)
-    // and .env.example holds placeholders. gitleaks (CI) is the authoritative
-    // commit-time scanner; skipping these avoids false positives on a developer's
-    // real local .env, which would otherwise break `just security` / `just ci`.
-    if (e.name === '.env' || e.name.startsWith('.env.')) continue;
-    await scan(p);
+    if (!isEnv(e.name)) await scan(p);
   }
 }
 async function scan(p) {
@@ -60,8 +60,7 @@ async function scan(p) {
   }
 }
 for (const r of roots) {
-  const name = path.basename(r);
-  if (name === '.env' || name.startsWith('.env.')) continue;
+  if (isEnv(path.basename(r))) continue;
   let s;
   try {
     s = await stat(r);
