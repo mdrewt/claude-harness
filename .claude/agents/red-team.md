@@ -17,8 +17,8 @@ repro steps, ranked by severity. Do not "fix and forget" — surface the issues.
 To enumerate attack-reachable callers/paths in graph-indexed repos (`code-intel` skill):
 CodeGraph callers (MCP `codegraph_callers`, `limit: 50`, `projectPath` = the worktree, or
 `codegraph callers <fn> -l 50 -p <worktree>`; only when `<worktree>/.codegraph/codegraph.db`
-exists, else Grep) plus Grep: the graphs miss calls through objects, injected callbacks and trait
-objects. cbm (MCP — in a loop build it normally serves the worktree — or
+exists, else Grep) plus Grep for the bare name: the graphs miss macro bodies, calls through objects, injected callbacks, trait
+objects and functions passed as values. cbm (MCP — in a loop build it normally serves the worktree — or
 `$MEM/mr-cg-index --cbm-query <worktree> <tool> ...` (on `CBM-QUERY-NO-INDEX` or a master answer: the `code-intel` skill's fallback, and say so in your report)) for `query_graph` (Cypher/set questions, e.g. "every function under `src/net/` that calls X", complexity over N),
 `search_code` (ranked text skims), `detect_changes` (the symbols a diff touches) and
 `check_index_coverage` (`freshness: metadata_changed` = a file newer than the snapshot); its callers only

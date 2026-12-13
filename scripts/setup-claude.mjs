@@ -37,7 +37,7 @@ const GLOBAL_AGENTS = ['expert', 'review-lens'];
 // Bespoke user-level hooks we own (referenced from ~/.claude/settings.json). The cbm-* hook
 // files are vendor-owned and stay on disk untouched; registering them in settings.json is
 // retired (the VENDOR-DRIFT checks below flag it).
-const GLOBAL_HOOKS = ['usage-logger'];
+const GLOBAL_HOOKS = ['usage-logger', 'graph-hint'];
 
 // Resources the anchored skill/agent text reads through ~/.claude/harness/. Checked
 // for existence so a moved repo or renamed standard surfaces instead of silently
