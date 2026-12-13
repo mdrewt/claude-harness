@@ -239,13 +239,25 @@ try {
       );
     }
   }
+  // A linked hook does nothing unless settings.json runs it (a settings rewrite can drop it).
+  for (const hook of [...GLOBAL_HOOKS, 'quiet/']) {
+    if (!settings.includes(`.claude/hooks/${hook}`)) {
+      failures++;
+      console.log(
+        `  UNREGISTERED ~/.claude/settings.json never runs ~/.claude/hooks/${hook}; re-add its entry`,
+      );
+    }
+  }
   if (settings.includes('mcp__codegraph__*')) {
     failures++;
     console.log(
       '  VENDOR-DRIFT ~/.claude/settings.json has the mcp__codegraph__* wildcard back — a codegraph install/upgrade restored it; re-enumerate codegraph_explore (docs/DECISIONS.md "Code intelligence")',
     );
   }
-} catch {}
+} catch {
+  failures++;
+  console.log('  MISSING ~/.claude/settings.json is unreadable, so no owned hook is registered');
+}
 try {
   const vendorSkill = join(CLAUDE, 'skills', 'codebase-memory', 'SKILL.md');
   if (
