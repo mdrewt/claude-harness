@@ -20,7 +20,11 @@ A ROW: {"ts", "slice", "skill": bool (code-intel loaded by the main thread), "ma
 "subs": {route: n}, "errors": n, "error_samples": [...]} — routes: mcp-cg, mcp-cbm, cli-cg,
 cli-cbm, index (mr-cg-index), grep, read; "graphable": {"main"|"subs": [n, k]}: n greps a graph
 answers (a definition or call pattern on named source paths), k of them after the same actor's graph
-lookup of that name (graph first, grep for the gaps). Read-only on the log; the only write is the append.
+lookup of that name (graph first, grep for the gaps); "callers": {"main"|"subs": n codegraph_callers
+calls (MCP or CLI), "pr": the builder's `gh pr create/edit` body (inline or --body-file/-F) has a `callers:`
+line, "lens": [k, n] reviewer/verifier reports, k of them with a `callers:` line} (2026-12-13: real call
+sites are what the graph adds over grep, so the build-loop prompt and lens agents require that line).
+Read-only on the log; the only write is the append.
 """
 import calendar
 import collections
@@ -46,6 +50,8 @@ READ = re.compile(r"(^|[;&(]\s*|\n\s*)(cat|sed -n|head|tail|awk)\s")
 BAD = re.compile(r"CBM-\w+-(FAILED|REFUSED)|CG-INDEX-\w*(FAILED|REFUSED)|CBM-QUERY-NO-INDEX|"
                  r"project not found|project is required|not indexed|unknown (flag|option|command)|"
                  r"different cache directory|could not be created")
+CALLERS_LINE = re.compile(r"(?mi)(?:^|--body[ =]['\"]?)\W*callers:")
+PR_CMD = re.compile(r"\bgh\s+pr\s+(create|edit)\b")
 INDEX_OK = re.compile(r"CG-INDEX-(SEEDED|PRESENT).*CBM-INDEX-OK", re.S)   # both graphs' lines
 # "graphable": a grep for a definition or a call, on source a graph indexes. Conservative: a grep with
 # no source path, on logs/docs/harness mr-* tools, or piped from another command is not counted.
@@ -208,8 +214,20 @@ def audit(path):
     # graph-first: a grep is credited only by a lookup of that name made earlier by the same actor
     # (a subagent inherits its parent's lookups at spawn: its brief names what was looked up).
     seen, gf = collections.defaultdict(set), {"main": [0, 0], "subs": [0, 0]}
+    callers, written = {"main": 0, "subs": 0, "pr": False, "lens": [0, 0]}, {}
     for uid, (who, name, inp) in uses.items():
         inp = inp if isinstance(inp, dict) else {}
+        cmd = str(inp.get("command") or "") if name == "Bash" else ""
+        if name.endswith("codegraph_callers") or re.search(r"codegraph\s+callers\b", cmd):
+            callers["main" if who == "main" else "subs"] += 1
+        if name == "Write":
+            written[str(inp.get("file_path") or "")] = str(inp.get("content") or "")
+        if who == "main" and PR_CMD.search(cmd):
+            body = cmd + "".join(written.get(f, "") for f in re.findall(r"(?:--body-file|-F)[ =]['\"]?([^\s'\"]+)", cmd))
+            callers["pr"] = callers["pr"] or bool(CALLERS_LINE.search(body))
+        if name in ("Task", "Agent") and inp.get("subagent_type") in ("reviewer", "verifier"):
+            callers["lens"][1] += 1
+            callers["lens"][0] += bool(CALLERS_LINE.search(results.get(uid, (False, ""))[1]))
         names = graphable(name, inp)
         if names:
             side = gf["main" if who == "main" else "subs"]
@@ -231,11 +249,11 @@ def audit(path):
                 err = False
             if err or BAD.search(text[:4000]):
                 errors.append("%s %s: %s" % (actor, "/".join(rs), text[:200].replace("\n", " ")))
-    return main, subs, per_agent, errors, gf
+    return main, subs, per_agent, errors, gf, callers
 
 
 def row_of(slice_, path):
-    main, subs, _per, errors, gf = audit(path)
+    main, subs, _per, errors, gf, callers = audit(path)
     # ts = when the build ran (its log's last write), so --days windows builds, not recordings:
     # a first run backfills older merged slices with their own dates.
     return {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.path.getmtime(path))),
@@ -243,7 +261,7 @@ def row_of(slice_, path):
             "skill": main.get("skill:code-intel", 0) > 0,
             "main": {k: v for k, v in sorted(main.items()) if not k.startswith("skill:")},
             "subs": {k: v for k, v in sorted(subs.items()) if not k.startswith("skill:")},
-            "errors": len(errors), "error_samples": errors[:3], "graphable": gf}
+            "errors": len(errors), "error_samples": errors[:3], "graphable": gf, "callers": callers}
 
 
 def recorded(out):
@@ -324,7 +342,7 @@ def summary(out, days):
                 g({k[5:]: v for k, v in tot.items() if k.startswith("main:")}), tot["main:grep"],
                 g({k[5:]: v for k, v in tot.items() if k.startswith("subs:")}), tot["subs:grep"],
                 sum(d.get("errors", 0) for d in rows),
-                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + graph_first(rows) + tail
+                ", ".join("%s=%d" % kv for kv in sorted(tot.items())))) + graph_first(rows) + callers_sum(rows) + tail
 
 
 def graph_first(rows):
@@ -337,6 +355,16 @@ def graph_first(rows):
         t["main"][1], t["main"][0], t["subs"][1], t["subs"][0], len(have))
 
 
+def callers_sum(rows):
+    """The callers requirement over rows that carry the field (recorded from 2026-12-13)."""
+    have = [d["callers"] for d in rows if isinstance(d.get("callers"), dict)]
+    if not have:
+        return ""
+    return " | callers main=%d subs=%d pr-line=%d/%d lens-line=%d/%d" % (
+        sum(c["main"] for c in have), sum(c["subs"] for c in have), sum(c["pr"] for c in have),
+        len(have), sum(c["lens"][0] for c in have), sum(c["lens"][1] for c in have))
+
+
 def selftest():
     bad, n = [], [0]
 
@@ -346,6 +374,15 @@ def selftest():
             bad.append("CI-USAGE-SELFTEST-FAIL %s (got %r want %r)" % (name, got, want))
 
     T = tempfile.mkdtemp(prefix="mr-ci-usage-st.")
+
+    def audit_pr(command):                       # one-call log: does this PR command carry the line?
+        lp = os.path.join(T, "pr.log")
+        with open(lp, "w") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "p1", "name": "Bash", "input": {"command": command}}]}}) + "\n")
+        got = audit(lp)[5]["pr"]
+        os.unlink(lp)
+        return got
     sh = lambda c: routes_of("Bash", {"command": c})
     ck("cg-path-prefix", sh("/home/u/.local/bin/codegraph callers foo -p x"), ["cli-cg"])
     ck("piped-grep-is-not-search", sh("git log --oneline | grep fix"), [])
@@ -380,6 +417,10 @@ def selftest():
         use("u13", "Grep", {"pattern": "fn g", "path": "game-core/src"}),     # no lookup of g first
         use("u14", "Grep", {"pattern": "\\bfoo\\b", "path": "src"}, parent="u6"),  # inherits u3's foo
         use("u15", "Bash", {"command": 'grep -rn "f(" src/'}),               # u7's lookup was the sub's
+        res("u6", "callers:\n- f: 3 (graph), 0 grep-only\nmajor: none"),     # the reviewer's report
+        use("u16", "Agent", {"subagent_type": "verifier"}), res("u16", "PASS"),  # no callers line
+        use("u17", "Write", {"file_path": "/tmp/s1-pr.md", "content": "## Summary\n**callers:** f: 3\n"}),
+        use("u18", "Bash", {"command": "gh pr create --title t --body-file /tmp/s1-pr.md"}),
         "not json", json.dumps([1, 2]),
         json.dumps({"type": "system", "message": "plain text"}),         # live logs carry these
         json.dumps({"type": "assistant", "message": {"content": "a string"}}),
@@ -395,6 +436,9 @@ def selftest():
     ck("main", r["main"], {"cli-cg": 1, "grep": 4, "index": 2, "read": 1})
     ck("subs", r["subs"], {"cli-cbm": 1, "grep": 3, "mcp-cbm": 1, "mcp-cg": 1})
     ck("graph-first", r["graphable"], {"main": [3, 0], "subs": [2, 2]})
+    ck("callers", r["callers"], {"main": 1, "subs": 1, "pr": True, "lens": [1, 2]})
+    ck("callers-pr-inline-missing", audit_pr('gh pr create --body "no line here"'), False)
+    ck("callers-pr-inline", audit_pr('gh pr create --body "callers: f: 3"'), True)
     ck("errors", r["errors"], 1)
     ck("error-names-actor", r["error_samples"][0].startswith("sub:reviewer mcp-cbm"), True)
     ck("index-not-cli-cbm", routes_of("Bash", {"command": "$MEM/mr-cg-index --cbm-query /w x"}), ["cli-cbm"])
@@ -432,6 +476,7 @@ def selftest():
     ck("summary-head", sm.split(" | ")[0], "CI-USAGE-SUMMARY rows=1 (last 14 d) skill=1/1 "
        "builds-with-graph-calls=1/1 main graph/grep=1/4 subs graph/grep=3/3 errors=1")
     ck("summary-graph-first", " | graph-first main=0/3 subs=2/2 (rows=1)" in sm, True)
+    ck("summary-callers", " | callers main=1 subs=1 pr-line=1/1 lens-line=1/2" in sm, True)
     ck("summary-empty", summary(os.path.join(T, "none.jsonl"), 14), "CI-USAGE-SUMMARY rows=0 (last 14 d)")
     for f in os.listdir(T):
         os.unlink(os.path.join(T, f))
@@ -458,10 +503,12 @@ def main(argv):
         print(summary(OUT, days))
         return 0
     if len(argv) == 2 and os.path.isfile(argv[1]):
-        main_c, subs, per, errors, gf = audit(argv[1])
+        main_c, subs, per, errors, gf, callers = audit(argv[1])
         for actor, c in sorted(per.items()):
             print("%-28s %s" % (actor, ", ".join("%s=%d" % kv for kv in c.most_common())))
         print("graph-first main=%d/%d subs=%d/%d" % (gf["main"][1], gf["main"][0], gf["subs"][1], gf["subs"][0]))
+        print("callers main=%d subs=%d pr-line=%s lens-line=%d/%d" % (
+            callers["main"], callers["subs"], callers["pr"], callers["lens"][0], callers["lens"][1]))
         for e in errors:
             print("ERR " + e)
         return 0

@@ -17,7 +17,10 @@ killing test or gap`): each surviving row killed by a test since, or
 adjudicated.
 Confirm green honestly: no test weakened or quarantined to pass, no gate
 bypassed. Give a clear PASS/FAIL verdict with the failing gate(s) and evidence.
-You do not fix code — you gate it. The verification doctrine is
+You do not fix code — you gate it.
+Evidence includes a `callers:` line: each changed shared symbol, its `codegraph_callers` count,
+and whether a test covers the callers whose behavior changes (`none` if no such symbol changed).
+The verification doctrine is
 `~/.claude/harness/standards/testing-tdd.md`; apply it, don't restate it.
 Code navigation (`~/.claude/skills/code-intel/SKILL.md`; symbol names, not questions):
 `projectPath`/`-p` (cbm: `project`) = the brief's slice worktree, else the target repo's absolute

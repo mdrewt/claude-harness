@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// PostToolUse hook: after a grep that looks up a code symbol in a CodeGraph-indexed tree, add a
-// one-line hint naming the graph call that answers it (docs/DECISIONS.md "Code intelligence goes
-// to the graphs first"). A nudge, never a block: the grep's output is untouched, and the hook
-// always exits 0.
+// PostToolUse hook: after a grep for a function's call sites in a CodeGraph-indexed tree, add a
+// one-line hint naming `codegraph_callers`, which lists real call sites where grep's bare-name hits
+// mix in definitions, comments and same-named methods (docs/DECISIONS.md "Code intelligence goes
+// to the graphs first"). A nudge, never a block: the grep's output is untouched; always exits 0.
 //
 // Canonical source: harness hooks/graph-hint; `just setup-claude` symlinks ~/.claude/hooks/
 // graph-hint to it. Wired in ~/.claude/settings.json under PostToolUse, matcher
 // "Bash|Grep|mcp__codegraph__.*|mcp__codebase-memory-mcp__.*" (graph calls only record names).
 //
-// Fires for a definition (`fn X`, `pub struct X` ...) over anything but logs/docs/config, or for
-// a call (`X(`) or a lone snake_case/camelCase name over source; the grep must head its pipeline.
-// The searched path decides the index: its repo (nearest `.git`) must hold .codegraph/codegraph.db,
-// so a grep into an unseeded slice worktree never points at master's index. Never for literal
-// text, ALL_CAPS names, attributes, `$VAR` paths, a name this agent already looked up in a graph (grep is then
-// the prescribed backup), or past CAP hints per agent. memory/projects/mr-ci-usage measures the
-// same kind of lookup in Python, deliberately looser and left as is so its rate stays comparable
-// with the 2026-12-12 baseline; this hook is the stricter, high-precision cousin. Node CommonJS for the reasons in
+// Fires only for a call (`X(`) over source, at the head of its pipeline: definition lookups get
+// no hint (agents followed none; 2026-12-13 recheck). The searched path decides the index: its
+// repo (nearest `.git`) must hold .codegraph/codegraph.db, so a grep into an unseeded slice
+// worktree never points at master's index. Never for literal text, ALL_CAPS names, attributes,
+// test-library calls (`vi.mock(`, `expect(x).not.toBe(`), `$VAR` paths, a name this agent already
+// looked up in a graph (grep is then the prescribed backup), or past CAP hints per agent.
+// memory/projects/mr-ci-usage measures definition and call lookups (a superset), so its rate
+// stays comparable with the 2026-12-12 baseline. Node CommonJS for the reasons in
 // hooks/usage-logger (cron runs /usr/bin/node v18).
 
 'use strict';
@@ -32,7 +32,8 @@ const NOT_SYMBOL = new Set(['if', 'for', 'while', 'match', 'return', 'fn', 'func
   'assert', 'assert_eq', 'assert_ne', 'it', 'describe', 'test', 'Some', 'Ok', 'Err', 'vi', 'new',
   'mut', 'insert', 'push', 'clone', 'unwrap', 'unwrap_or', 'len', 'iter', 'map', 'get', 'to_string',
   'pub', 'crate', 'self', 'Self', 'super', 'import', 'export', 'require', 'typeof', 'log', 'cfg',
-  'derive']);
+  'derive', 'mock', 'mocked', 'spyOn', 'hoisted', 'toBe', 'toEqual', 'toStrictEqual', 'toThrow',
+  'toHaveBeenCalled', 'toHaveBeenCalledWith', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll']);
 const VALUED = new Set(['-A', '-B', '-C', '-m', '-t', '-g', '-f', '--type', '--glob', '--max-count', '--include']);
 const LOOKUP_MCP = new Set(['codegraph_node', 'codegraph_callers', 'codegraph_callees', 'codegraph_explore',
   'get_code_snippet', 'trace_path', 'search_graph']);
@@ -68,38 +69,32 @@ const pipelineHead = (seg) => {
   return seg;
 };
 
-// the first symbol a grep pattern looks up, as {sym, kind, def}, or null
-const target = (pattern, word) => {
+// the function a grep pattern looks for call sites of (`X(`), as {sym}, or null
+const target = (pattern) => {
   const parts = pattern.replace(/\\[bB<>]|\\[sw][+*]?|[\^$]/g, ' ').split(/\\?\|/).map((x) => x.trim()).filter(Boolean);
   for (const p of parts) {
-    const d = p.match(DEF);
-    if (d && ok(d[1])) return { sym: d[1], kind: 'node', def: true };
-  }
-  for (const p of parts) {
-    if (/#\\?\[|^@/.test(p)) continue;            // an attribute or decorator, not a call
-    for (const m of p.matchAll(CALL)) if (ok(m[1])) return { sym: m[1], kind: 'callers' };
-  }
-  const named = word || /\\[b<]/.test(pattern);
-  if (parts.length && parts.every((x) => /^[A-Za-z_]\w*$/.test(x) && ok(x) && (named || /_|[a-z][A-Z]/.test(x)))) {
-    return { sym: parts[0], kind: 'node' };
+    if (DEF.test(p) || /#\\?\[|^@/.test(p)) continue; // a definition, attribute or decorator
+    for (const m of p.matchAll(CALL)) {
+      const pre = p.slice(0, m.index).replace(/\\/g, ''); // `vi\.mock\(` is `vi.mock(` to rg
+      if (ok(m[1]) && !/\b(vi|jest)\.$|expect\(.*\)(\.\w+)*\.$/.test(pre)) return { sym: m[1] };
+    }
   }
   return null;
 };
 
-// one grep/rg command's patterns (`-e` values, else the first positional), path operands, -w flag
+// one grep/rg command's patterns (`-e` values, else the first positional) and path operands
 const grepArgs = (cmd) => {
   const t = words(cmd);
   const at = t.findIndex((x) => ['grep', 'rg', 'egrep'].includes(path.basename(x)));
   if (at < 0) return null;
-  const pats = []; const pos = []; let word = false;
+  const pats = []; const pos = [];
   for (let i = at + 1; i < t.length; i++) {
     const x = t[i];
     if (x === '-e' || x === '--regexp') pats.push(t[++i] ?? '');
     else if (VALUED.has(x)) i++;
-    else if (x.startsWith('-')) word = word || x === '--word-regexp' || (!x.startsWith('--') && x.includes('w'));
-    else pos.push(x);
+    else if (!x.startsWith('-')) pos.push(x);
   }
-  return pats.length ? { pats, paths: pos, word } : { pats: pos.slice(0, 1), paths: pos.slice(1), word };
+  return pats.length ? { pats, paths: pos } : { pats: pos.slice(0, 1), paths: pos.slice(1) };
 };
 
 // a path operand resolved against base (`~/` expanded), or null when the shell would expand it
@@ -107,12 +102,12 @@ const grepArgs = (cmd) => {
 const place = (base, p) => (base === null || /[$`]/.test(p) ? null
   : path.resolve(base, p.replace(/^~(?=\/|$)/, os.homedir())));
 
-// {sym, kind, dir}: the lookup a Grep/Bash call makes and the directory it searches, or null
+// {sym, dir}: the callers lookup a Grep/Bash call makes and the directory it searches, or null
 const lookup = (name, inp, cwd) => {
-  const fits = (hit, where) => hit && !NOT_SOURCE.test(where) && (hit.def || SOURCE.test(where));
+  const fits = (hit, where) => hit && !NOT_SOURCE.test(where) && SOURCE.test(where);
   if (name === 'Grep') {
     const where = `${inp.path ?? ''} ${inp.glob ?? ''} ${inp.type ? `--type ${inp.type} .${inp.type}` : ''}`;
-    const hit = target(String(inp.pattern ?? ''), false);
+    const hit = target(String(inp.pattern ?? ''));
     return fits(hit, where) ? { ...hit, dir: place(cwd, String(inp.path ?? '.')) } : null;
   }
   if (name !== 'Bash') return null;
@@ -124,7 +119,7 @@ const lookup = (name, inp, cwd) => {
     if (!/^(\S*\/)?(git\s+)?(grep|rg|egrep)\s/.test(head) || base === null) continue;
     const g = grepArgs(head);
     for (const pat of g ? g.pats : []) {
-      const hit = target(pat, g.word);
+      const hit = target(pat);
       if (fits(hit, head)) return { ...hit, dir: g.paths.length ? place(base, g.paths[0]) : base };
     }
   }
@@ -153,9 +148,8 @@ const indexedRoot = (dir) => {
   }
 };
 
-const hintText = ({ sym, kind }, root) => kind === 'callers'
-  ? `graph-hint: callers of \`${sym}\`: \`codegraph_callers {symbol: "${sym}", limit: 50, projectPath: "${root}"}\` (CLI \`codegraph callers ${sym} -l 50 -p ${root}\`) lists them with call sites; then grep the bare name for what graphs miss (macro bodies, objects, callbacks, functions passed as values).`
-  : `graph-hint: \`codegraph_node {symbol: "${sym}", includeCode: true, projectPath: "${root}"}\` (CLI \`codegraph node ${sym} -p ${root}\`; or \`codegraph_explore\` with the name) returns \`${sym}\`'s source, callers and callees in one call. Grep stays right for literal text, logs and non-code files.`;
+const hintText = ({ sym }, root) =>
+  `graph-hint: callers of \`${sym}\`: \`codegraph_callers {symbol: "${sym}", limit: 50, projectPath: "${root}"}\` (CLI \`codegraph callers ${sym} -l 50 -p ${root}\`) lists them with call sites; then grep the bare name for what graphs miss (macro bodies, objects, callbacks, functions passed as values).`;
 
 const main = (raw) => {
   const ev = JSON.parse(raw);

@@ -19,6 +19,7 @@ set-and-structure tool, used for what it alone does well: Cypher/set questions
 (`detect_changes`), whether a file changed since its snapshot
 (`check_index_coverage`), and doc Sections; cbm callers only when CodeGraph
 returns nothing. Grep is the complete text search and the final word on "none".
+If unsure whether a graph helps, try CodeGraph first.
 
 ## Which index am I asking?
 
@@ -59,7 +60,7 @@ implementer, dead code or a complete blast radius, Grep the name.
 **Graph or grep** (pairs from loop logs, 2026-12-12):
 - `grep -n "fn purge_export_bundles" -A30` / `grep -rn "pub enum StanceRow"` → `codegraph_node {symbol, includeCode: true}`: source, callers, callees in one call; to edit, Read only the range it names
 - `grep -rn "apply_pvp_rating(" src` → `codegraph_callers {symbol, limit: 50}`, then Grep the bare name for the gaps
-- Grep first: a literal string or error message, logs and command output, markdown/RON/config, harness `mr-*` tools.
+- Grep first only when the target is clearly text: a literal string or error message, logs and command output, markdown/RON/config, harness `mr-*` tools. A name with code around it (`fn foo`, `foo(ctx`) is a symbol lookup; a string inside a call (`Err("not found"`) is text.
 
 Each graph wins different questions (benchmark 2026-12-11, see Payload): CG
 symbols and callers, cbm set and structure questions.
