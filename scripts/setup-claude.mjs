@@ -133,9 +133,11 @@ const linkTarget = (p) => {
   }
 };
 
+// The main checkout this copy belongs to (itself, unless run from a .claude/worktrees/<name> copy).
+const ROOT = HARNESS.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
 const intoHarness = (p) => {
   const t = resolve(dirname(p), linkTarget(p));
-  return t === HARNESS || t.startsWith(HARNESS + sep);
+  return t === ROOT || t.startsWith(ROOT + sep);
 };
 
 // Current on-disk state of a desired link.
