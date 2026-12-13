@@ -29,7 +29,7 @@ Put `mr-gates render --slice <SLICE> --format pr` output in the PR body.
 
 End with: slice · merged|parked|blocked|stopped · PR URL · CI · what changed · decisions · risks.
 
-**Foreground only:** run every subagent, build and test in the foreground; never end a turn with work in flight (long waits: poll within the turn, or checkpoint and stop at a valid stopping point). SendMessage-resume a subagent only within ~4 min of its last turn (later: a fresh one, brief path + what changed); it runs in the background: `rm -f /tmp/<SLICE>-<role>.done` first, have it create that file last, poll it with a bounded wait (≤10 min); never poll mtimes.
+**Foreground only:** run every subagent, build and test in the foreground; never end a turn with work in flight (long waits: poll within the turn, or checkpoint and stop at a valid stopping point). SendMessage-resume only a tester, red-team or verifier, within ~4 min of its last turn (else a fresh one: brief path + what changed); it runs in the background: `rm -f /tmp/<SLICE>-<role>.done` first, have it create that file last, poll it (≤10 min); never poll mtimes.
 
 The PR body MUST include `Items: <feedback-ledger ids, or none>`.
 
