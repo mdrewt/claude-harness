@@ -21,8 +21,9 @@ A ROW: {"ts", "slice", "skill": bool (code-intel loaded by the main thread), "ma
 cli-cbm, index (mr-cg-index), grep, read; "graphable": {"main"|"subs": [n, k]}: n greps a graph
 answers (a definition or call pattern on named source paths), k of them after the same actor's graph
 lookup of that name (graph first, grep for the gaps); "callers": {"main"|"subs": n codegraph_callers
-calls (MCP or CLI), "pr": the builder's `gh pr create/edit` body (inline or --body-file/-F) has a `callers:`
-line, "lens": [k, n] reviewer/verifier reports, k of them with a `callers:` line} (2026-12-13: real call
+calls (MCP or CLI), "pr": the builder ran `gh pr create/edit` and wrote a `callers:` line in its
+own Bash/Write/Edit input (bodies are built by heredoc, python or Write, so no one path is followed),
+"lens": [k, n] reviewer/verifier reports (plan reviews excluded), k with a `callers:` line} (2026-12-13: real call
 sites are what the graph adds over grep, so the build-loop prompt and lens agents require that line).
 Read-only on the log; the only write is the append.
 """
@@ -214,18 +215,18 @@ def audit(path):
     # graph-first: a grep is credited only by a lookup of that name made earlier by the same actor
     # (a subagent inherits its parent's lookups at spawn: its brief names what was looked up).
     seen, gf = collections.defaultdict(set), {"main": [0, 0], "subs": [0, 0]}
-    callers, written = {"main": 0, "subs": 0, "pr": False, "lens": [0, 0]}, {}
+    callers, opened, wrote = {"main": 0, "subs": 0, "pr": False, "lens": [0, 0]}, False, False
     for uid, (who, name, inp) in uses.items():
         inp = inp if isinstance(inp, dict) else {}
         cmd = str(inp.get("command") or "") if name == "Bash" else ""
         if name.endswith("codegraph_callers") or re.search(r"codegraph\s+callers\b", cmd):
             callers["main" if who == "main" else "subs"] += 1
-        if name == "Write":
-            written[str(inp.get("file_path") or "")] = str(inp.get("content") or "")
-        if who == "main" and PR_CMD.search(cmd):
-            body = cmd + "".join(written.get(f, "") for f in re.findall(r"(?:--body-file|-F)[ =]['\"]?([^\s'\"]+)", cmd))
-            callers["pr"] = callers["pr"] or bool(CALLERS_LINE.search(body))
-        if name in ("Task", "Agent") and inp.get("subagent_type") in ("reviewer", "verifier"):
+        if who == "main":   # builders assemble PR bodies many ways (heredoc, python, Write, --body)
+            opened = opened or bool(PR_CMD.search(cmd))
+            text = cmd + str(inp.get("content") or "") + str(inp.get("new_string") or "")
+            wrote = wrote or bool(CALLERS_LINE.search(text))
+        if name in ("Task", "Agent") and inp.get("subagent_type") in ("reviewer", "verifier") \
+                and not re.search(r"(?i)\bplan\b", str(inp.get("description") or "")):  # no diff yet
             callers["lens"][1] += 1
             callers["lens"][0] += bool(CALLERS_LINE.search(results.get(uid, (False, ""))[1]))
         names = graphable(name, inp)
@@ -249,6 +250,7 @@ def audit(path):
                 err = False
             if err or BAD.search(text[:4000]):
                 errors.append("%s %s: %s" % (actor, "/".join(rs), text[:200].replace("\n", " ")))
+    callers["pr"] = opened and wrote
     return main, subs, per_agent, errors, gf, callers
 
 
@@ -421,6 +423,7 @@ def selftest():
         use("u16", "Agent", {"subagent_type": "verifier"}), res("u16", "PASS"),  # no callers line
         use("u17", "Write", {"file_path": "/tmp/s1-pr.md", "content": "## Summary\n**callers:** f: 3\n"}),
         use("u18", "Bash", {"command": "gh pr create --title t --body-file /tmp/s1-pr.md"}),
+        use("u19", "Agent", {"subagent_type": "reviewer", "description": "Plan review"}), res("u19", "ok"),
         "not json", json.dumps([1, 2]),
         json.dumps({"type": "system", "message": "plain text"}),         # live logs carry these
         json.dumps({"type": "assistant", "message": {"content": "a string"}}),
@@ -439,6 +442,7 @@ def selftest():
     ck("callers", r["callers"], {"main": 1, "subs": 1, "pr": True, "lens": [1, 2]})
     ck("callers-pr-inline-missing", audit_pr('gh pr create --body "no line here"'), False)
     ck("callers-pr-inline", audit_pr('gh pr create --body "callers: f: 3"'), True)
+    ck("callers-pr-heredoc", audit_pr("cat > /tmp/b.md <<'EOF'\n## S\ncallers: none\nEOF\ngh pr create -F /tmp/b.md"), True)
     ck("errors", r["errors"], 1)
     ck("error-names-actor", r["error_samples"][0].startswith("sub:reviewer mcp-cbm"), True)
     ck("index-not-cli-cbm", routes_of("Bash", {"command": "$MEM/mr-cg-index --cbm-query /w x"}), ["cli-cbm"])
