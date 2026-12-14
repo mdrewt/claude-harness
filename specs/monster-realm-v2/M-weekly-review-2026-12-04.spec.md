@@ -2121,9 +2121,14 @@ type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261204-y4]
-blocked: operator-overnight-run — lifted by the supervisor (deleting this line) when the operator answers `wr261204-y4.6`'s overnight-run issue saying the run is over; fallback: none — the choice needs the run's data.
 
 - Added 2026-12-13 from decision issue monster-realm#1012; amended the same day with `wr261204-y4`.
+- Unblocked 2026-12-14 by the operator's answer on monster-realm#1026: the overnight run is over.
+  Run directory `~/mr-experiments/20261214T002101-ca510a9d` (`/home/mdrewt/mr-experiments/…`), stage 1
+  only; its `progress.log` ends `STAGE2 skipped: P95 stands on (b); no variant is 10 ms below it on
+  every link of J` (cells 76, failed 0, ~7 150 walks; the Prometheus sidecar export failed, so the
+  machine's own `machine.jsonl`/`host-metrics.jsonl` are the load record). Stage 2 did not run, so
+  y5.1's stage-2 tables are absent and y5.2's "P95 stands, no decision" branch applies.
 - Closes:
   - R-wr261204-y3-wr261204-y3.2, R-wr261204-y3-wr261204-y3.3 and R-wr261204-y3-wr261204-y3.4;
   - each R-wr261204-y2-* rig-row residual whose row the run measured (named in the PR);
@@ -2166,14 +2171,51 @@ blocked: operator-overnight-run — lifted by the supervisor (deleting this line
   non-blocking `mr-ask-drew` issue with the commands, as y4.6.
 - DoD: y5.1–y5.3 green, or parked on y3.3's decision; `just ci` green. Kill criterion: y3.4's.
 
+### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md, docs/remote-timeline.md, justfile
+after: [wr261204-y5]
+
+- Added 2026-12-14 from decision issue monster-realm#1028 (option 1, operator: "use your best
+  judgement"). `wr261204-z.4` names rows no rig has: x2.3 (a tap-turn followed by a tap),
+  x2.9/x2.10/x2.12 (`wr261204-v.6`'s door rows), l.8 and m.6 (`wr261204-v.6`'s encounter rows),
+  m.4 (an encounter stop seen on a watcher) and y2.16 (fifteen walkers, 1 and 3 jittery, plus a
+  hostile walker). The y4 runner states it runs none of them. This slice adds them to the runner
+  (same plan, lanes calibration and data layout as y4) and has them measured once on the shipped
+  build, so the deletion's z.4 compares against recorded figures.
+- **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
+  door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
+  hostile walker on every link and frame rate those criteria name, writing one `rows.jsonl` line
+  per walk in y4's schema (a dry run of each new row on one link is the builder's gate).
+- **wr261204-z1.2:** WHEN the rows are built, THE SYSTEM SHALL request the night by a non-blocking
+  `mr-ask-drew` issue with the commands and expected length, as `wr261204-y4.6`, and park until it
+  is answered with the run directory.
+- **wr261204-z1.3:** WHEN the run directory is given, THE SYSTEM SHALL record each row's figures
+  beside its criterion's bound in `docs/remote-timeline.md`, listing lost cells and flagged walks,
+  not imputing them; a row that misses its bound on the shipped build is recorded as the baseline
+  z.4 is held to, and named in the PR.
+- DoD: z1.1–z1.3 green, or parked on z1.2's night; `just ci` green. Kill criterion: a row whose
+  measurement changes with lane count in the y4 calibration runs serially or is not merged as met.
+
 ### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
 
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/npc.rs, game-core/src/npc/rules.rs, .claude/skills/netcode-smoothness/SKILL.md, .claude/skills/wasm-boundary/SKILL.md, ARCHITECTURE.md, client-wasm/src/lib.rs, client/e2e/movement-input.spec.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/net/wireContract.json, client/src/observability/interpGap.test.ts, client/src/observability/interpGap.ts, client/src/prediction/ackOnRow.property.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.test.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, docs/DECISIONS.md, docs/local-play.md, docs/refactors/idle-tick.md, docs/remote-timeline.md, docs/send-pipeline-depth.md, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, game-core/src/lib.rs, game-core/src/types.rs, game-core/src/world.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, sim-harness/src/bin/mr_load_driver.rs, sim-harness/src/lib.rs, sim-harness/src/world.rs, client/src/prediction/owedInputs.ts, client/src/prediction/owedInputs.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**
-after: [wr261204-y2, wr261204-m]
+after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1]
 
 - Added 2026-12-05 from decision issue monster-realm#954. Movement design §11, §17 slice 6.
+- Decision monster-realm#1028 (2026-12-14, operator: "investigate and use your best judgement"):
+  option 1 — the deletion waits. PR monster-realm#1029 merged only what was true without it (z.2's
+  dated NPC step, pinned by tests; replay tests toward z.5); z.1, z.3 and z.4 are unbuilt and the deletion
+  is NOT built until, in order, `wr261204-y5` (the watcher's rows recorded, the flag's default
+  decided) and `wr261204-z1` (the rig rows z.4 names that never existed, built and measured) have
+  merged. Options 2 (narrow z.4 to the rows that exist) and 3 (delete the server path only) were
+  declined: each leaves door, encounter and crowd rows unmeasured with no fallback in the tree, and
+  the wire break is not cheap to undo. z.4's rerun on this slice's build is an operator night like
+  `wr261204-y4.6` (a non-blocking `mr-ask-drew` with the commands); the PR does not merge before it.
   Measured inventory @ `98bd43f2` (`git grep -l`, generated bindings excluded): `move_queue` or
   `moveQueue` in 95 files, 91 outside `docs/debloat/` (frozen baselines, left
   alone); `MOVE_QUEUE_CAP` also in `sim-harness/src/lib.rs` and `sim-harness/src/world.rs`;
