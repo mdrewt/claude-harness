@@ -110,43 +110,6 @@ Tests:
   `HIDDEN_TYPES`, and a fixture binding that names `WorldEgress` from a public surface makes the
   eval fail.
 
-### rb-162 — the account service's build context leaves out its local data, and .gitignore names only what exists (rv-20261212t0901z cluster 2; from acs-4 NOTEEB0ABC)
-`touches: account-service/.dockerignore, .gitignore, account-service/src/buildContext.test.ts`
-`after:` — · source: acs-4 · residual: R-acs-4-NOTEEB0ABC
-`category: security-privacy · severity: LOW`
-
-type: feature · tier: routine
-closes: R-acs-4-NOTEEB0ABC, R-acs-4-NOTE72930F
-
-Measured at `e9abee24`:
-
-- The tree has no `.dockerignore` anywhere. Compose builds the service with `build: ../../account-service`
-  as its context (`ops/auth/docker-compose.yml:28`), so `account-service/.data/`, which holds the
-  local-dev database and private signing keys (`.gitignore` line 91), is sent to the Docker daemon.
-  The Dockerfile copies only the package files and `src`, so today the keys do not reach the image. A
-  `COPY . .` or the legacy builder would put them there.
-- `.gitignore` lines 80-86 are still headed "Better Auth deployment (ops/auth)" and ignore
-  `ops/auth/app/`, `ops/auth/data/` and `ops/auth/secrets/`. `ops/auth/` now holds only the account
-  service's compose recipe, Caddyfile, README and `.env.example`, and that recipe keeps its data in
-  named volumes (`ops/auth/docker-compose.yml:9-11`).
-- The account service's vitest suite already holds file-level tests beside the code
-  (`account-service/src/deployment.test.ts`, for example).
-
-Criteria:
-
-- **C2.1:** WHEN the account service's image is built from `account-service/`, THE SYSTEM SHALL
-  leave `.data/`, `node_modules/` and every SQLite file out of the build context.
-- **C2.2:** WHEN `.gitignore` is read, THE SYSTEM SHALL name no Better Auth deployment and ignore no
-  `ops/auth/` path that no recipe or runbook creates.
-
-Tests:
-
-- `account-service/src/buildContext.test.ts`: `account-service/.dockerignore` excludes `.data`,
-  `node_modules` and `*.sqlite`, and every `account-service/` path that `.gitignore` ignores is also
-  excluded from the context.
-- C2.2 adds no test: a check over `.gitignore`'s own text protects no category
-  (`standards/testing-tdd.md`); the review reads the diff against it.
-
 ### rb-159 — CI audits the vendored SpacetimeDB crates by name and version (rv-20261211t1148z cluster 2; from lpw-38 NOTEF3FF74)
 `touches: scripts/audit-vendored.mjs, scripts/audit-vendored.test.mjs, .github/workflows/ci.yml, vendor/README.md, docs/runbooks/spacetimedb-upgrade.md, docs/DECISIONS.md`
 `after:` — · source: lpw-38 · residual: R-lpw-38-NOTEF3FF74
