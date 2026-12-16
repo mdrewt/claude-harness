@@ -40,6 +40,9 @@ traces, added 2026-12-06), then `wr261204-l` and `wr261204-m` (rewritten under t
 apply-at-accept, their approved intent kept) and `wr261204-z` (deletion; NPCs on dated publication).
 `wr261204-q` and `wr261204-s` are replaced and carry `blocked: wontfix`. This chain's schema slices
 (`-p`, `-w`, `-x`, `-y`, `-l`, `-z`) are always-serial and chained by `after:`.
+Added 2026-12-15 (operator, in session; movement design ruling M9): `wr261204-y6` (a held step
+that arrives a little past `ALLOW_MS` late is back-dated at most `ALLOW_MS`; it amends x.1, and
+`wr261204-z1` waits for it).
 
 ## Slices
 
@@ -1179,7 +1182,9 @@ after: [wr261204-w]
 - **wr261204-x.1:** WHEN `next_slot` dates a step in the previous step's direction that arrives up to
   `ALLOW_MS` after the previous slot's end, THE SYSTEM SHALL date it at that end, AND SHALL date a
   later one, or any other kind of move, at `max(previous end, now)` (unit tests in
-  `game-core/src/world.rs`).
+  `game-core/src/world.rs`). Amended 2026-12-15 (operator, in session; ruling M9):
+  `apply_move_dated` dates a later `Step` input by `next_held_slot` (`wr261204-y6.1`); `next_slot`
+  keeps this rule and dates every other input.
 
 - **wr261204-x.2:** WHEN a move's slot would start later than `now + TOO_EARLY_MS` (550 ms), THE
   SYSTEM SHALL refuse it `"too early"`, AND across any sequence of accepted inputs slot starts SHALL
@@ -2171,12 +2176,89 @@ after: [wr261204-y4]
   non-blocking `mr-ask-drew` issue with the commands, as y4.6.
 - DoD: y5.1–y5.3 green, or parked on y3.3's decision; `just ci` green. Kill criterion: y3.4's.
 
+### wr261204-y6 — a held step that arrives a little past `ALLOW_MS` late is back-dated at most `ALLOW_MS`
+
+type: feature · tier: hard
+category: netcode-determinism · severity: MED
+touches: game-core/src/world.rs, game-core/src/lib.rs, client-wasm/src/lib.rs, client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/test-util/mainBootHarness.ts, server-module/src/movement.rs, server-module/src/movement_tests.rs, sim-harness/src/bin/parity_vectors.rs, evals/prediction-parity.eval.mjs, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: []
+
+- Added 2026-12-15 (operator, in session; movement design ruling M9, §4 rule 4, §7). Built in the
+  operator's session on branch `wr261204-y6`; not queued for the loop. A slice of its own, not part
+  of `wr261204-y2`: y2 is client-only, and this is a game-core rule the server and both renderers
+  use.
+- Why: in the first overnight run (`~/mr-experiments/20261214T002101-ca510a9d`, P95, the walk with
+  a turn), 290 of the 323 excess stand-stills of 50 ms or more on the four uneven-link cells are a
+  known step drawn at full speed after B stood on the known tile: the step's data had arrived and
+  its slot had not begun, so the gap is in the server's dating. The other 33 involve the implied
+  step and are not attributed. Under x.1 a held step 50 ms late leaves no gap and one 51 ms late
+  leaves 51 ms.
+- Evidence for the rule (not a gate): a replay of the game's own `RemoteWatcher`, `RenderClock`,
+  `ServerClock` and `SlideClock` over modelled per-message uniform links, a 200 ms tick and the
+  cadence sender, scored by the rig's `measureWalk`, 1,000 straight walks of 8 steps a cell, release
+  at a uniform point of the last step. Excess stand-stills of 50 ms or more a walk, x.1 against
+  y6.1: 40–120 ms 0.149 → 0.034 (60 Hz), 0.184 → 0.066 (30 Hz); 20–140 ms 0.336 → 0.107 (60 Hz),
+  0.375 → 0.120 (30 Hz). Compressed share +0.6 to +2.0 points on uneven links, unchanged on even
+  links (1.1–1.4 % under both, as the rig's about 1 %); recoils within 0.1 per 100 stops; first
+  pixel unchanged. The same rule applied to presses as well compressed 64.7 % of tapped steps on an
+  even link, so a press keeps x.1. A cap of 75 ms gained mainly on 20–140 ms uplinks, for more
+  compressed moves and recoils; `ALLOW_MS` stays 50 (ruling M7). The replay models no doors and no
+  sender waits.
+- The rule's bounds do not depend on the input kind being honest: a client that sends `Step`
+  without holding a key gets a start no earlier than `max(previous end, now − ALLOW_MS)`, today's
+  bound, and no faster cadence.
+- Unchanged: `ALLOW_MS`; `TOO_EARLY_MS` and `MAX_SLOT_LEAD_MS`; presses (`Face`), turns, bumps and
+  jumps; `next_slot`; `PROTOCOL_VERSION` (no wire change; reconcile compares tile and facing).
+- The own screen: the client dates its held steps with the same `apply_move_dated`, so a held step
+  the sender holds back more than `ALLOW_MS` past its own chain end (a cap on unsettled calls, a wait
+  for the lead or a warp, a frame over 50 ms) is back-dated up to 50 ms there too. The next step
+  then goes 150 ms into the drawn slide, which draws up to 1.25 tiles in one step, as a held step
+  sent up to 50 ms late does under x.1: the same bound, more often (y6.5).
+- **wr261204-y6.1:** WHEN `apply_move_dated` dates a `Step(d)` input whose move is a step in the
+  direction of a previous step that passes the `MAX_SLOT_LEAD_MS` filter, and the input arrives `L`
+  ms after that slot's end (`L` may be negative), THE SYSTEM SHALL date it with `next_held_slot` at
+  `max(previous end, now − b)`, where `b = max(0, min(L, ALLOW_MS, LATE_STEP_SPAN_MS + ALLOW_MS −
+  L))` and `LATE_STEP_SPAN_MS` = `STEP_MS` (200), AND SHALL date a `Face(d)` input, a held step that
+  bumps, and every other move with `next_slot` by x.1 (unit tests at L = −100, 0, 50, 51, 120, 199,
+  200, 201, 225, 249, 250 and 251 for both input kinds, and a held bump at 120, in
+  `game-core/src/world.rs`; `next_held_slot` and `next_slot` share one filter and one `TooEarly`
+  check).
+- **wr261204-y6.2:** THE SYSTEM SHALL date every held step no more than `ALLOW_MS` before `now`, never
+  before the end of a previous slot that passes the filter, AND, for two arrivals `now` and `now + 1`
+  that are both accepted with the same filter verdict, with starts no further apart than 2 ms and
+  never decreasing, AND SHALL keep x.2's refusal and spacing (proptests in `game-core/src/world.rs`;
+  `i64` extremes saturate).
+- **wr261204-y6.3:** WHEN the client estimates the server's lead (`estimatedLeadMs`), THE SYSTEM
+  SHALL replay `apply_move_dated`'s choice for each input sent, a held step by `next_held_slot` and
+  any other by `next_slot`, both exported by `client-wasm` (a client unit test with a held step
+  estimated 120 ms late; prediction-parity's dated walk gains a held step 120 ms late and one 225 ms
+  late, native == wasm).
+- **wr261204-y6.4:** WHEN a character arrives through a warp or a relocation, THE SYSTEM SHALL keep
+  its latest slot's end and start but end the continuation, so that the first step accepted after
+  it is dated at `max(previous end, now)`, as the walker's own client dates it after a zone change
+  (native-host tests in `server-module/src/movement_tests.rs`: a held step 30 ms and one 120 ms after
+  the warp step's end, each dated at accept; `moves_ahead` unchanged).
+- **wr261204-y6.5:** WHEN the cadence sender sends a held step more than `ALLOW_MS` after its own
+  chain end, THE SYSTEM SHALL date it by y6.1 on the own chain and send the next held step at that
+  chain's new end, with the own avatar slid, never snapped (a client unit test in
+  `client/src/shell/movement.test.ts`).
+- To measure on the next overnight night (`wr261204-z1`; not gates here): a tap walk on an even link;
+  a held walk through a door with a watcher in the destination zone; recoils with the release at a
+  uniform point of the last step; A's drawn time per tile (fast own slides).
+- DoD: y6.1–y6.5 green; `just ci` and `just mutate-diff origin/master` green; lenses
+  `desync-guard`, `reducer-security-auditor` and `reviewer` closed. Kill criterion, on the next
+  overnight night, which runs this build and its parent on the same plan, seeds and lanes
+  (`wr261204-z1`): pooled over the even links, a compressed share above the parent's by more than the
+  paired 95 % bootstrap interval; a y2.10 recoil bound missed where the parent meets it; or, pooled
+  over the uneven links, excess stand-stills of 50 ms per walk not below the parent's. Any of these
+  reverts y6.1 to x.1.
+
 ### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
 
 type: feature · tier: hard · size: M
 category: netcode-determinism · severity: MED
 touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md, docs/remote-timeline.md, justfile
-after: [wr261204-y5]
+after: [wr261204-y5, wr261204-y6]
 
 - Added 2026-12-14 from decision issue monster-realm#1028 (option 1, operator: "use your best
   judgement"). `wr261204-z.4` names rows no rig has: x2.3 (a tap-turn followed by a tap),
@@ -2185,6 +2267,9 @@ after: [wr261204-y5]
   hostile walker). The y4 runner states it runs none of them. This slice adds them to the runner
   (same plan, lanes calibration and data layout as y4) and has them measured once on the shipped
   build, so the deletion's z.4 compares against recorded figures.
+- Amended 2026-12-15 (operator, in session; ruling M9): z1 waits for `wr261204-y6`, so its baselines
+  are on y6's dating, and its night also runs y6's parent build as a dating-rule arm on the same
+  plan, seeds and lanes, for y6's kill criterion.
 - **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
   door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
   hostile walker on every link and frame rate those criteria name, writing one `rows.jsonl` line
