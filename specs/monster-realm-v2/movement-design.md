@@ -13,7 +13,11 @@ sender, the own step onto a door is drawn before the swap (§5); render time nev
 and a two-tile row is back-dated (§6); the count is 36 (§11). Amended again 2026-12-06 (operator, in
 session): the render target keeps monster-realm#967's 10 ms flat buffer, which raises the first-pixel
 bounds by 10 ms (§16), and `Delta`'s percentile (P75, P90 or P95, P95 until then) is chosen by a
-controlled experiment on deterministic link traces in `wr261204-y3` (§6, §7, §17).
+controlled experiment on deterministic link traces in `wr261204-y3` (§6, §7, §17). Amended
+2026-12-15 (operator, in session; ruling M9): a held step that arrives more than `ALLOW_MS` late
+is back-dated up to `ALLOW_MS`, tapering to none at 250 ms late; a press is dated as before, and an
+arrival through a warp or a relocation ends a continuation (§4 rule 4, §7; slice
+`wr261204-y6`).
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -91,18 +95,20 @@ one tile and stops exactly on a release.
 ## 1. Operator rulings (verbatim, with the source)
 
 All from the operator (Drew): M1–M7 on 2026-12-05, decision issue mdrewt/monster-realm#954; M8 on
-2026-12-06, decision issue mdrewt/monster-realm#963. Spelling is the operator's.
+2026-12-06, decision issue mdrewt/monster-realm#963; M9 on 2026-12-15, in session. Spelling is the
+operator's.
 
 | # | Ruling | What it binds here |
 |---|---|---|
 | M1 | "clean behavior in both cases matter more" [than shipping quickly]; "I am ok with refactoring the movement system as long as the new version is genuinely better." | the scope; §11 says plainly that the mechanism count does not fall |
 | M2 | "I disagreed with the Judge's plan to not send a 'released' message, and it's plan to never guess past the last move. I also like the tip's recommendation to 'Send Intent' (input changes) immediately so that a remote player can continue walknig up to one tile if its last movement was a held down key, this could also be used to help reduce bandwidth." | `release_move` (§3); the one-tile continuation (§6); change-only events (§8) |
 | M3 | "I did like two of the judge's previous suggestions: - The server applies a step the moment it accepts the input, and publishes it with a start time on the server's clock. Today it waits for the next 200 ms tick. - A step arriving up to 100 ms late is dated as if on time, so ordinary lag does not show as a pause." | apply at accept; `next_slot` and `ALLOW_MS` (§4, §7) |
-| M4 | "There is also a problem with making the lateness allowance too high. A person on a fast connection might see new moves happen too quickly, suddenly accelerating or skipping past the first few pixels." | `ALLOW_MS` 50, not 100 or 150; no move starts in the past; `COMPRESS` 0.9 (§6, §7) |
+| M4 | "There is also a problem with making the lateness allowance too high. A person on a fast connection might see new moves happen too quickly, suddenly accelerating or skipping past the first few pixels." | `ALLOW_MS` 50, not 100 or 150; no move starts in the past; `COMPRESS` 0.9 (§6, §7). Because no move starts in the past, the effect M4 warns of shows as acceleration, not as skipped pixels: a step back-dated past the watcher's render time is drawn as a catch-up at 1/0.9 speed, and its cost is the compressed share (§7, §16) |
 | M5 | "I want 'every input change' to be published immediately, not 'every step'." | what counts as a change (§3); steady steps ride the tick row |
 | M6 | "A short tap should mean 'turn' only if the direction is different fron the direction the sprite is currently facing. If the directions match, the sprite should be able to start moving immediately." | R-tap and R-turn-wait (§5) |
 | M7 | "I accept your recommended solutions for the 11 open items the record puts as questions with the following caveats: Have the allowence be 50 ms, and decrease the time encounters and doors act early after a stall from 400 ms to 150 ms. The client side encounter predictions/countdown should be able to help as well. The held direction can also be public. Use your best judgement." | §14; `ALLOW_MS` 50; the effect-lead rule (§4 rule 12, §5); the held direction is public |
 | M8 | 2026-12-06, decision issue mdrewt/monster-realm#963, after a synthesis and red-team pass over this record: "I am willing to accept the firm and recommended decision changes but would like to keep the weak decisions as-is until further evidence indicates one way or another. The weak decisions may also be overturned if they end up blocking a slice." Then, in session, of four further items from the synthesis (the reconnect reset, a render time that never runs backward, row back-dating, the own effect hold): "Add all four" | the amendments of 2026-12-06, listed in the status line at the top; the weak items kept (§14 item 13) |
+| M9 | 2026-12-15, in session, after the first overnight run's uneven-link stand-stills were traced to gaps in the server's dating: "Add the smoother rule to y2. You may put some more thought into the smoother rule and improve it if you think you can make it better, or if you can think of (and fix) any potential problems with it. Have your plan reviewed before you implement it." Then, of plan v2 (held steps only, back-dated at most `ALLOW_MS`, tapering after a whole step): "Go ahead and record the spec amendment and do a final review pass." Then: "Go ahead and rewrite M4's reason (as you recommend)." | §4 rule 4; §7 `ALLOW_MS` and `LATE_STEP_SPAN_MS`; M4's "what it binds"; slice `wr261204-y6`. M7's 50 ms stands |
 
 Earlier rulings that still bind: a held walk "must not slide back or stall at a stop the server
 makes", and a remote is drawn "at, or minimally behind, the server's present" (the earlier record,
@@ -205,9 +211,17 @@ row's `held = false` is the watcher's signal, and the watcher never continues af
    - `Face(d)` with `d` ≠ facing → a turn, lasting `TURN_MS`;
    - `Face(d)` with `d` = facing, or `Step(d)` → a step, or a bump into a wall, lasting `STEP_MS`;
    - `Jump` as today.
-4. **`next_slot`** (game-core, pure). `prev_end` = the previous slot's start + its duration.
+4. **`next_slot` / `next_held_slot`** (game-core, pure). `prev_end` = the previous slot's start + its duration.
    - A continuation (a step in the previous step's direction) is dated `prev_end` if
-     `now ≤ prev_end + ALLOW_MS`, otherwise `now`.
+     `now ≤ prev_end + ALLOW_MS`. Past that, a press (`Face`) is dated `now` (`next_slot`); a held
+     step (`Step`, which the client sends while the key is held; the bounds do not rely on that) is
+     dated by `next_held_slot` at `max(prev_end, now − b)` with
+     `b = max(0, min(L, ALLOW_MS, LATE_STEP_SPAN_MS + ALLOW_MS − L))`, `L = now − prev_end`
+     (ruling M9): it is back-dated up to `ALLOW_MS`, and not at all once it is a whole step
+     and `ALLOW_MS` late, with no jump in its start at either edge.
+   - An arrival through a warp or a relocation ends a continuation: the first step after it is
+     dated at `max(prev_end, now)`, as the walker's own client dates it after a zone change
+     (ruling M9).
    - Anything else is dated at accept: `max(prev_end, now)`.
    - A slot later than `now + TOO_EARLY` is refused `"too early"`, where
      `TOO_EARLY = 2·STEP_MS + TURN_MS` (550 ms). The bound covers the worst honest case: two held
@@ -465,7 +479,8 @@ owed-inputs list.
 | `STEP_MS` | 200 ms | unchanged | 5.00 tiles a second |
 | `TURN_MS` | 150 ms | shortens tap-turn → tap | R-turn-wait |
 | `HOLD_COMMIT_MS` | 150 ms | the tap/hold split, unchanged (`client/src/prediction/heldKeys.ts:36`) | R-tap |
-| `ALLOW_MS` | 50 ms | keeps ruling M3's dating inside ruling M4's warning. Model: against 0 ms, stand-stills are similar (0.27 against 0.30 per walk on 20–140 ms) and a release comes to rest 10–14 ms sooner; at 100–150 ms the review's model drew skips of up to 0.6 tile before "never in the past" was added. 0 is the fallback | stand-stills; compressed share |
+| `ALLOW_MS` | 50 ms | keeps ruling M3's dating inside ruling M4's warning, which with no move starting in the past is acceleration: the more a step is back-dated, the more often a watcher draws it as a compressed catch-up. Model: against 0 ms, stand-stills are similar (0.27 against 0.30 per walk on 20–140 ms) and a release comes to rest 10–14 ms sooner. 0 is the fallback. It also caps how far a later held step is back-dated (ruling M9): in `wr261204-y6`'s replay of the watcher, a cap of 75 gained mainly on 20–140 ms uplinks, for more compressed moves and recoils | stand-stills; compressed share |
+| `LATE_STEP_SPAN_MS` | 200 ms (`STEP_MS`) | a held step more than a whole step late (a stall, a wait for a warp or the lead) starts when it arrives; its back-dating tapers from `ALLOW_MS` to 0 over the next `ALLOW_MS`, so no start jumps. A judgment, unmeasured | compressed share on even links |
 | `COMPRESS` | 0.9 | 0.85 drew 1.18× (model), outside a narrow band | compressed share |
 | `HELD_TTL_MS` | 2,000 ms | covers a 1 s stall: withdrawals 100 of 100 → 0 of 100 (model). Cost: a lost release keeps its phantom for 2 s | the 1 s, 2.5 s and lost-release rows |
 | `TOO_EARLY` | 2·`STEP_MS` + `TURN_MS` = 550 ms | the unsettled cap plus one turn: no honest refusal | the "stall, then a turn" row |
@@ -693,9 +708,12 @@ before the effect-lead rule added two. What the rewrite buys is behaviour, not f
 - **Three inputs in flight.** Measured NO-GO: a walk-start pause in 194 of 200 presses at 150 ms
   each way (shipped: 64); the paced variant stands still in 3 of 52 held walks
   (`docs/send-pipeline-depth.md`).
-- **A large lateness allowance** (100–150 ms). Model: stand-stills stay flat (0.15–0.28 per walk)
-  because the continuation already covers the lateness, while 12–18% of row-drawn steps skip their
-  first pixels, by up to 0.6 tile. This is the effect ruling M4 warns of.
+- **A large lateness allowance** (75–150 ms). The cost is ruling M4's acceleration: with no move
+  starting in the past, a step back-dated past the watcher's render time is drawn compressed, not
+  skipped. In `wr261204-y6`'s replay of the watcher, an allowance of 75 ms dated the way x.1 dates
+  50 ms leaves more stand-stills than ruling M9's capped rule at 50 ms in every jittery cell, and
+  capping at 75 ms instead of 50 gains mainly on 20–140 ms uplinks, for more compressed moves and
+  recoils.
 - **The held bit on the tick row alone, as the end state.** It fixes case 4 on even links and
   leaves response time and the uneven-link pauses where they are. It is kept as the first build
   stage (`wr261204-w`), not as the design.
