@@ -6,6 +6,10 @@ pre-commit:
     lint:
       run: just lint
     test:
-      run: just test
+      # git runs this hook with GIT_DIR and GIT_INDEX_FILE naming the repository being committed
+      # to (absolute paths from a linked worktree). The tests create and commit to repositories of
+      # their own, so they run without every variable git lists as repository-local (the set git
+      # clears for a submodule; scripts/git-env.mjs strips the same set for the scripts).
+      run: unset $(git rev-parse --local-env-vars); just test
     secrets:
       run: node templates/_base/scripts/check-secrets.mjs {staged_files}   # what this commit adds, not the tree
