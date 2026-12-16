@@ -17,7 +17,10 @@ controlled experiment on deterministic link traces in `wr261204-y3` (§6, §7, �
 2026-12-15 (operator, in session; ruling M9): a held step that arrives more than `ALLOW_MS` late
 is back-dated up to `ALLOW_MS`, tapering to none at 250 ms late; a press is dated as before, and an
 arrival through a warp or a relocation ends a continuation (§4 rule 4, §7; slice
-`wr261204-y6`).
+`wr261204-y6`). Amended 2026-12-16 (operator, in session; ruling M10): the flat render buffer is
+20 ms for both renderers (§6, §7; `wr261204-y7`); the first-pixel bounds rise 25 ms and the
+even-link stand-still and compressed bounds become small rates (§16); the watcher is switched on by
+a three-arm night, not by the falsifiers alone (§16, §17; `wr261204-z1`, `wr261204-y8`).
 Scope: the whole movement path — what the client sends, what the server applies and publishes, how
 the own avatar is predicted and how a remote character is drawn. This record replaces §5 "Fork (c):
 the remote timeline" of `encounter-countdown-remote-timeline-design.md` (this directory): A0, A1
@@ -95,7 +98,8 @@ one tile and stops exactly on a release.
 ## 1. Operator rulings (verbatim, with the source)
 
 All from the operator (Drew): M1–M7 on 2026-12-05, decision issue mdrewt/monster-realm#954; M8 on
-2026-12-06, decision issue mdrewt/monster-realm#963; M9 on 2026-12-15, in session. Spelling is the
+2026-12-06, decision issue mdrewt/monster-realm#963; M9 on 2026-12-15, in session; M10 on
+2026-12-16, in session. Spelling is the
 operator's.
 
 | # | Ruling | What it binds here |
@@ -109,6 +113,7 @@ operator's.
 | M7 | "I accept your recommended solutions for the 11 open items the record puts as questions with the following caveats: Have the allowence be 50 ms, and decrease the time encounters and doors act early after a stall from 400 ms to 150 ms. The client side encounter predictions/countdown should be able to help as well. The held direction can also be public. Use your best judgement." | §14; `ALLOW_MS` 50; the effect-lead rule (§4 rule 12, §5); the held direction is public |
 | M8 | 2026-12-06, decision issue mdrewt/monster-realm#963, after a synthesis and red-team pass over this record: "I am willing to accept the firm and recommended decision changes but would like to keep the weak decisions as-is until further evidence indicates one way or another. The weak decisions may also be overturned if they end up blocking a slice." Then, in session, of four further items from the synthesis (the reconnect reset, a render time that never runs backward, row back-dating, the own effect hold): "Add all four" | the amendments of 2026-12-06, listed in the status line at the top; the weak items kept (§14 item 13) |
 | M9 | 2026-12-15, in session, after the first overnight run's uneven-link stand-stills were traced to gaps in the server's dating: "Add the smoother rule to y2. You may put some more thought into the smoother rule and improve it if you think you can make it better, or if you can think of (and fix) any potential problems with it. Have your plan reviewed before you implement it." Then, of plan v2 (held steps only, back-dated at most `ALLOW_MS`, tapering after a whole step): "Go ahead and record the spec amendment and do a final review pass." Then: "Go ahead and rewrite M4's reason (as you recommend)." | §4 rule 4; §7 `ALLOW_MS` and `LATE_STEP_SPAN_MS`; M4's "what it binds"; slice `wr261204-y6`. M7's 50 ms stands |
+| M10 | 2026-12-16, in session, after the first overnight run: "I want to increase the buffer by another 10 ms in order to give the watcher a little more time to receive data about the other player's movement before it would have to start rendering them. I believe this would help prevent some of the extra pauses." "I want to Increase the response time bound by 25 ms (10 ms for the increased buffer and an additional 15 ms because I believe the bound was set too tightly). This means the no-delay bound would become 65 ms, which is still over 100 ms faster than the old renderer." "I want the test to run for both the old renderer and y2's new renderer so we can do an A/B comparison." "During the overnight test, fire the keys at a random point in the frame to help settle whether the even-link response misses are real." Then: "If the A/B test shows that the new renderer (y2 + the recent changes) is better than the old renderer and better than the original y2 used in the first overnight run, then I will want to enable the y2 renderer." Answers to the builder's questions (paraphrased, not verbatim): the buffer on both renderers; "better" as fewer excess stand-stills than both other arms on the jittery links and not worse on the even ones, a response faster than the old renderer's and "no more than ~10 ms worse than the old y2 response time", and not worse on any other row; the even-link zero bounds as rates of 3 walks in 100 (stand-stills) and 2 % at 60 Hz, 4 % at 30 Hz (compressed moves). Then: "~10 ms" judged as not shown to be more than 10 ms slower (the 95 % interval's lower end); comparisons pooled over the even and over the uneven links at each frame rate, with the even-link stand-stills judged by the rate alone, in place of §14 item 13's literal reading for this verdict; one night however long it runs; the crowd's undelayed walkers held to the same 3-in-100 rate; rows where the old renderer scores near zero by design (the stall rows, even-link compressed moves, the crowd) judged by their bounds and against the first night's watcher only; the "not worse" comparisons Holm-corrected | §6 and §7 `INTERP_FLAT_BUFFER_MS`; §16's first-pixel, stand-still, compressed and model rows and its last paragraph; §17; §14 item 13; §16's crowd row; slices `wr261204-y2` (y2.8, y2.9, y2.12, y2.16 and its switch-on amendment), `wr261204-y6` (its kill criterion's arms), `wr261204-y7`, `wr261204-z1` (z1.4–z1.10), `wr261204-y8` |
 
 Earlier rulings that still bind: a held walk "must not slide back or stall at a stop the server
 makes", and a remote is drawn "at, or minimally behind, the server's present" (the earlier record,
@@ -418,8 +423,9 @@ owed-inputs list.
     smoothed state with the offset to speed this up; it is not adopted. y2.15 allows 35 s, looser
     than the synthesis's estimate of the clock's return (about 17 s), and the 100 and 150 ms links
     are the foreseeable miss. A miss returns to the operator (R3: stated, not hidden).
-  - Render time `t` targets `serverNow − Delta − INTERP_FLAT_BUFFER_MS` (10 ms, the lead
-    monster-realm#967 added to the adaptive delay; y2.21) for `wr261204-y2`'s slot-dated moves, and
+  - Render time `t` targets `serverNow − Delta − INTERP_FLAT_BUFFER_MS` (20 ms: the lead
+    monster-realm#967 added to the adaptive delay, raised from 10 ms by ruling M10;
+    y2.21) for `wr261204-y2`'s slot-dated moves, and
     never decreases (added 2026-12-06). `Delta` rises at once, so the target can step back; render time
     then runs at 0.9 of wall time until it meets the target, and at 1/0.9 when it is behind it after
     a fall, never crossing it. A forward target step larger than `STEP_MS` (a long stall's end) is
@@ -489,7 +495,7 @@ owed-inputs list.
 | `EFFECT_SEND_LEAD_MS` | 100 ms | the client holds an effect step back before the server has to defer it; 50 ms of margin for the estimate's error (model) | deferral share; own pause |
 | `CONTINUE_TILES` | 1 | ruling M2 | recoil maximum |
 | `Delta` | p95 of 64 (`DELTA_PERCENTILE`), one frame … `STEP_MS` | the approved clock, on tick-row write stamps | `Delta` per link (`wr261204-p` records, `wr261204-y2` gates); the crowd row (§16); the percentile by y3.3 |
-| `INTERP_FLAT_BUFFER_MS` | 10 ms | the operator's lead for a late final row (monster-realm#967); fixed at 10 ms in `-y2` and `-y3`, its own tuning deferred | y2.8's first-pixel bounds (10 ms above the model) |
+| `INTERP_FLAT_BUFFER_MS` | 20 ms | the operator's lead for a late final row (monster-realm#967), 10 ms until ruling M10 raised it for both renderers (`wr261204-y7`) | y2.8's first-pixel bounds (20 of their 35 ms above those of 2026-12-05, §16) |
 | Unsettled cap | 2 `Step` calls | three in flight measured NO-GO (`wr261204-n`) | own-avatar numbers |
 
 ## 8. Bandwidth and commit rate
@@ -797,7 +803,8 @@ recommendation; the recommendation was accepted except where a caveat is noted.
     operator before `wr261204-l` is built.
 13. **Kept as recorded until evidence decides them** (ruling M8). The 2026-12-06 synthesis rated
     these changes weak, so the record stands as written:
-    - relative gates ("no worse than …") are read literally;
+    - relative gates ("no worse than …") are read literally (except ruling M10's three-arm verdict,
+      `wr261204-z1` z1.10);
     - reduced motion draws the authoritative tile only (§6);
     - DECISIONS "Held keys…" and gamepad requirement gp-1.3 (a larger other axis breaks the hold);
     - DECISIONS "a breached budget becomes a follow-up";
@@ -837,21 +844,21 @@ Each is measured on the rig and can fail there.
 
 | Claim | Wrong if |
 |---|---|
-| The continuation removes mid-walk pauses | excess stand-stills per walk above 0 on an even link, above 0.2 on 40–120 ms or above 0.5 on 20–140 ms |
+| The continuation removes mid-walk pauses | more than 3 walks in 100 with an excess stand-still on an even link (ruling M10), above 0.2 on 40–120 ms or above 0.5 on 20–140 ms |
 | Recoil is rare and small | any recoil of 3 px or more on an even link; a quarter tile or more on over 1 per 100 stops or turns on 40–120 ms, or over 2 per 100 on 20–140 ms; any recoil over 0.5 tile outside the 2.5 s and lost-release rows |
 | A stall under the expiry withdraws nothing | any withdrawal in the 1 s stall row with the key held |
 | A stall over the expiry costs one tile, once | in the 2.5 s row or the lost-release row (both on a local link), more than one tile withdrawn, or a withdrawal that begins later than 2.3 s after the walker's last accepted input (expiry 2,000 ms + at most one tick + a frame) |
 | Honest play is never refused `"too early"` | any `"too early"` in an honest row, the "stall, then a turn" row included |
 | Events are self-sufficient | a turn drawn from a tile other than its `from`, or a watcher's end tile that differs from the walker's |
-| The allowance does not show as acceleration | a compressed share above 45% on a jittery link, or any compressed move on an even link |
-| A change reaches the watcher in one transit plus `Delta` | at 60 Hz, a mean keydown → first pixel over 40 ms local, 245 ms at 100 ms, 345 ms at 150 ms or 195 ms on the uneven links, or a p95 over 250 ms on 40–120 ms or 280 ms on 20–140 ms (20 ms more at 30 Hz; each 10 ms above the model's margin for the flat buffer, §7) |
+| The allowance does not show as acceleration | a compressed share above 45% on a jittery link, or above 2 % at 60 Hz or 4 % at 30 Hz on an even link (ruling M10) |
+| A change reaches the watcher in one transit plus `Delta` | at 60 Hz, a mean keydown → first pixel over 65 ms local, 270 ms at 100 ms, 370 ms at 150 ms or 220 ms on the uneven links, or a p95 over 275 ms on 40–120 ms or 305 ms on 20–140 ms (20 ms more at 30 Hz; each 35 ms above the bounds of 2026-12-05: 10 ms for the flat buffer of 2026-12-06, and ruling M10's 25 ms, 10 for the buffer's raise to 20 ms and 15 judged too tight) |
 | A door or an encounter acts at most 150 ms early | an effect lead outside −60 to 150 ms in any stall row, on any link, at 30 or 60 Hz, a walk that ends on a door tile included; or over 150 ms in a hostile burst of 8 steps 20 ms apart |
 | The client's hold keeps honest play clear of the server's deferral | any `"effect pending"` refusal in an honest row; or more than 2% of honest effect steps deferred, the second step sent before a stall excepted (model: 0–1%; if it fails the estimate is leaking lead, and the margin is raised) |
 | The hold costs one short pause and nothing in ordinary play | an own pause over 300 ms before an effect step after a stall; or any added own stand-still in ordinary walks on the 40–120 ms or 20–140 ms link |
-| One jittery or hostile walker does not disturb the others (replaces "`Delta` is downlink-only", falsified 2026-12-05, §6) | in the fifteen-walker test on the post-`wr261204-x` server, with 1 or 3 walkers on 40–120 ms uplinks, or 1 hostile walker on a 20–400 ms uplink sending at the seq-guard and bucket limits, the local watcher draws the undelayed walkers with any excess stand-still or any recoil of 3 px or more |
+| One jittery or hostile walker does not disturb the others (replaces "`Delta` is downlink-only", falsified 2026-12-05, §6) | in the fifteen-walker test on the post-`wr261204-x` server, with 1 or 3 walkers on 40–120 ms uplinks, or 1 hostile walker on a 20–400 ms uplink sending at the seq-guard and bucket limits, the local watcher draws the undelayed walkers with more than 3 walks in 100 with an excess stand-still (ruling M10) or any recoil of 3 px or more |
 | Bytes | over 6.5 KB/s at 15 of 50, or over 19 KB/s at 48 of 50 |
 | The own avatar is no worse | any H4 number worse than §2's, or a tap-turn → tap wait over `TURN_MS` plus one frame |
-| The models | rig and model differ by more than 2× on stand-stills or recoils → re-plan before the next slice |
+| The models | rig and model differ by more than 2× on stand-stills or recoils → re-plan before the next slice (since ruling M10 it does not block the switch-on; `wr261204-y8` raises it to the operator and `wr261204-z` waits on the answer) |
 
 Three properties hold by construction in the pure watcher and in game-core, and so are
 unit-tested, not offered as falsifiers: no move is scheduled to start in the past; scheduled
@@ -861,7 +868,10 @@ bound on 20–140 ms is 2 per 100 because the models give 0.5 at 60 Hz and 1.0 a
 200 walks, so one event is 0.5 per 100, and 2 is the model's worst figure doubled, the same factor
 as the re-plan rule. The 20–140 ms stand-still bound is 0.5 because the models give 0.27–0.38, and a
 bound of 0.4 would leave no margin; today's measured figure on the milder 40–120 ms link is
-0.9–1.0.
+0.9–1.0. Since ruling M10 these falsifiers, the models row included, are recorded beside a
+three-arm night's verdict (`wr261204-z1`, z1.10) and do not by themselves keep the watcher off: it
+is switched on when that verdict favours it (`wr261204-y8`). A models ratio over 2× still goes to
+the operator before `wr261204-z`.
 
 ## 17. Build order (slices in `M-weekly-review-2026-12-04.spec.md`)
 
@@ -899,11 +909,15 @@ kill criterion has a real way back.
 6. **`wr261204-y2` — the watcher of §6.** Client only; takes an injected stop bound. Replaces the
    client half of `wr261204-q`. Playback on the clock turns on here, with render time that never
    runs backward and two-tile rows back-dated (§6). Gate: §16, y2.15 (`Delta`'s bounds) and y2.16
-   (the crowd). Kill: the watcher flag off; a miss of y2.15 alone returns to the operator.
+   (the crowd). Kill: the watcher flag off; a miss of y2.15 alone returns to the operator. Since
+   ruling M10 the flag's default is decided by the three-arm night instead (`wr261204-y8`).
    Before it, independent of the chain: **`wr261204-y1` — recorded link traces** (tooling: a
    capture client, the trace format, seeded transforms). After it: **`wr261204-y3` — `Delta`'s
    percentile** chosen by a paired experiment on deterministic traces (y3.3's rule); no kill of
-   its own, a re-gated miss reverts to P95.
+   its own, a re-gated miss reverts to P95. Then (ruling M10): **`wr261204-y7` — the flat buffer
+   at 20 ms** for both renderers; **`wr261204-z1`'s three-arm night** (the old renderer, the
+   watcher on `db32b1a7`, master before y6, the watcher on the head build); and **`wr261204-y8` — the watcher on by
+   default** if that night's verdict favours it.
 7. **`wr261204-l` — the encounter countdown,** rewritten under its id for apply-at-accept, its
    approved intent kept: the accepting reducer runs the countdown and is the only writer of the
    budget; the tick writes the public hint; a fire emits `Stop{Encounter}` through `-y`'s event;

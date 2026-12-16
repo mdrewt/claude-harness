@@ -1716,15 +1716,17 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
   `client/src/shell/devHooks.test.ts`).
 
 - **wr261204-y2.8:** WHEN the A0 rig measures A keydown to B first pixel at 60 Hz, THE SYSTEM SHALL
-  show a mean of at most 40 ms on the local link, 245 ms at 100 ms, 345 ms at 150 ms, and 195 ms on
-  the 40–120 ms and 20–140 ms links with a p95 of at most 250 ms and 280 ms, each bound 20 ms higher
-  at 30 Hz (each 10 ms above the bound of 2026-12-05 for the flat buffer of y2.21, which the
-  operator accepted as too small to notice; without it the local model figure, 21 ms + 10 ms,
-  would exceed the old 30 ms bound).
+  show a mean of at most 65 ms on the local link, 270 ms at 100 ms, 370 ms at 150 ms, and 220 ms on
+  the 40–120 ms and 20–140 ms links with a p95 of at most 275 ms and 305 ms, each bound 20 ms higher
+  at 30 Hz. Each bound is 35 ms above the bound of 2026-12-05: 10 ms for the flat buffer of y2.21,
+  which the operator accepted on 2026-12-06 as too small to notice, and 25 ms from movement design
+  ruling M10 (2026-12-16): 10 ms for the buffer's raise to 20 ms (`wr261204-y7`) and 15 ms because
+  the operator judged the bound set too tightly.
 
-- **wr261204-y2.9:** WHEN the A0 rig counts excess stand-stills per walk, THE SYSTEM SHALL show 0 on
-  the local, 100 ms and 150 ms links, at most 0.2 on the 40–120 ms link, at most 0.5 on the 20–140 ms
-  link, and at most 0.3 beyond the stall itself in the 1 s stall row.
+- **wr261204-y2.9:** WHEN the A0 rig counts excess stand-stills per walk, THE SYSTEM SHALL show on
+  the local, 100 ms and 150 ms links at most 3 walks in 100 with an excess stand-still (ruling
+  M10, which replaced 0), at most 0.2 per walk on the 40–120 ms link, at most 0.5 on the
+  20–140 ms link, and at most 0.3 beyond the stall itself in the 1 s stall row.
 
 - **wr261204-y2.10:** WHEN the A0 rig counts recoils per 100 stops and per 100 turns, THE SYSTEM SHALL
   show 0 of 3 px or more on the even links; at most 4 on the 40–120 ms link and 5 on the 20–140 ms
@@ -1737,9 +1739,11 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
   walker's last accepted input; and after a lost release withdraw at most one tile, the withdrawal
   beginning no later than 2.3 s after that input.
 
-- **wr261204-y2.12:** WHEN the A0 rig reads each drawn move's duration from `why()`, THE SYSTEM SHALL
-  show at most 45% of moves compressed on the 40–120 ms and 20–140 ms links and none on the even
-  links.
+- **wr261204-y2.12:** WHEN the A0 rig reads each drawn move's duration (from `why()` on the uneven
+  links; from B's frames on the even links, whose rates were set from the first night's frame-read
+  figures), THE SYSTEM SHALL
+  show at most 45% of moves compressed on the 40–120 ms and 20–140 ms links, and on the even links
+  at most 2 % at 60 Hz and 4 % at 30 Hz (ruling M10, which replaced none).
 
 - **wr261204-y2.13:** WHEN A's walk ends at a wall, a turn in place, a warp or a battle lock, THE
   SYSTEM SHALL draw the remote on B ending on the tile A's own screen shows with no backward move
@@ -1757,8 +1761,9 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
 
 - **wr261204-y2.16:** WHEN the fifteen-walker test runs on this build with 1 and then 3 walkers on
   40–120 ms uplinks, and with 1 hostile walker on a 20–400 ms uplink sending at the seq-guard and
-  bucket limits, THE SYSTEM SHALL draw the undelayed walkers on the local watcher with no excess
-  stand-still and no recoil of 3 px or more (design §16; the 3-walker and hostile rows are the
+  bucket limits, THE SYSTEM SHALL draw the undelayed walkers on the local watcher with at most
+  3 walks in 100 with an excess stand-still (ruling M10, which replaced none) and no recoil of 3 px or
+  more (design §16; the 3-walker and hostile rows are the
   crowd and hostile checks the 2026-12-06 synthesis attached to withdrawing the downlink-only
   claim, accepted under ruling M8).
 
@@ -1823,6 +1828,15 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
   the slice and returns the decision to the operator (design §17, slice 6). The true fallback is
   `wr261204-w`'s renderer on tick rows: exact stops on even links, the events unused, the response
   time of the tick rows.
+- Amended 2026-12-16 (operator, in session; movement design ruling M10): whether the watcher is
+  switched on is decided by M10's three-arm comparison on `wr261204-z1`'s night (z1.10), acted on by
+  `wr261204-y8`. The bounds above, and the rig-against-model comparison, are recorded beside that
+  verdict; a miss no longer keeps the flag off by itself, and the re-plan before `wr261204-z` is
+  replaced by y8's park when the verdict does not favour the watcher. When it does, a rig-to-model
+  ratio over 2× (z1.9) is named in y8's PR and does not block y8, but y8 raises it in a
+  non-blocking `mr-ask-drew` issue and `wr261204-z` waits on the operator's answer (the re-plan
+  rule is kept for the deletion). A miss of y2.15 or y2.20 on that night still returns the decision
+  to the operator: y8 parks as in y8.2.
 
 ### wr261204-y3 — `Delta`'s percentile chosen by a paired experiment on deterministic link traces
 
@@ -2248,17 +2262,84 @@ after: []
 - DoD: y6.1–y6.5 green; `just ci` and `just mutate-diff origin/master` green; lenses
   `desync-guard`, `reducer-security-auditor` and `reviewer` closed. Kill criterion, on the next
   overnight night, which runs this build and its parent on the same plan, seeds and lanes
-  (`wr261204-z1`): pooled over the even links, a compressed share above the parent's by more than the
-  paired 95 % bootstrap interval; a y2.10 recoil bound missed where the parent meets it; or, pooled
-  over the uneven links, excess stand-stills of 50 ms per walk not below the parent's. Any of these
-  reverts y6.1 to x.1.
+  (`wr261204-z1`, its arms W2 and W1 = `db32b1a7`, y6's parent, z1.4; W2 also carries `wr261204-y7`'s 20 ms
+  buffer):
+  pooled over the even links, a compressed share above the parent's (the uncorrected paired 95 %
+  interval wholly above zero); a y2.10
+  recoil bound missed where the parent meets it; or, pooled over the uneven links, excess
+  stand-stills of 50 ms per walk not below the parent's. Any of these reverts y6.1 to x.1, and
+  z1.3's record states which tripped. On that night the comparison measures y6 and y7 together (W2
+  carries both, and a larger buffer can lower stand-stills, compressed moves and recoils); the
+  record states this beside the criterion's result.
+
+### wr261204-y7 — the flat render buffer is 20 ms for both renderers
+
+type: feature · tier: routine · size: S
+category: netcode-determinism · severity: LOW
+touches: client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.test.ts, client/src/shell/movement.test.ts, client/src/shell/devHooks.test.ts, client/src/main.worldReveal.test.ts, client/src/render/remoteReplay.fixture.json, ARCHITECTURE.md, docs/DECISIONS.md, docs/remote-timeline.md
+after: [wr261204-y6]
+
+- Added 2026-12-16 (operator, in session; movement design ruling M10, §6, §7). The operator raised
+  `INTERP_FLAT_BUFFER_MS` from 10 ms to 20 ms "to give the watcher a little more time to receive
+  data about the other player's movement before it would have to start rendering them", for the
+  watcher and the adaptive-delay renderer both. Measured before it: 290 of the 323 uneven-link
+  excess stand-stills of the first night were gaps in the server's dating, not late data, and 33
+  were not attributed (`wr261204-y6`, "Why"), so the night records the buffer's effect rather than
+  presuming it. y2.8's bounds include it. Every test that pins the 10 ms, or a delay derived from
+  it (210 ms), is in `touches:` (inventory of 2026-12-16; re-measure at your base).
+- **wr261204-y7.1:** WHEN either renderer computes a remote's render time, THE SYSTEM SHALL use a
+  flat buffer of 20 ms, the one constant `INTERP_FLAT_BUFFER_MS` in `client/src/render/config.ts`
+  (unit tests: the watcher's target with the default is 20 ms behind its target with `bufferMs` 0;
+  the adaptive delay with no jitter is one step plus 20 ms).
+- **wr261204-y7.2:** WHEN `ARCHITECTURE.md` "Rendering", `docs/DECISIONS.md` "Remote
+  interpolation" and "The watcher", and `docs/remote-timeline.md` "The watcher: built, not in use"
+  are read, THE SYSTEM SHALL state the 20 ms buffer (ruling M10) wherever they state the buffer as
+  current.
+- DoD: y7.1–y7.2 green; `just ci` green, the full e2e run on a private host before the PR. Kill
+  criterion: none of its own; `wr261204-z1`'s night measures it inside arm W2.
+
+### wr261204-y8 — the watcher is switched on when the three-arm night favours it
+
+type: feature · tier: routine · size: S
+category: netcode-determinism · severity: MED
+touches: client/src/render/config.ts, client/src/render/config.test.ts, client/src/render/renderResolver.test.ts, client/src/shell/devHooks.test.ts, client/src/shell/movement.test.ts, client/src/main.worldReveal.test.ts, client/e2e/remote-walk.spec.ts, client/e2e/tap-to-turn.spec.ts, client/e2e/pvp-accept-mid-walk.spec.ts, ARCHITECTURE.md, docs/DECISIONS.md, docs/remote-timeline.md, docs/net-experiment.md
+after: [wr261204-z1]
+
+- Added 2026-12-16 (operator, in session; ruling M10): "If the A/B test shows that the new renderer
+  (y2 + the recent changes) is better than the old renderer and better than the original y2 used in
+  the first overnight run, then I will want to enable the y2 renderer."
+- Before building: a measured inventory of every client test and e2e spec that does not stub
+  `VITE_MR_REMOTE_WATCHER` and so changes renderer with the default (2026-12-16: `config.test.ts`
+  pins `'off'` unset; `devHooks.test.ts` asserts "off by default" and relies on it;
+  `main.worldReveal.test.ts` stubs only `VITE_MR_REMOTE_PLAYBACK=adaptive`, which the watcher flag
+  overrides, so it needs `VITE_MR_REMOTE_WATCHER=off` stubbed; three e2e
+  specs skip unless the watcher is on, with messages that the default makes false); a file outside
+  `touches:` is a widening by proof.
+- **wr261204-y8.1:** WHEN `wr261204-z1`'s recorded verdict (z1.10) favours arm W2 and
+  `wr261204-y6`'s kill criterion did not trip (derived from y6's revert, so the build the night
+  measured is the one shipped) and neither y2.15 nor y2.20 missed, THE SYSTEM SHALL
+  draw remotes with the watcher by default (`REMOTE_WATCHER` defaults to `'on'`), the adaptive-delay
+  renderer kept behind the flag until `wr261204-z`.
+- **wr261204-y8.2:** WHEN the verdict does not favour W2, y6's kill criterion tripped, or y2.15 or
+  y2.20 missed, THE SYSTEM SHALL leave the default off,
+  raise a non-blocking `mr-ask-drew` issue with the verdict table, and park with `blocked:` naming
+  that issue, so `wr261204-z` (which deletes the adaptive-delay renderer) stays unbuilt until the
+  operator answers.
+- **wr261204-y8.3:** WHEN y8.1 holds and `ARCHITECTURE.md` "Rendering", `docs/DECISIONS.md` "The
+  watcher" and `docs/remote-timeline.md` "The watcher" are read, THE SYSTEM SHALL state that the
+  watcher draws remotes by default, citing the night's verdict.
+- **wr261204-y8.4:** WHEN y8.1 holds and z1.9 records a rig-to-model ratio over 2× on stand-stills
+  or recoils, THE SYSTEM SHALL name it in the PR and raise a non-blocking `mr-ask-drew` issue with
+  the ratios, on whose answer `wr261204-z` waits (y2's amendment).
+- DoD: y8.1, y8.3 and y8.4 green with `just ci` and the full e2e run with the default on before the PR;
+  or y8.2's park. Kill criterion: none of its own; the verdict is z1.10's.
 
 ### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
 
-type: feature · tier: hard · size: M
+type: feature · tier: hard · size: L
 category: netcode-determinism · severity: MED
 touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md, docs/remote-timeline.md, justfile
-after: [wr261204-y5, wr261204-y6]
+after: [wr261204-y5, wr261204-y6, wr261204-y7]
 
 - Added 2026-12-14 from decision issue monster-realm#1028 (option 1, operator: "use your best
   judgement"). `wr261204-z.4` names rows no rig has: x2.3 (a tap-turn followed by a tap),
@@ -2270,6 +2351,17 @@ after: [wr261204-y5, wr261204-y6]
 - Amended 2026-12-15 (operator, in session; ruling M9): z1 waits for `wr261204-y6`, so its baselines
   are on y6's dating, and its night also runs y6's parent build as a dating-rule arm on the same
   plan, seeds and lanes, for y6's kill criterion.
+- Amended 2026-12-16 (operator, in session; ruling M10): the night is a three-arm comparison that
+  decides whether the watcher is switched on (`wr261204-y8`), and it gathers what the first night
+  lacked. The operator: "I want the test to run for both the old renderer and y2's new renderer so
+  we can do an A/B comparison", "During the overnight test, fire the keys at a random point in the
+  frame to help settle whether the even-link response misses are real", and of the builder's list
+  (record the server's step times on B, the crowd, drop the pilot and agreement cells, fix the
+  runner's two known faults, the model figures, `Delta` before its floor, releases at a random
+  point of the last step, a tap walk and a door walk): "all the other changes we already discussed,
+  approved, and planned". `db32b1a7` (master before y6) and the first night's build `ca510a9d` differ in no movement
+  code (`git diff ca510a9d db32b1a7`: a comment in `client/src/render/config.ts`, and server
+  changes to access and world binding only), so arm W1 is both master before y6 and the first night's watcher.
 - **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
   door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
   hostile walker on every link and frame rate those criteria name, writing one `rows.jsonl` line
@@ -2279,9 +2371,81 @@ after: [wr261204-y5, wr261204-y6]
   is answered with the run directory.
 - **wr261204-z1.3:** WHEN the run directory is given, THE SYSTEM SHALL record each row's figures
   beside its criterion's bound in `docs/remote-timeline.md`, listing lost cells and flagged walks,
-  not imputing them; a row that misses its bound on the shipped build is recorded as the baseline
-  z.4 is held to, and named in the PR.
-- DoD: z1.1–z1.3 green, or parked on z1.2's night; `just ci` green. Kill criterion: a row whose
+  not imputing them; a row that misses its bound in arm W2 (the renderer `wr261204-z` keeps if
+  `wr261204-y8` switches the watcher on) is recorded as the baseline z.4 is held to, and named in
+  the PR.
+- **wr261204-z1.4:** WHEN the night runs, THE SYSTEM SHALL run every row in three arms on the same
+  plan, seeds, link traces and lanes, interleaved cell by cell, each arm on its own build's server
+  module and client: O, the head build with the watcher off; W1, `db32b1a7` (`wr261204-y6`'s
+  parent: y6 merged on it as `e6dd3b47`, monster-realm#1040) with the watcher on; W2, the head build with the watcher on;
+  each `rows.jsonl` line naming its arm and build SHA, and walks paired across arms by seed and trace
+  position. The night runs as one, however long the plan takes (ruling M10); z1.2's request states
+  its expected length.
+- **wr261204-z1.5:** WHEN a row presses or releases a key, THE SYSTEM SHALL fire it at a uniformly
+  random phase of the walker's frame from a seeded stream, the same phase for the paired walk in
+  every arm, and record that phase on the walk's line;
+  a release that ends a held walk falls at a uniformly random point of the walk's last step.
+- **wr261204-z1.6:** WHEN B receives a row update in the drawn zone, THE SYSTEM SHALL record every
+  update, from a log of B's page WebSocket kept by `scripts/net-experiment` (so the frozen W1
+  build needs no hook): its write stamp, when B received it, and for a remote's step the slot
+  start the server dated it at (`move_started_at_ms`). `Delta` before its one-frame floor is
+  reconstructed offline by replaying `ServerClock` over that log, and checked against the
+  recorded floored `Delta` to within one measured frame interval. Each excess stand-still is
+  attributed by `wr261204-y6`'s rule ("Why"): a step whose data had arrived before its slot began
+  is a gap in the server's dating; any other is late data.
+- **wr261204-z1.7:** WHEN the plan is built, THE SYSTEM SHALL add to z1.1's rows a tap-to-tap
+  walk on the even links and a held walk through a door with a watcher in the destination zone,
+  and record A's drawn time per tile on every walk (fast own slides; `wr261204-y6`'s list), and leave out `wr261204-y4`'s percentile
+  pilot and agreement cells (the percentile stands at 95, `wr261204-y5`).
+- **wr261204-z1.8:** WHEN the night writes its records, THE SYSTEM SHALL export the Prometheus
+  sidecar's samples without building one string of the whole hour (the first night's export failed
+  at the 512 MiB string limit), and keep the plan's estimated disk use, host metrics included,
+  within the 5 GB free-disk check for the plan's length (the first night grew host metrics about
+  1.1 GB an hour), each pinned by a test (the export on a sample over the limit; the per-sample
+  size times the plan's samples).
+- **wr261204-z1.9:** WHEN a row is recorded, THE SYSTEM SHALL set beside arm W2's figure the
+  movement design's model figure for that row, link and frame rate, as §9 gives it (at 30 Hz as
+  §9 states: the 60 Hz figure but for the first pixel, 16–18 ms later, and case 4's own 30 Hz
+  figures), the stand-stills and recoils from the design's own model (§9 "Where the two models
+  differ"), not §9's raw stand-still row or the review's recoil figures, and the first pixel with the 20 ms buffer added; and the ratio of rig to model
+  on stand-stills and recoils (y2's 2× comparison). Where the model figure is 0 the difference is
+  recorded instead of a ratio, and a row the design does not model is marked so.
+- **wr261204-z1.10:** WHEN the three arms are recorded, THE SYSTEM SHALL give ruling M10's verdict:
+  W2 is favoured if and only if (a)–(d) all hold at both frame rates. Comparisons use only walks
+  present in every compared arm, paired by seed and trace position; a pooled figure is the mean per
+  walk over the pool's paired walks, resampled by paired walk stratified by cell (10,000 seeded
+  resamples). The pools are the even links, and the 40–120 ms and 20–140 ms links together, at each
+  frame rate. A pool that lacks a whole cell in any compared arm makes W2 not favoured. In (a) and
+  (b), "below" means the paired 95 % interval of the difference lies wholly below zero (for this
+  verdict only, in place of §14 item 13's literal reading).
+  (a) Excess stand-stills of 50 ms or more per walk, from the walk with a turn, the tap walk and
+  the door walk: on the uneven pool, below both O's and W1's; on each even link and frame rate, at
+  most 3 walks in 100 with an excess stand-still (y2.9's rate; no comparison with O or W1).
+  (b) Keydown to first pixel, the press from rest, mean per walk: below O's on each pool; against
+  W1, the interval's lower end at most 10 ms (not shown to be more than 10 ms slower). The p95 is
+  recorded beside it.
+  (c) On every row outside (d) (the walk with a turn, the presses, the tap walk, the door walk,
+  x2.3, the 250 ms row and the encounter rows), each measure pooled over those rows as above (not
+  per row), not worse than O or W1 in: recoils of 3 px or more
+  per 100 stops and turns; the compressed share on the uneven pool, read from B's frames; the share
+  of walks drawn ending off the walker's own tile, as y2.13 counts them; the share of effect leads
+  outside −60 to 150 ms.
+  (d) The rows where O scores near zero by design, judged by their bounds and against W1 only: the
+  stall rows by y2.11 (the withdrawal's beginning read as the first night read it, at B's last
+  frame before the backward run, `docs/remote-timeline.md` "A stalled uplink") and by y2.9's 0.3
+  in the 1 s stall row, and not worse than W1 in `withdraw_px` or `withdraw_start_ms`; the
+  compressed share on each even link and frame rate within y2.12's rates and not worse than W1's;
+  the crowd's undelayed walkers within y2.16 (at most 3 walks in 100 with an excess stand-still, no recoil
+  of 3 px or more) and not worse than W1's.
+  "Not worse" in (c) and (d) is a one-sided bootstrap p-value of the difference (the share of
+  resamples at or below zero), Holm-adjusted at a family-wise 5 % over a family fixed in z1.2's
+  request (each measure × comparator × pool × frame rate); a difference is worse when its adjusted
+  p-value is below 0.05. `Delta` and the clock (y2.15, y2.20) are recorded beside the verdict. The
+  computation is pinned by a unit test on synthetic arms (one favoured, one failing each of
+  (a)–(d), one lacking a cell). The record gives each pooled comparison with its interval or
+  adjusted p-value, the per-cell figures beside them, and the verdict.
+- DoD: z1.1–z1.10 green (z1.4–z1.9 each with a dry run on one link before the night request), or
+  parked on z1.2's night; `just ci` green. Kill criterion: a row whose
   measurement changes with lane count in the y4 calibration runs serially or is not merged as met.
 
 ### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
@@ -2289,14 +2453,16 @@ after: [wr261204-y5, wr261204-y6]
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/npc.rs, game-core/src/npc/rules.rs, .claude/skills/netcode-smoothness/SKILL.md, .claude/skills/wasm-boundary/SKILL.md, ARCHITECTURE.md, client-wasm/src/lib.rs, client/e2e/movement-input.spec.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/net/wireContract.json, client/src/observability/interpGap.test.ts, client/src/observability/interpGap.ts, client/src/prediction/ackOnRow.property.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.test.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, docs/DECISIONS.md, docs/local-play.md, docs/refactors/idle-tick.md, docs/remote-timeline.md, docs/send-pipeline-depth.md, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, game-core/src/lib.rs, game-core/src/types.rs, game-core/src/world.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, sim-harness/src/bin/mr_load_driver.rs, sim-harness/src/lib.rs, sim-harness/src/world.rs, client/src/prediction/owedInputs.ts, client/src/prediction/owedInputs.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**
-after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1]
+after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8]
 
 - Added 2026-12-05 from decision issue monster-realm#954. Movement design §11, §17 slice 6.
 - Decision monster-realm#1028 (2026-12-14, operator: "investigate and use your best judgement"):
   option 1 — the deletion waits. PR monster-realm#1029 merged only what was true without it (z.2's
   dated NPC step, pinned by tests; replay tests toward z.5); z.1, z.3 and z.4 are unbuilt and the deletion
-  is NOT built until, in order, `wr261204-y5` (the watcher's rows recorded, the flag's default
-  decided) and `wr261204-z1` (the rig rows z.4 names that never existed, built and measured) have
+  is NOT built until, in order, `wr261204-y5` (the watcher's rows recorded; since ruling M10 the flag's
+  default is decided by `wr261204-y8`, the last of this slice's `after:`, and if y8 raised a
+  models-ratio issue, the operator's answer to it)
+  and `wr261204-z1` (the rig rows z.4 names that never existed, built and measured) have
   merged. Options 2 (narrow z.4 to the rows that exist) and 3 (delete the server path only) were
   declined: each leaves door, encounter and crowd rows unmeasured with no fallback in the tree, and
   the wire break is not cheap to undo. z.4's rerun on this slice's build is an operator night like
