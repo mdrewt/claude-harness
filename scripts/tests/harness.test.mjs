@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gitFreeEnv } from '../git-env.mjs';
 
 const HARNESS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SECRETS = path.join(HARNESS, 'templates', '_base', 'scripts', 'check-secrets.mjs');
@@ -103,6 +104,7 @@ test('new-project scaffolds a stack, substitutes tokens, and commits', async () 
   const log = execFileSync('git', ['log', '--oneline'], {
     cwd: path.join(dir, 'projects', 'demo-proj'),
     encoding: 'utf8',
+    env: gitFreeEnv(),
   });
   assert.match(log, /scaffold from template/, 'initial commit exists');
   await rm(dir, { recursive: true, force: true });

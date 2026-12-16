@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitFreeEnv } from './git-env.mjs';
 
 export const SYNCED = { 'monster-realm': ['tester'] };
 
@@ -45,6 +46,7 @@ export function frontmatter(text) {
 function git(dir, args) {
   try {
     return execFileSync('git', ['-C', dir, ...args], {
+      env: gitFreeEnv(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });

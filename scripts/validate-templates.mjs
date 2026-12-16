@@ -12,6 +12,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitFreeEnv } from './git-env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const allStacks = readdirSync(path.join(ROOT, 'templates')).filter(
@@ -19,8 +20,9 @@ const allStacks = readdirSync(path.join(ROOT, 'templates')).filter(
 );
 const stacks = process.argv.slice(2).length ? process.argv.slice(2) : allStacks;
 
+// Each scaffolded project is its own repository, whatever repository this script was started in.
 function run(cmd, cwd) {
-  execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8' });
+  execSync(cmd, { cwd, env: gitFreeEnv(), stdio: 'pipe', encoding: 'utf8' });
 }
 
 const results = [];
@@ -31,7 +33,11 @@ for (const stack of stacks) {
   let status = 'ok';
   let detail = 'scaffold + just ci green';
   try {
-    execFileSync('node', ['scripts/new-project.mjs', name, stack], { cwd: ROOT, stdio: 'pipe' });
+    execFileSync('node', ['scripts/new-project.mjs', name, stack], {
+      cwd: ROOT,
+      env: gitFreeEnv(),
+      stdio: 'pipe',
+    });
     run('just setup', dest);
     run('just ci', dest);
   } catch (e) {

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gitFreeEnv } from '../git-env.mjs';
 import { frontmatter, syncAgents } from '../sync-agents.mjs';
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'sync-agents.mjs');
@@ -70,7 +71,8 @@ test('a project-owned agent may differ in body but not in model or effort', () =
 test('a git project is judged by origin/master, not its working tree', () => {
   const f = fixture();
   const dir = path.join(f.projects, 'game');
-  const g = (...a) => execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore' });
+  const g = (...a) =>
+    execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore', env: gitFreeEnv() });
   f.h('tester', agent('opus', 'medium'));
   f.p('tester', agent('sonnet', ''));
   g('init', '-q', '-b', 'master');

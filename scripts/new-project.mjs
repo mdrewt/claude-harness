@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitFreeEnv } from './git-env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [, , name, stack, ...descParts] = process.argv;
@@ -96,21 +97,24 @@ async function fill(dir) {
 await fill(dest);
 
 try {
-  execFileSync('git', ['init', '-q'], { cwd: dest });
+  // The new project's own repository, whatever repository this script was started in.
+  const env = gitFreeEnv();
+  execFileSync('git', ['init', '-q'], { cwd: dest, env });
   let hasIdentity = true;
   try {
-    execFileSync('git', ['config', 'user.email'], { cwd: dest, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email'], { cwd: dest, env, stdio: 'ignore' });
   } catch {
     hasIdentity = false;
   }
   if (!hasIdentity) {
     // only set a local fallback when no global identity exists
-    execFileSync('git', ['config', 'user.email', 'dev@localhost'], { cwd: dest });
-    execFileSync('git', ['config', 'user.name', 'Drew'], { cwd: dest });
+    execFileSync('git', ['config', 'user.email', 'dev@localhost'], { cwd: dest, env });
+    execFileSync('git', ['config', 'user.name', 'Drew'], { cwd: dest, env });
   }
-  execFileSync('git', ['add', '-A'], { cwd: dest });
+  execFileSync('git', ['add', '-A'], { cwd: dest, env });
   execFileSync('git', ['commit', '-qm', 'chore: scaffold from template'], {
     cwd: dest,
+    env,
     stdio: 'ignore',
   });
 } catch {
