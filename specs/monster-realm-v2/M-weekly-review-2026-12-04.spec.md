@@ -2343,20 +2343,51 @@ after: [wr261204-y5]
 
 - Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`). The pure analysis
   of the three-arm night, built and pinned before any runner change: it decides whether the
-  watcher is switched on (`wr261204-y8`) and cannot be corrected once the night has run.
-- **wr261204-z1a.1:** WHEN three arms' rows are given, THE SYSTEM SHALL compute `wr261204-z1.10`'s
-  verdict exactly as z1.10 defines it, in a pure module pinned by z1.10's unit test on synthetic
-  arms (one favoured, one failing each of (a)–(d), one lacking a cell) and by a hand-worked Holm
-  example.
+  watcher is switched on (`wr261204-y8`), so its rules are merged, and its family fixed in z1.2's
+  request, before the night runs.
+- **wr261204-z1a.1:** WHEN three arms' walk records are given, THE SYSTEM SHALL compute `wr261204-z1.10`'s
+  verdict exactly as z1.10 defines it, cells and pairing included, in a pure module pinned by
+  z1.10's unit test on synthetic arms (one favoured, one failing each of (a)–(d), one lacking a
+  cell), by synthetic cases of a measure not applying in one arm, of a flagged walk, of a cell with
+  no pair for a measure and of a cell flagged throughout in one arm, and by a hand-worked Holm
+  example. Contract: the module exports `verdict(records, family, cells, { seed })`, independent of
+  the runner's row columns, `seed` being the resampling seed z1.2's request states. A record is one
+  walk of one arm, `{ arm, cell, pair, cluster, seed, measures }`: `arm` is `O`, `W1` or `W2`; `cell` is `{ row_key, link, rate_hz }`
+  (`row_key` the scheduled row: its part and scheduled stall, door, encounter or crowd kind);
+  `pair` a string naming the same walk in every arm and unique in its cell and arm (a crowd walk's
+  walker included); `cluster` the resampling unit (the walk, shared by a crowd walk's walkers;
+  `pair` otherwise); `seed` an integer (0 for a protocol walk, which then pairs on `pair` alone);
+  `measures` maps each measure of z1.10's table, exported as `MEASURES`, to `{ applies: boolean,
+  value: number or null }`. `row_key` is `press`, `turn`, `switch`, `tap`, `door-walk`, `x2.3`,
+  `stall:<held1|rel1|turn1|held25|lostrel>`, `door:<kind>`, `encounter:<kind>` (the scheduled
+  kind) or `crowd:<1|3>`. Warm-up and off-plan walks are not records. `cells` is the plan's
+  scheduled `{ row_key, link, rate_hz }` cells. The module exports `familyFor(cells)`, every (c)
+  and (d) comparison the table gives those cells as `{ rule, measure, comparator, pool, rate_hz }`
+  (`comparator` `O` or `W1`, `pool` `even`, `uneven`, `c250`, `local` or one even link), pinned by
+  a test on a given cell list; `verdict` throws on a family other than `familyFor(cells)`, a
+  duplicate `pair` or a pair whose seeds differ. It returns `{ favoured, rules: { a, b, c, d },
+  comparisons, bounds, per_cell, flagged, lacking, unpaired }`: `favoured` and each rule a
+  boolean; a comparison `{ rule, measure, comparator, pool, rate_hz, n_pairs, diff }` (`diff` W2
+  less the comparator), with `interval: [lo, hi]` in (a) and (b), `p95: { W2, comparator }` in (b),
+  and `p_adj` and `worse: boolean` in (c) and (d); `bounds` each bound check `{ rule, measure,
+  cell, value, bound, met }`, one per cell, each with the statistic its criterion names (y2.9,
+  y2.11, y2.12, y2.16) as the first night read it in `docs/remote-timeline.md`, a table of them
+  with their citations written in `docs/net-experiment.md` before the tests; `per_cell` each
+  measure's mean per arm and cell over its walks with a value; `flagged` `{ [arm]: { [measure]:
+  count } }`; `lacking` `[{ cell, measure (null for a whole cell), arms }]`; `unpaired` `[{ cell,
+  measure }]`.
 - **wr261204-z1a.2:** WHEN a row is recorded, THE SYSTEM SHALL give `wr261204-z1.9`'s model figure,
   ratio or difference, or "not modelled", each figure carrying its source in the movement
-  design's §9; where §9 gives a range (the 30 Hz first pixel, 16–18 ms after the 60 Hz one), the
-  range is kept and the comparison given against both ends.
+  design's §9, as `modelFigure({ row_key, link, rate_hz, measure })` returning `{ kind:
+  'ratio' | 'difference' | 'not_modelled', figure or range: [lo, hi], source }` for every
+  `row_key` of z1a.1, read from a table in `docs/net-experiment.md` written before the tests, each
+  figure citing its line of §9 or §10 and any combination without one `not_modelled`; where §9 gives a range (as the 30 Hz first pixel, 16–18 ms after the 60 Hz one),
+  the range is kept and every comparison with it is given against both ends.
 - **wr261204-z1a.3:** WHEN the night writes its records, THE SYSTEM SHALL meet `wr261204-z1.8`: the
   Prometheus export streamed to its files without building one string of the whole hour (pinned
-  by a test on a sample over the 512 MiB string limit), host metrics kept only for the series the
-  record reads, and the plan refused before its first cell when its estimated disk use (per-sample
-  size × the plan's samples, pinned by a test) does not fit above the 5 GB free-disk floor.
+  by a test streaming a sample over the 512 MiB string limit to a counting sink), and the plan refused before its first cell
+  when its estimated disk use, host metrics included (per-sample size × the plan's samples,
+  pinned by a test), does not fit above the 5 GB free-disk floor.
 - DoD: z1a.1–z1a.3 green; `just ci` green. No night. Kill criterion: none of its own.
 
 ### wr261204-z1b — the three-arm runner: per-arm builds, interleaved cells, random key phase, B's message log
@@ -2370,20 +2401,26 @@ after: [wr261204-z1a]
   every row needs, proved on the rows the runner already has.
 - **wr261204-z1b.1:** WHEN the plan is built, THE SYSTEM SHALL meet `wr261204-z1.4` (three arms, each
   on its own build's module and client, interleaved cell by cell, rows naming arm and build SHA,
-  walks paired by seed and trace position) and leave out `wr261204-y4`'s percentile pilot and
-  agreement cells (`wr261204-z1.7`).
+  walks paired by seed and trace position, each cell run once per arm in one pass, at y4's walk
+  counts without its cuts: 50 a press cell, 200 a turn cell, 100 a stall cell, 20 a switch cell),
+  add the row columns `arm`, `build_sha`, `row_key` and `encounter_kind`, export `toWalkRecords(rows)` that
+  maps the night's rows to `wr261204-z1a`'s records (a test on the existing rows pins it; z1c and
+  z1d extend it and the schema for their rows), and leave out `wr261204-y4`'s percentile pilot and agreement cells
+  (`wr261204-z1.7`).
 - **wr261204-z1b.2:** WHEN a row presses or releases a key, THE SYSTEM SHALL meet `wr261204-z1.5`,
-  and record a walk whose release started another step with the number of steps it actually took.
+  and record a walk whose release started another step with the number of steps it actually took
+  (recorded, not imputed, as z1.3 records).
 - **wr261204-z1b.3:** WHEN B receives a row update in the drawn zone, THE SYSTEM SHALL meet
   `wr261204-z1.6` (the runner's log of B's page WebSocket, `Delta` before its floor replayed
   offline and checked within one measured frame interval, each excess stand-still attributed).
-- **wr261204-z1b.4:** WHEN a walk is recorded, THE SYSTEM SHALL record A's drawn time per tile
-  (`wr261204-z1.7`).
+- **wr261204-z1b.4:** WHEN a walk A's browser drives is recorded, THE SYSTEM SHALL record A's drawn
+  time per tile (`wr261204-z1.7`).
 - DoD: z1b.1–z1b.4 green, with a dry run of the existing rows in all three arms on one even and
-  one uneven link: every row names its arm and build, the recorded key phases fall in every tenth
-  of the frame, and the `Delta` replay is within one frame interval on every walk; `just ci` green.
+  one uneven link: every row names its arm and build, a paired walk's recorded key phase is the same
+  in every arm (the uniform draw pinned by a unit test on the seeded stream), and the `Delta`
+  replay is within one frame interval on every walk; `just ci` green.
   Kill criterion: the frozen W1 build cannot be built or driven without a change to its code: park
-  with `blocked:` on a non-blocking `mr-ask-drew`.
+  with `blocked:` on a non-blocking `mr-ask-drew`; unanswered, the night is not requested.
 
 ### wr261204-z1c — the new two-page rows: x2.3, the door and encounter rows, the tap and door walks, the hostile burst
 
@@ -2396,19 +2433,23 @@ after: [wr261204-z1b]
 - **wr261204-z1c.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run
   `wr261204-z1.1`'s rows except y2.16's crowd, the door and encounter rows at the walk counts of
   the split amendment in `wr261204-z1`, and `wr261204-z1.7`'s tap-to-tap walk and held walk
-  through a door with a watcher in the destination zone, in all three arms.
+  through a door with a watcher in the destination zone, the door walk on every link and frame
+  rate of the walk with a turn, in all three arms.
 - **wr261204-z1c.2:** WHEN an encounter row records a battle, THE SYSTEM SHALL label it by the step
-  it fired on relative to the walk's stall, read after the walk (operator: "Label afterwards"), and
+  it fired on relative to the walk's stall, read after the walk, in `encounter_kind` (operator:
+  "Label afterwards"), and
   record each kind's count, which is uneven; a walk on which no battle fires, or one fires on a
   step that is no kind, is recorded as such and counted, never imputed.
-- **wr261204-z1c.3:** WHEN a row needs a scripted walker, THE SYSTEM SHALL drive it with a walker
-  built against its arm's own bindings that speaks the client's protocol to the server (a step at
-  the end of each slide, a release, a turn): an honest walker sends held steps by its arm's own
-  client's rule (operator: "Each arm's own"; W1's is `db32b1a7`'s client's rule, before
-  `wr261204-y6`); the hostile walker sends at the seq-guard and bucket limits on a 20–400 ms
-  uplink (y2.16), and the burst sends 8 steps 20 ms apart (v.6), alike in every arm.
+- **wr261204-z1c.3:** WHEN a row needs a burst, THE SYSTEM SHALL drive it with
+  a scripted walker built against its arm's own bindings that sends the client's step, release and
+  turn messages to the server: the burst sends 8 steps 20 ms apart (v.6), its effect on step 2, 3,
+  4, 2, 3, 4, 2, 3 of its eight walks, alike in every arm. The walker starts as `startScriptedWalker({ arm, uri, db, link,
+  rate_hz, mode, path })` on the link's lanes, keeping frames at `rate_hz`, and returns `{ stop }`,
+  where `stop()` resolves to `{ sends:
+  [{ at_ms, kind }], refusals: { [cause]: count } }`, each send timed as it enters the uplink lane;
+  `mode` is `burst`, and `wr261204-z1d` adds `honest` and `hostile`.
 - DoD: z1c.1–z1c.3 green, with a dry run of each new row on one link in each arm (z1.1's gate);
-  `just ci` green. Kill criterion: as `wr261204-z1`'s.
+  `just ci` green. Kill criterion: `wr261204-z1b`'s, for the scripted walker driving W1.
 
 ### wr261204-z1d — the crowd: fifteen scripted walkers and a hostile walker, drawn by one browser
 
@@ -2419,12 +2460,29 @@ after: [wr261204-z1c]
 
 - Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`).
 - **wr261204-z1d.1:** WHEN the crowd row runs, THE SYSTEM SHALL run y2.16's crowd as fifteen scripted
-  honest walkers (z1c.3; operator: "Bots are fine"), with 1 and then 3 of them on the 40–120 ms
-  link, and z1c.3's hostile walker, and B a real browser recording all fifteen, in all three arms; each
-  crowd cell runs alone in its slot (`wr261204-z1`'s kill criterion: the lanes calibration does
-  not cover that load).
-- DoD: z1d.1 green, with a dry run of one crowd cell in each arm; `just ci` green. Kill criterion:
-  as `wr261204-z1`'s.
+  walkers in z1c.3's `honest` mode, which also takes `keys`, a key trace `[{ at_ms, key, down }]`
+  (operator: "Bots are fine"), each sending held steps by its
+  arm's own client's rule (operator: "Each arm's own"; W1's is `db32b1a7`'s client's rule, before
+  `wr261204-y6`), with 1 and then 3 of them on 40–120 ms uplinks, and a walker in `hostile`
+  mode sending at the seq-guard and bucket limits on a 20–400 ms uplink (y2.16; the link profile
+  `h20-400`, which this slice adds), and
+  B a real browser recording all fifteen, in all three arms. A's drawn time per tile and z1.5's
+  frame-phase keying apply to browser walkers only. A crowd walk gives one record per undelayed
+  walker (`row_key` naming 1 or 3 jittery walkers, `pair` the walk and walker, `link` local, the
+  watcher's), and a scripted walker's excess stand-still is B's stands of 50 ms or more less the
+  walker's own gaps of 50 ms or more between its predicted slide end and its next send, read from
+  its send log, 0 at least as `excess_50`.
+- **wr261204-z1d.2:** WHEN the honest walker is checked, THE SYSTEM SHALL show, on one key trace on
+  the local link at 60 Hz and at 30 Hz in each arm, the same number of held-step sends as that
+  arm's own browser client's on the same trace, each within the browser's measured p99 frame
+  interval at that rate of the browser's, both timed from the trace's first keydown as each send enters the uplink lane, before
+  any delay (the browser's sends pass Playwright's socket hop first, well inside a frame); the
+  walker's frames start at the trace's first keydown.
+- **wr261204-z1d.3:** WHEN the plan is built, THE SYSTEM SHALL give each crowd cell a slot of its
+  own (the y4 calibration behind `wr261204-z1`'s kill criterion never ran that load) and count
+  those slots in z1.2's expected length.
+- DoD: z1d.1–z1d.3 green, with a dry run of one crowd cell in each arm; `just ci` green. Kill
+  criterion: `wr261204-z1b`'s, for the scripted walkers driving W1.
 
 ### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
 
@@ -2461,10 +2519,14 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   before this slice, which runs the full dry run, requests the night and records it. "Trim to ~10
   hours", then, when the reviewer showed that leaving out the 20–140 ms link would change z1.10's
   rule (c) and leave z.4 no baseline there, "Keep 20–140 ms": z1.1's door rows (x2.9, x2.10,
-  x2.12) run 8 walks a kind, and its encounter rows (l.8, m.4, m.6) 8 walks per kind scheduled at
-  each link and frame rate, labelled afterwards so the labelled counts are uneven (z1c.2), on the
-  links and frame rates their criteria name. z1.7's door walk and tap walk are not trimmed. Those
-  rows' figures are weaker, and the encounter rows weigh less in (c)'s pooled mean per walk; a row
+  x2.12) run 8 walks a kind, and its encounter rows (l.8, m.4, m.6) 8 walks per kind scheduled,
+  labelled afterwards so the labelled counts are uneven (z1c.2), each at every link and frame rate
+  their criteria name; v.6's hostile burst counts as one kind of the door rows and one of the
+  encounter rows, at the same count. z1.7's door walk
+  and tap walk are not trimmed: they run the plan's walks per cell, as the walk with a turn does.
+  Those rows' figures are weaker, and the door and encounter rows weigh less in (c)'s pooled mean
+  per walk, having fewer walks (z1.10's (c) lists v.6's door rows, as M10's "not
+  worse on any other row" has them); a row
   whose criterion counts more walks than it has (m.4's 100 encounter stops a link) is recorded at
   the count it has, the shortfall named. "Bots are fine" for the crowd's walkers,
   sending by each arm's own client's rule ("Each arm's own"); encounters are labelled after the
@@ -2483,7 +2545,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   `wr261204-y8` switches the watcher on) is recorded as the baseline z.4 is held to, and named in
   the PR.
   The record gives the door and encounter rows' walk counts and each shortfall, and says the
-  encounter rows weigh less in z1.10 (c)'s pooled mean (the split amendment above).
+  door and encounter rows contribute fewer walks to z1.10 (c)'s pooled mean (the split amendment
+  above).
 - **wr261204-z1.4:** WHEN the night runs, THE SYSTEM SHALL run every row in three arms on the same
   plan, seeds, link traces and lanes, interleaved cell by cell, each arm on its own build's server
   module and client: O, the head build with the watcher off; W1, `db32b1a7` (`wr261204-y6`'s
@@ -2491,8 +2554,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   each `rows.jsonl` line naming its arm and build SHA, and walks paired across arms by seed and trace
   position. The night runs as one, however long the plan takes (ruling M10); z1.2's request states
   its expected length.
-- **wr261204-z1.5:** WHEN a row presses or releases a key, THE SYSTEM SHALL fire it at a uniformly
-  random phase of the walker's frame from a seeded stream, the same phase for the paired walk in
+- **wr261204-z1.5:** WHEN a row presses or releases a key in a browser, THE SYSTEM SHALL fire it at
+  a uniformly random phase of the walker's frame from a seeded stream, the same phase for the paired walk in
   every arm, and record that phase on the walk's line;
   a release that ends a held walk falls at a uniformly random point of the walk's last step.
 - **wr261204-z1.6:** WHEN B receives a row update in the drawn zone, THE SYSTEM SHALL record every
@@ -2505,7 +2568,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   is a gap in the server's dating; any other is late data.
 - **wr261204-z1.7:** WHEN the plan is built, THE SYSTEM SHALL add to z1.1's rows a tap-to-tap
   walk on the even links and a held walk through a door with a watcher in the destination zone,
-  and record A's drawn time per tile on every walk (fast own slides; `wr261204-y6`'s list), and leave out `wr261204-y4`'s percentile
+  and record A's drawn time per tile on every walk A's browser drives (fast own slides;
+  `wr261204-y6`'s list), and leave out `wr261204-y4`'s percentile
   pilot and agreement cells (the percentile stands at 95, `wr261204-y5`).
 - **wr261204-z1.8:** WHEN the night writes its records, THE SYSTEM SHALL export the Prometheus
   sidecar's samples without building one string of the whole hour (the first night's export failed
@@ -2521,11 +2585,25 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   on stand-stills and recoils (y2's 2× comparison). Where the model figure is 0 the difference is
   recorded instead of a ratio, and a row the design does not model is marked so.
 - **wr261204-z1.10:** WHEN the three arms are recorded, THE SYSTEM SHALL give ruling M10's verdict:
-  W2 is favoured if and only if (a)–(d) all hold at both frame rates. Comparisons use only walks
-  present in every compared arm, paired by seed and trace position; a pooled figure is the mean per
+  W2 is favoured if and only if (a)–(d) all hold at both frame rates. Each comparison pairs W2's
+  walks with its comparator's by seed and trace position, whatever the third arm holds. A cell is a scheduled row (its
+  stall, door or encounter kind as scheduled, never an encounter's label), link and frame rate.
+  Every measure is a per-walk value in one of three states: it does not apply by design (no battle
+  fired, no straight move, no withdrawal to time), it applies and has a value, or it applies and
+  has none because data is missing (B never drew the move), which makes a flagged walk, counted
+  per arm and measure in the record. A comparison pairs W2 with its comparator over the walks that
+  have a value in both; the bound checks read every W2 walk that has a value. A cell with no pair
+  for a measure is named in the record and left out of that measure; it lacks only when every walk
+  of it in a compared arm is flagged for that measure. A pooled figure is the mean per
   walk over the pool's paired walks, resampled by paired walk stratified by cell (10,000 seeded
   resamples). The pools are the even links, and the 40–120 ms and 20–140 ms links together, at each
-  frame rate. A pool that lacks a whole cell in any compared arm makes W2 not favoured. In (a) and
+  frame rate; the even links are local, c100 and c150, the uneven u40-120 and u20-140, and c250,
+  which §10 leaves without a bound, is a pool of its own in (c) alone, where it gates by M10's "not
+  worse on any other row" (M10's (c) lists the 250 ms row). A lacking
+  cell (a scheduled cell with no walk outside warm-ups and off-plan walks, or one lacking for a
+  measure as above) in an arm a rule compares (O, W1 and W2 in (a)–(c); W1 and W2 in (d)) makes
+  that rule, and so the verdict, fail. A comparison with no pair has p = 1 and is not worse; a
+  bound with no value is met. In (a) and
   (b), "below" means the paired 95 % interval of the difference lies wholly below zero (for this
   verdict only, in place of §14 item 13's literal reading).
   (a) Excess stand-stills of 50 ms or more per walk, from the walk with a turn, the tap walk and
@@ -2535,11 +2613,12 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   W1, the interval's lower end at most 10 ms (not shown to be more than 10 ms slower). The p95 is
   recorded beside it.
   (c) On every row outside (d) (the walk with a turn, the presses, the tap walk, the door walk,
-  x2.3, the 250 ms row and the encounter rows), each measure pooled over those rows as above (not
+  x2.3, the 250 ms row, v.6's door rows and the encounter rows), each measure pooled over those
+  rows as above (not
   per row), not worse than O or W1 in: recoils of 3 px or more
   per 100 stops and turns; the compressed share on the uneven pool, read from B's frames; the share
   of walks drawn ending off the walker's own tile, as y2.13 counts them; the share of effect leads
-  outside −60 to 150 ms.
+  outside −60 to 150 ms, the hostile bursts' walks included.
   (d) The rows where O scores near zero by design, judged by their bounds and against W1 only: the
   stall rows by y2.11 (the withdrawal's beginning read as the first night read it, at B's last
   frame before the backward run, `docs/remote-timeline.md` "A stalled uplink") and by y2.9's 0.3
@@ -2547,6 +2626,26 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   compressed share on each even link and frame rate within y2.12's rates and not worse than W1's;
   the crowd's undelayed walkers within y2.16 (at most 3 walks in 100 with an excess stand-still, no recoil
   of 3 px or more) and not worse than W1's.
+  The rows and measures (the walk with a turn is the turn and switch rows; every measure is worse
+  when higher; a rate per walk is the walk's count over its counted events):
+
+  | Measure | Per walk | Applies when | Rows | Rules |
+  |---|---|---|---|---|
+  | `excess_stand` | `excess_50` (a scripted walker's as z1d.1 defines) | `c_standstill` | turn, switch, tap, door walk; crowd | (a); (d) |
+  | `first_px_ms` | keydown to first pixel | `c_first_px` | press | (b) |
+  | `recoils_3px` | 100 × recoils of 3 px or more at its stop, turns and interior stop over those counted | `c_stop`, `c_turns` or `c_interior` | the rows of (c); crowd | (c); (d) |
+  | `compressed_share` | `compressed_moves` / `straight_moves` | a straight move drawn | press, turn, switch, tap, door walk, x2.3 (no stall-bearing kind): the uneven pool in (c), each even link in (d) | (c), (d) |
+  | `off_tile` | 1 when drawn ending off the walker's own tile (y2.13) | always | the rows of (c) | (c) |
+  | `lead_outside` | 1 when the effect lead is outside −60 to 150 ms | an effect acted | door walk, door rows, encounter rows | (c) |
+  | `withdraw_px` | the longest backward run after the stall (0 when none) | always | stall rows | (d) |
+  | `withdraw_start_ms` | the withdrawal's start, as y2.11 reads it | a withdrawal of 3 px or more | stall rows | (d) |
+
+  The rows of (c) are press, turn, switch, tap, door walk, x2.3, the door rows and the encounter
+  rows, on every pool. A stall-bearing walk's catch-up after its stall is compressed by design, so
+  it is not in `compressed_share`, as M10 judges stalls against W1 only. A burst walk (a scripted
+  sender with no A screen) carries `lead_outside` alone, every other measure not applying. y2.9's
+  0.3 reads the held1 stall row. The stall and crowd comparisons of (d) are on the `local` pool,
+  and the crowd's records are resampled by walk, its walkers a cluster.
   "Not worse" in (c) and (d) is a one-sided bootstrap p-value of the difference (the share of
   resamples at or below zero), Holm-adjusted at a family-wise 5 % over a family fixed in z1.2's
   request (each measure × comparator × pool × frame rate); a difference is worse when its adjusted
