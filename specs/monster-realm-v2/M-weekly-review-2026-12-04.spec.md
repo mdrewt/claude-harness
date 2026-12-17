@@ -2334,12 +2334,104 @@ after: [wr261204-z1]
 - DoD: y8.1, y8.3 and y8.4 green with `just ci` and the full e2e run with the default on before the PR;
   or y8.2's park. Kill criterion: none of its own; the verdict is z1.10's.
 
-### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
+### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/verdict.mjs, scripts/net-experiment/verdict.test.mjs, scripts/net-experiment/model.mjs, scripts/net-experiment/model.test.mjs, scripts/net-experiment/disk.mjs, scripts/net-experiment/disk.test.mjs, scripts/net-experiment/export.mjs, scripts/net-experiment/export.test.mjs, scripts/net-experiment/stats.mjs, scripts/net-experiment/stats.test.mjs, scripts/net-experiment/run.mjs, docs/net-experiment.md
+after: [wr261204-y5]
+
+- Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`). The pure analysis
+  of the three-arm night, built and pinned before any runner change: it decides whether the
+  watcher is switched on (`wr261204-y8`) and cannot be corrected once the night has run.
+- **wr261204-z1a.1:** WHEN three arms' rows are given, THE SYSTEM SHALL compute `wr261204-z1.10`'s
+  verdict exactly as z1.10 defines it, in a pure module pinned by z1.10's unit test on synthetic
+  arms (one favoured, one failing each of (a)–(d), one lacking a cell) and by a hand-worked Holm
+  example.
+- **wr261204-z1a.2:** WHEN a row is recorded, THE SYSTEM SHALL give `wr261204-z1.9`'s model figure,
+  ratio or difference, or "not modelled", each figure carrying its source in the movement
+  design's §9; where §9 gives a range (the 30 Hz first pixel, 16–18 ms after the 60 Hz one), the
+  range is kept and the comparison given against both ends.
+- **wr261204-z1a.3:** WHEN the night writes its records, THE SYSTEM SHALL meet `wr261204-z1.8`: the
+  Prometheus export streamed to its files without building one string of the whole hour (pinned
+  by a test on a sample over the 512 MiB string limit), host metrics kept only for the series the
+  record reads, and the plan refused before its first cell when its estimated disk use (per-sample
+  size × the plan's samples, pinned by a test) does not fit above the 5 GB free-disk floor.
+- DoD: z1a.1–z1a.3 green; `just ci` green. No night. Kill criterion: none of its own.
+
+### wr261204-z1b — the three-arm runner: per-arm builds, interleaved cells, random key phase, B's message log
 
 type: feature · tier: hard · size: L
 category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, docs/net-experiment.md
+after: [wr261204-z1a]
+
+- Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`). The runner changes
+  every row needs, proved on the rows the runner already has.
+- **wr261204-z1b.1:** WHEN the plan is built, THE SYSTEM SHALL meet `wr261204-z1.4` (three arms, each
+  on its own build's module and client, interleaved cell by cell, rows naming arm and build SHA,
+  walks paired by seed and trace position) and leave out `wr261204-y4`'s percentile pilot and
+  agreement cells (`wr261204-z1.7`).
+- **wr261204-z1b.2:** WHEN a row presses or releases a key, THE SYSTEM SHALL meet `wr261204-z1.5`,
+  and record a walk whose release started another step with the number of steps it actually took.
+- **wr261204-z1b.3:** WHEN B receives a row update in the drawn zone, THE SYSTEM SHALL meet
+  `wr261204-z1.6` (the runner's log of B's page WebSocket, `Delta` before its floor replayed
+  offline and checked within one measured frame interval, each excess stand-still attributed).
+- **wr261204-z1b.4:** WHEN a walk is recorded, THE SYSTEM SHALL record A's drawn time per tile
+  (`wr261204-z1.7`).
+- DoD: z1b.1–z1b.4 green, with a dry run of the existing rows in all three arms on one even and
+  one uneven link: every row names its arm and build, the recorded key phases fall in every tenth
+  of the frame, and the `Delta` replay is within one frame interval on every walk; `just ci` green.
+  Kill criterion: the frozen W1 build cannot be built or driven without a change to its code: park
+  with `blocked:` on a non-blocking `mr-ask-drew`.
+
+### wr261204-z1c — the new two-page rows: x2.3, the door and encounter rows, the tap and door walks, the hostile burst
+
+type: feature · tier: hard · size: L
+category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md
+after: [wr261204-z1b]
+
+- Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`).
+- **wr261204-z1c.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run
+  `wr261204-z1.1`'s rows except y2.16's crowd, the door and encounter rows at the walk counts of
+  the split amendment in `wr261204-z1`, and `wr261204-z1.7`'s tap-to-tap walk and held walk
+  through a door with a watcher in the destination zone, in all three arms.
+- **wr261204-z1c.2:** WHEN an encounter row records a battle, THE SYSTEM SHALL label it by the step
+  it fired on relative to the walk's stall, read after the walk (operator: "Label afterwards"), and
+  record each kind's count, which is uneven; a walk on which no battle fires, or one fires on a
+  step that is no kind, is recorded as such and counted, never imputed.
+- **wr261204-z1c.3:** WHEN a row needs a scripted walker, THE SYSTEM SHALL drive it with a walker
+  built against its arm's own bindings that speaks the client's protocol to the server (a step at
+  the end of each slide, a release, a turn): an honest walker sends held steps by its arm's own
+  client's rule (operator: "Each arm's own"; W1's is `db32b1a7`'s client's rule, before
+  `wr261204-y6`); the hostile walker sends at the seq-guard and bucket limits on a 20–400 ms
+  uplink (y2.16), and the burst sends 8 steps 20 ms apart (v.6), alike in every arm.
+- DoD: z1c.1–z1c.3 green, with a dry run of each new row on one link in each arm (z1.1's gate);
+  `just ci` green. Kill criterion: as `wr261204-z1`'s.
+
+### wr261204-z1d — the crowd: fifteen scripted walkers and a hostile walker, drawn by one browser
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md
+after: [wr261204-z1c]
+
+- Added 2026-12-16 (operator, in session; the split amendment of 2026-12-16 in `wr261204-z1`).
+- **wr261204-z1d.1:** WHEN the crowd row runs, THE SYSTEM SHALL run y2.16's crowd as fifteen scripted
+  honest walkers (z1c.3; operator: "Bots are fine"), with 1 and then 3 of them on the 40–120 ms
+  link, and z1c.3's hostile walker, and B a real browser recording all fifteen, in all three arms; each
+  crowd cell runs alone in its slot (`wr261204-z1`'s kill criterion: the lanes calibration does
+  not cover that load).
+- DoD: z1d.1 green, with a dry run of one crowd cell in each arm; `just ci` green. Kill criterion:
+  as `wr261204-z1`'s.
+
+### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
 touches: scripts/net-experiment/**, client/e2e/netProfiles.ts, client/e2e/net-profiles/**, scripts/net-profiles.mjs, scripts/net-profiles.d.mts, scripts/net-profiles.test.mjs, docs/net-experiment.md, docs/remote-timeline.md, justfile
-after: [wr261204-y5, wr261204-y6, wr261204-y7]
+after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261204-z1c, wr261204-z1d]
 
 - Added 2026-12-14 from decision issue monster-realm#1028 (option 1, operator: "use your best
   judgement"). `wr261204-z.4` names rows no rig has: x2.3 (a tap-turn followed by a tap),
@@ -2362,10 +2454,26 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7]
   approved, and planned". `db32b1a7` (master before y6) and the first night's build `ca510a9d` differ in no movement
   code (`git diff ca510a9d db32b1a7`: a comment in `client/src/render/config.ts`, and server
   changes to access and world binding only), so arm W1 is both master before y6 and the first night's watcher.
+- Amended 2026-12-16 (operator, in session, choosing among the builder's options after its plan
+  put the work near 4,600 lines and the night near 94 lane-hours): "Split into 5", so
+  `wr261204-z1a` (the analysis), `wr261204-z1b` (the three-arm runner), `wr261204-z1c` (the new
+  two-page rows) and `wr261204-z1d` (the crowd) build z1.4–z1.10 and z1.1's rows, each merged
+  before this slice, which runs the full dry run, requests the night and records it. "Trim to ~10
+  hours", then, when the reviewer showed that leaving out the 20–140 ms link would change z1.10's
+  rule (c) and leave z.4 no baseline there, "Keep 20–140 ms": z1.1's door rows (x2.9, x2.10,
+  x2.12) run 8 walks a kind, and its encounter rows (l.8, m.4, m.6) 8 walks per kind scheduled at
+  each link and frame rate, labelled afterwards so the labelled counts are uneven (z1c.2), on the
+  links and frame rates their criteria name. z1.7's door walk and tap walk are not trimmed. Those
+  rows' figures are weaker, and the encounter rows weigh less in (c)'s pooled mean per walk; a row
+  whose criterion counts more walks than it has (m.4's 100 encounter stops a link) is recorded at
+  the count it has, the shortfall named. "Bots are fine" for the crowd's walkers,
+  sending by each arm's own client's rule ("Each arm's own"); encounters are labelled after the
+  walk ("Label afterwards").
 - **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
   door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
-  hostile walker on every link and frame rate those criteria name, writing one `rows.jsonl` line
-  per walk in y4's schema (a dry run of each new row on one link is the builder's gate).
+  hostile walker on every link and frame rate those criteria name (the door and encounter rows as
+  the amendment above trims them), writing one `rows.jsonl` line per walk in y4's schema (a dry
+  run of each new row on one link is the builder's gate; z1c and z1d build them).
 - **wr261204-z1.2:** WHEN the rows are built, THE SYSTEM SHALL request the night by a non-blocking
   `mr-ask-drew` issue with the commands and expected length, as `wr261204-y4.6`, and park until it
   is answered with the run directory.
@@ -2374,6 +2482,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7]
   not imputing them; a row that misses its bound in arm W2 (the renderer `wr261204-z` keeps if
   `wr261204-y8` switches the watcher on) is recorded as the baseline z.4 is held to, and named in
   the PR.
+  The record gives the door and encounter rows' walk counts and each shortfall, and says the
+  encounter rows weigh less in z1.10 (c)'s pooled mean (the split amendment above).
 - **wr261204-z1.4:** WHEN the night runs, THE SYSTEM SHALL run every row in three arms on the same
   plan, seeds, link traces and lanes, interleaved cell by cell, each arm on its own build's server
   module and client: O, the head build with the watcher off; W1, `db32b1a7` (`wr261204-y6`'s
@@ -2444,7 +2554,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7]
   computation is pinned by a unit test on synthetic arms (one favoured, one failing each of
   (a)–(d), one lacking a cell). The record gives each pooled comparison with its interval or
   adjusted p-value, the per-cell figures beside them, and the verdict.
-- DoD: z1.1–z1.10 green (z1.4–z1.9 each with a dry run on one link before the night request), or
+- DoD: z1.1–z1.10 green (the full dry run: every row in every arm on one link, before the night
+  request), or
   parked on z1.2's night; `just ci` green. Kill criterion: a row whose
   measurement changes with lane count in the y4 calibration runs serially or is not merged as met.
 
