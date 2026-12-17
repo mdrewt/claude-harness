@@ -2536,7 +2536,9 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   stricter code": a cell whose applying walks are all flagged lacks, though walks it does not
   apply to have none); a gap in any arm a rule compares fails that rule, the bound checks of (a)
   included ("Follow the spec: fail"); and a measure that applies in a comparator's walks of a cell
-  but in none of W2's lacks in W2 ("Fail the rule"), where it was left unpaired with p = 1.
+  but in none of W2's lacks in W2 ("Fail the rule"), where it was left unpaired with p = 1, save
+  `withdraw_start_ms`, whose absence is the good outcome (no withdrawal to time; `withdraw_px`
+  still compares the withdrawal: "Exclude withdraw_start_ms").
 - **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
   door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
   hostile walker on every link and frame rate those criteria name (the door and encounter rows as
@@ -2601,7 +2603,8 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   have a value in both; the bound checks read every W2 walk that has a value. A cell with no pair
   for a measure is named in the record and left out of that measure; it lacks only when, in a
   compared arm, every walk the measure applies to is flagged for it (at least one applying), or
-  when it applies in a comparator's walks of the cell and in none of W2's, W2 then lacking it. A
+  when it applies in a comparator's walks of the cell and in none of W2's (save
+  `withdraw_start_ms`), W2 then lacking it. A
   pooled figure is the mean per
   walk over the pool's paired walks, resampled by paired walk stratified by cell (10,000 seeded
   resamples). The pools are the even links, and the 40–120 ms and 20–140 ms links together, at each
