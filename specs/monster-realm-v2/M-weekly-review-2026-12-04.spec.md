@@ -44,6 +44,13 @@ Added 2026-12-15 (operator, in session; movement design ruling M9): `wr261204-y6
 that arrives a little past `ALLOW_MS` late is back-dated at most `ALLOW_MS`; it amends x.1, and
 `wr261204-z1` waits for it).
 
+Added 2026-12-19 (operator, in session; "use your best judgement" on the post-merge reviews of
+`rb-166` and `rb-167`): `wr261204-lh1` (the local-host login keeps a refused identity and warns,
+refuses every other loopback spelling, and the operator-login doc paths it missed) and
+`wr261204-np1` (np-a.9 repeats a setup only when a late step explains the failed check).
+Post-merge review findings of `rb-*` slices are scheduled by hand as roadmap slices, not promoted
+as residuals.
+
 ## Slices
 
 ### wr261204-a — grant_bait rejects instead of clamping
@@ -2730,3 +2737,146 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8]
   code (36 or fewer; a count read by whoever merges, not a test); `just ci` green. Kill criterion:
   z.3 or z.4 missed. The slice then does not merge. The true fallback is the tree as `wr261204-m`
   left it, flags in place.
+
+### wr261204-lh1 — the local-host login keeps a refused identity and warns; every loopback spelling but three is refused
+
+type: feature · tier: hard · size: S
+category: loop-ops · severity: HIGH
+touches: scripts/local-host-login.mjs, scripts/local-host-login.d.mts, scripts/local-host-login.test.mjs, client/e2e/global-setup.ts, client/src/e2eGlobalSetup.test.ts, justfile, docs/runbooks/observability-dr.md, docs/runbooks/playtest-ops.md, README.md, docs/DECISIONS.md, docs/local-play-transport-security.md, docs/net-experiment.md
+after: [wr261204-z1d]
+
+- Added 2026-12-19 (operator, in session) from the post-merge review of `rb-166` (merged `9c27878d`).
+  It waits for `wr261204-z1d` because the overnight runner calls the same helper
+  (`scripts/net-experiment/run.mjs:388`) and `docs/net-experiment.md` describes its run directory.
+  Measured at `cbde4695`:
+  - `localHostLogin` (`scripts/local-host-login.mjs:355-370`) keeps a config whose token the host
+    accepts and otherwise calls `storeToken(configPath, await mintToken(origin))`, which renames a new
+    config over the old one (`:304-332`). Nothing keeps the refused token and nothing is printed. A
+    failed mint leaves the old config in place, by the code alone: `storeToken` renames only after
+    reading the new token back (`:324-328`); no test starts from an existing config. The config is keyed by host address (`127.0.0.1_<port>`), and every standalone
+    host names itself the issuer "localhost" (`docs/local-play.md:213-215`), so any other host on that
+    port (for example a CI step reproduced locally: `.github/workflows/nightly.yml:217` runs
+    `spacetime start --in-memory --listen-addr 127.0.0.1:3000`) answers the token check with 401. The
+    shared host's identity is then overwritten, and every database it owns refuses that address's
+    recipes with "has another owner" for good: `ownerRefusal` (`:385-389`) names a fresh data
+    directory as the way out.
+  - Callers of `localHostLogin`: the helper's CLI `main` (`:420`, run by the `justfile` recipes and the
+    doc snippets), `evals/account-e2e.eval.mjs:3184`, and the overnight runner
+    (`scripts/net-experiment/run.mjs:388`, whose config lives in its run directory).
+  - `BARE_LOOPBACK` (`:51`) and `isLoopbackServer` (`:67`) accept `http(s)://127.0.0.1`, `localhost`
+    and `[::1]` (with any port and path) as loopback and refuse their scheme-less forms; every other
+    spelling is "not loopback", so `http://0.0.0.0:3000`, `http://127.0.0.2:3000`,
+    `http://[::ffff:127.0.0.1]:3000`, `http://[::]:3000` and `http://localhost.:3000` reach a local
+    host with the operator's cloud login. The e2e `globalSetup` (`client/e2e/global-setup.ts:87-93`)
+    checks `bareLoopbackAdvice` and `isLoopbackServer` itself, so it would publish to those with the
+    operator's login too. A test pins scheme-less `127.0.0.10` and `127.0.0.10:3000/x` as "prints
+    nothing, exit 0" (`scripts/local-host-login.test.mjs:1172-1190`).
+  - `LOCK_WAIT_MS` equals `LOCK_STALE_MS` (60 s, `:42-43`); the give-up message says "gave up after
+    60 s" (`:232`).
+  - `docs/runbooks/observability-dr.md:77` runs `spacetime sql -s http://127.0.0.1:3000 <db> …` as the
+    operator's own login; a loopback host refuses that token (401 `InvalidSignature`, the incident
+    `rb-166` fixed).
+  - The one-time cleanup list in `docs/runbooks/playtest-ops.md:55-59` omits `monster-realm-load` (the
+    `load-smoke` recipe's database, `justfile:635-641`).
+  - `XDG_CONFIG_HOME="$cfg" spacetime …` (`README.md:137`, `docs/runbooks/playtest-ops.md:46`, `:187`,
+    `:190`, `:232`, `docs/runbooks/observability-dr.md:175`, `:179`) sets an empty value when the
+    helper prints nothing (a server that is not loopback), which blanks an operator's own custom
+    `XDG_CONFIG_HOME`; CLI 2.16.1 reads an empty value as unset.
+  - `docs/local-play-transport-security.md:78-81` lists `cli.toml` as an asset on the host.
+  - Inferred, not measured: `docs/runbooks/spacetimedb-upgrade.md:66` places a dev host's signing keys
+    at `~/.config/spacetime/id_ecdsa*`, so a host started with a per-host config directory as its
+    `XDG_CONFIG_HOME` may make new keys there.
+- **wr261204-lh1.1:** WHEN the host refuses the kept token (401), THE SYSTEM SHALL first copy the refused
+  config to `<config>.refused-<YYYYMMDDTHHMMSSZ>` (UTC; created exclusively, mode 0600, in the same 0700
+  directory; a name already taken gets a `-<n>` suffix, never an overwrite), keep the config in place
+  until the new one is renamed over it (a failed mint leaves both), AND SHALL print on stderr one line
+  naming the host, that a new identity was minted, the kept file, and that moving it back over the
+  config restores the old identity. A token the host accepts writes no file and prints nothing. This
+  holds for every caller of `localHostLogin`, the overnight runner's run-directory config included.
+- **wr261204-lh1.2:** WHEN a server's host, read from the raw input lowercased, is any address in
+  127.0.0.0/8 other than 127.0.0.1, `0.0.0.0`, `[::]`, `[::ffff:<IPv4 in 127.0.0.0/8>]`, or `localhost.`
+  (trailing dot), with or without a scheme, port or path, THE SYSTEM SHALL refuse it before any request,
+  naming `http://127.0.0.1:<its port, or 3000 when it has none>` as the spelling to use, through
+  `bareLoopbackAdvice`, so the helper's CLI and the e2e `globalSetup` (before any `execSync`) both
+  refuse it. `http(s)://127.0.0.1`, `localhost` and `[::1]` stay accepted as now.
+- **wr261204-lh1.3:** WHEN a waiter starts as a live holder takes the lock, THE SYSTEM SHALL break the
+  lock once it turns stale rather than give up: the wait lasts at least `LOCK_STALE_MS` plus ten poll
+  intervals, and the give-up message states the real wait. (A test may scale the times through an
+  option the helper takes; the default times are unchanged but for the wait.)
+- **wr261204-lh1.4:** WHEN a standalone host 2.16.1 is started with `XDG_CONFIG_HOME=<dir>`, the slice
+  SHALL measure where it writes its signing keys and record it; WHEN they land under `<dir>`, the
+  DECISIONS amendment (lh1.5) SHALL say a host is never started with a per-host config directory as its
+  `XDG_CONFIG_HOME`.
+- **wr261204-lh1.5:** THE SYSTEM SHALL state every `spacetime` call against a loopback host in
+  `docs/runbooks/observability-dr.md` through the helper; SHALL list `monster-realm-load` in
+  `docs/runbooks/playtest-ops.md`'s one-time cleanup; SHALL use, at every `XDG_CONFIG_HOME="$cfg"`
+  line listed above, a form that leaves `XDG_CONFIG_HOME` untouched when the helper prints nothing;
+  SHALL name the refused copies in `ownerRefusal`'s message, in `docs/runbooks/playtest-ops.md` and in
+  `docs/local-play-transport-security.md`'s asset list; SHALL describe the widened refusal where the
+  bare-spelling refusal is described (`README.md:126-129`, `docs/runbooks/playtest-ops.md:36-39`, the
+  comment at `client/e2e/global-setup.ts:44-49`); SHALL add the refused copy to
+  `docs/net-experiment.md`'s run-directory list; AND SHALL amend `docs/DECISIONS.md` "Local runs own
+  loopback databases …" in place (its refusal sentence at `:3738-3739`, the kept refused config, and
+  lh1.4's finding).
+- DoD: lh1.1–lh1.3 by node tests in `scripts/local-host-login.test.mjs` (lh1.1 includes a 401 followed
+  by a mint answering 500: both files kept, no new identity) and a vitest case in
+  `client/src/e2eGlobalSetup.test.ts` (lh1.2: refused before any exec); lh1.4 by a recorded measurement;
+  lh1.5 by reading; `just ci` green.
+
+### wr261204-np1 — np-a.9 repeats a setup only when a late step explains the failed check
+
+type: feature · tier: hard · size: S
+category: loop-ops · severity: MED
+touches: client/e2e/remote-walk.spec.ts, docs/DECISIONS.md, ARCHITECTURE.md, scripts/e2e-shard-union.mjs
+after: []
+
+- Added 2026-12-19 (operator, in session) from the post-merge review of `rb-167` (merged `cbde4695`).
+  It amends `rb-167.2`'s "any check of the PRECONDITION block earns a repeat". Evidence files are in the
+  harness repository under `memory/projects/gates/rb-167/`. Measured at `cbde4695`:
+  - `streamFault` (`client/e2e/remote-walk.spec.ts:750`) turns every `PRECONDITION:`/`INCONCLUSIVE:`
+    failure into a repeat (`:894-906`). A fault that fails every setup already fails with `SETUP:`, but
+    an intermittent server- or store-side fault (one or two setups of three) with every held step on
+    time passes with a `::warning`.
+  - Two arrival logs exist: the watcher's frame times (`arrivalsOf(w).log`, already in every check's
+    message) and the server-dated `heldStepArrivals(w)` (`:179`), the only one with `≤50` and `?`.
+  - Every recorded stream failure had a held step arriving 200 ms or more after its tick
+    (`heldStepArrivals` maxima: 252–1494 ms over the 12 failures of `r0-red-2cpu.json`, 240 and 291 ms
+    in `r0-red-4cpu.json`, 669 and 219 ms in the two repeated setups of `r3-loaded-80.json`). In all 8
+    recorded "a step missed two ticks" failures the late step was on the tile that ended the failing
+    gap (r0-red-2cpu.json lines 169, 258, 347, 485, 752, 1402; r3-loaded-80.json 307, 1058). Passing
+    runs under load also had late steps (all 8 passing runs of `r0-red-2cpu`, 5 of 18 of
+    `r0-red-4cpu`, 6 of the 18 first-setup passes of `r3`), so "any late step" would excuse almost every failure on a loaded
+    runner. No run logged `≤50` or `?`.
+  - The PRECONDITION checks read the watcher's frame times (`:761-827`); a watcher stall of about
+    100 ms or more breaks the consecutive-tick check with every server arrival on time.
+  - The 2-CPU load of `rb-167`'s R0 (`r0-red-2cpu.log` header: "load copies: 2; cpus: 30,31", 12 of 20
+    failed at the 100 ms release delay) was not re-run at 80 ms.
+  - `ARCHITECTURE.md:2570` and the header comment of `scripts/e2e-shard-union.mjs` (`:18-22`) say "one
+    `::warning` annotation naming each failed setup"; the script emits one per test
+    (`scripts/e2e-shard-union.mjs:189-191`).
+- **wr261204-np1.1:** WHEN a held walk's stream fails a check that names a gap's ending tile (the
+  missed-two-ticks and consecutive-tick checks), THE SYSTEM SHALL repeat the setup only if
+  `heldStepArrivals` shows a step at or past `SERVER_STEP_MS`, a `≤50` or a `?` on a tile that check
+  names; WHEN it fails a check that names no tile (the two median checks, the Idle-row count and the
+  `INCONCLUSIVE:` check), only if such a step is anywhere in the checked span; otherwise it SHALL fail
+  the test at once with the check's own message, the `heldStepArrivals` log, and the records of any
+  earlier repeated setups. The checks return which check and tiles failed (`streamFault` restructured
+  to return them), never parsed from message text.
+- **wr261204-np1.2:** WHEN a setup is repeated, THE SYSTEM SHALL put that walk's `heldStepArrivals` log
+  in its `setup-repeated` record.
+- **wr261204-np1.3:** WHEN np-a.9 runs 20 times at the release delay in force under a 2-CPU load (this
+  slice's recipe: two `node -e 'for(;;){}'` busy loops and the Playwright run, each under
+  `taskset -c 30,31`, the SpacetimeDB host unpinned; `rb-167`'s R0 recorded only "load copies: 2; cpus:
+  30,31" in its log header, so the comparison with its 12 of 20 failures is approximate), THE SYSTEM SHALL record the repeated setups, the
+  `SETUP:` failures and the immediate failures (a stream check failed with no late step on its tiles).
+  Kill criterion: any immediate failure in those 20 runs; the slice then does not merge, and the record
+  says which check and tiles. A change to `MAX_SETUPS` or the delay is not part of this slice.
+- **wr261204-np1.4:** THE SYSTEM SHALL amend `docs/DECISIONS.md` "The e2e job lists the tests that
+  passed only on a rerun …" in place with np1.1's rule, its rule for the checks that name no tile, and its limit (under load a
+  late step on the named tiles still excuses a check), AND SHALL say "one `::warning` per test, naming each failed setup"
+  in `ARCHITECTURE.md:2570` and in the union script's header comment.
+- DoD: np1.1–np1.4 green, with two forced faults recorded: (a) on-time steps and a broken stream (the
+  `1.5 * stepMs` gap bound temporarily raised to `2.1 * stepMs`, so the median and consecutive-tick
+  checks fail with every step on time) fails at once
+  with no repeat; (b) the first setup's release delay temporarily 300 ms (as `rb-167`'s R6) still
+  repeats once and passes; `just ci` green.
