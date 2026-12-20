@@ -2546,6 +2546,29 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   but in none of W2's lacks in W2 ("Fail the rule"), where it was left unpaired with p = 1, save
   `withdraw_start_ms`, whose absence is the good outcome (no withdrawal to time; `withdraw_px`
   still compares the withdrawal: "Exclude withdraw_start_ms").
+- Amended 2026-12-20 (operator, in session; asked "Do you want to keep the current 2-lane night
+  running, or stop it and restart with `--lanes 4` under a recorded ruling?"): "I stopped it and
+  restarted with `--lanes 4`. Go ahead and record the ruling." The night runs at 4 lanes, set by the
+  operator, not at the calibration's choice. The calibration of the run it replaces
+  (`20261220T025617-c3986e99`, on `c3986e99`, 32 CPUs, removed when it was stopped) chose 2 lanes,
+  a night of 38.3 h. Its pooled figures, 60 counted walks a lane, against the two 1-lane runs'
+  baseline (0 % of walks with a long frame, first pixel 258 ms median and 265 ms p95, lateness
+  1.5 ms at p99), the long-frame tolerance being 1 percentage point and the first pixel's 5 ms:
+
+  | Lanes | Walks with a long frame | First pixel median, p95 | Lateness p99 | Passed |
+  |---|---|---|---|---|
+  | 2 | 0.83 % | 259.7, 268.2 ms | 1.5 ms | yes |
+  | 4 | 1.25 % (3 of 240) | 258.7, 268.5 ms | 1.5 ms | no: the long-frame share |
+  | 6 | 12.78 % | 258.3, 268.8 ms | 1.5 ms | no |
+  | 8 | 99.58 % | 280.4, 305.4 ms | 2 ms | no |
+
+  At 4 lanes only the long-frame share left the tolerance: three lanes had one walk each with a
+  long frame. The machine averaged 11 % CPU busy over the calibration. The kill criterion's "a row
+  whose measurement changes with lane count" therefore applies to no figure but the long-frame
+  share at 4 lanes; z1.3's record names the ruling, the night's lane count and source
+  (`lanesSource: operator (--lanes)` in the manifest), and the calibration figures above beside the
+  rows a long frame can move (the stand-stills and the compressed moves). The three arms run
+  interleaved in the same lanes, so z1.10's paired comparisons see the same lanes in every arm.
 - **wr261204-z1.1:** WHEN the runner is asked for the deletion rows, THE SYSTEM SHALL run x2.3, the
   door rows of x2.9/x2.10/x2.12, the encounter rows of l.8, m.4 and m.6, and y2.16's crowd with a
   hostile walker on every link and frame rate those criteria name (the door and encounter rows as
