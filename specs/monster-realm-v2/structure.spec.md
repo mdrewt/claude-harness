@@ -85,3 +85,11 @@ Confirmed in the diff at merge, not by a criterion: `wasm.ts` declares none of t
 names; each importer imports them from `storeMap.ts`; `storeMap.ts` registers nothing on `store`,
 `window` or `document`; its plan line is gone, and with it the last row of §4 (the plan lists no
 extraction still to make).
+
+Build note (st-45): docs/refactors/client-shell.md:7-8 says 'The extractions still to make … are
+section 4 of docs/refactors/client-platform.md'; after st-45 section 4 lists none (it says every
+extraction is made). The file is outside st-45's touches and a refactor slice cannot widen; also
+spec-driven.md §Refactor slices says the slice making the last extraction deletes the plan file, but
+st-45's spec says remove the row, and DECISIONS.md:2611 + ARCHITECTURE.md cite the plan for the host
+seam, so the file was kept. Supervisor: reword client-shell.md:7 and decide whether the plan file
+stays as the host-seam record.
