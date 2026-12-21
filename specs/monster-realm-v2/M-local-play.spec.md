@@ -29,7 +29,7 @@ measured medians" and "A target's kind gates telemetry and account sign-in".
 
 | Sketch item                    | Slices                                                                                                                                                          | Re-verified at `63fc0b0a`                                                                                                                                                                                                                                                                                  |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| LP2 Desktop shell              | lpw-10 (overlay proof), lpw-11 (shell, join by address), lpw-12 (bundled host behind a host gate)                                                               | No shell package exists (no `desktop/`, no Electron dependency). The Steam overlay over an Electron window is still unmeasured (`docs/local-play.md` §2)                                                                                                                                                   |
+| LP2 Desktop shell              | lpw-10 (overlay proof), lpw-44 (two-shell layout), lpw-11 (Electron app, join by address), lpw-45 (Tauri app), lpw-46 (comparison), lpw-12 (bundled host behind a host gate) | No shell package exists (no `desktop/`, no Electron dependency). The Steam overlay over an Electron window is still unmeasured (`docs/local-play.md` §2)                                                                                                                                                   |
 | LP3 Worlds                     | lpw-13 (worlds), lpw-16 (telemetry opt-in)                                                                                                                      | No world registry; `init` stores the publisher as `config.owner_identity`, and `sync_content` refuses every other caller                                                                                                                                                                                   |
 | LP4 Sign in once, then offline | lpw-1 (sign-in off), lpw-2 (identity across launches), lpw-15 (world binding)                                                                                   | `createAuthTokenGate` keeps the reconnect token in `sessionStorage` (`client/src/net/authToken.ts`); `ALLOWED_ISSUERS` in `server-module/src/accounts.rs` is the `.invalid` placeholder, so no account issuer exists                                                                                       |
 | LP5 Open to friends            | lpw-18 (transport: per-world certificate, TLS at the gate, pinned invites), lpw-14                                                                              | Nothing listens beyond what the host is started with; the host fetches any issuer a token names (`docs/local-play.md` §5)                                                                                                                                                                                  |
@@ -523,6 +523,8 @@ after: [lpw-8, st-21, st-45]
 - The loop may not be able to drive the host: interop may be refused, Steam may not be signed in, or the overlay may ignore synthesized input or be missing from a screenshot. In any of those cases the run stops before ruling anything out. It leaves the probes and a script that runs them on the Windows host, and parks with `blocked: operator-steam-machine`. That block lifts when the operator runs the script and records what was seen in `docs/local-play.md` §2.
 - If the overlay draws over both shells, the choice is a `type: design` slice that compares them like for like: the same client bundle, machine and app id, with the same checks under each shell. It measures performance (start to first frame; the client's frame time in one named zone for sixty seconds as a median and a 95th percentile; memory), download and installed size, portability, functionality (the client's flows, and the overlay, Steam Input and the auth ticket under 480) and visuals (the same frames captured under each shell). For portability it covers Windows and the Steam Deck: Tauri renders in WebKit on the Deck, where the suite does not run, so a second operator probe on a Steam Deck comes before that slice. Choosing Tauri rewrites more than the decision entry: lpw-11's page contract (a preload and `contextBridge`, the Electron window flags, "no IPC channel to the page"), lpw-12's child process, acs-12's hand-off and the desktop e2e's driver. If the overlay draws over neither, lpw-11 onward waits on a `type: design` slice that re-scores the shells with `docs/local-play.md` §2's evidence (Electron 44, the launcher 44, Tauri 43 without an overlay).
 
+- Answered 2026-12-21 (operator, monster-realm#1063): "Build both, the Tauri and the Electron desktop apps. You may refactor the code first to make building the two different applications as easy as possible as long as the browser client still works. Once both apps are built, perform the like-for-like comparison. In addition to other metrics, I am interested in each app's CPU utilization, memory utilization, framerate, and file size. The goal is to provide the best experience for the player that has to download, install, and play the game on their personal machines which may be less powerful than mine. One note: If possible I would prefer a Vulcan surface over a Direct3D surface. However Direct3D may be used if Vulcan is not feasible. I do want the game to be playable on Linux machines as well as Mac/Windows." The comparison slice planned above is `lpw-46`, after `lpw-44` (the two-shell layout and any refactor first), `lpw-11` (the Electron app) and `lpw-45` (the Tauri app). The Steam Deck probe is no longer a precondition: the comparison covers Windows, Linux and macOS as `lpw-46` states (`decision-defaulted:shell-comparison-steam-deck-probe=not-a-precondition`, reversible). `docs/DECISIONS.md` "The desktop shell is Electron" stands until `lpw-46` records its result.
+
 - **lpw-10.1:** WHEN the probe runs under the Steam client on Windows, THE SYSTEM SHALL record in `docs/local-play.md` §2 whether the overlay draws over the game window, for the Electron window and for the Tauri window, with the versions of each shell and of its Steamworks binding, the app id, and each debugging attempt made with its result.
 - DoD: the record; a `docs/DECISIONS.md` amendment to "The desktop shell is Electron" either way.
 
@@ -557,8 +559,9 @@ held input; docs/refactors/client-platform.md's 'the overlay opened' row names t
 
 type: feature · tier: hard
 touches: desktop/package.json, desktop/package-lock.json, desktop/tsconfig.json, desktop/vitest.config.ts, desktop/playwright.config.ts, desktop/src/main.ts, desktop/src/preload.ts, desktop/src/worldEntry.ts, desktop/src/worldEntry.test.ts, desktop/src/window.ts, desktop/src/window.test.ts, desktop/src/appProtocol.ts, desktop/src/appProtocol.test.ts, desktop/src/launcher/addressForm.ts, desktop/src/launcher/addressForm.test.ts, desktop/e2e/shell.spec.ts, justfile, .github/workflows/ci.yml, biome.json, .gitignore
-after: [lpw-10, lpw-2, lpw-3]
+after: [lpw-10, lpw-2, lpw-3, lpw-44]
 
+- The Electron app of the two the operator asked for (monster-realm#1063); `lpw-45` builds the Tauri app on the same layout. `lpw-44`'s plan restates this slice's `touches:` and contract for its layout by a spec note, folded before launch; the criteria stand for either layout. Its window runs with the two switches lpw-10 found the overlay needs (`--in-process-gpu`, `--disable-direct-composition`), its e2e included.
 - Not licence-dependent: the shell hosts the unchanged web client and joins a server someone else runs.
 - Contract: a new `desktop/` package (Electron main + preload). `worldEntry.ts` turns a stored or typed entry into the shell document, validating it with the client's own `resolveConnectionConfig` (imported from `client/src/net/connectionConfig.ts`, never copied). `appProtocol.ts` registers the app's scheme as standard and secure (so `localStorage` persists) and serves `client/dist`. The preload exposes the document with `contextBridge.exposeInMainWorld('__MR_SHELL_CONFIG__', doc)` and, beside it, only the shell bridge st-21 designed (operator, 2026-11-27, monster-realm#892): named functions the shell validates, `openExternal(url)` for an address on the shell's allow-list and `saveFile(file)` written only where the player picks in a dialog (with acs-12, the ID token too); functions and plain data only, no Steamworks or Node object, set as an own non-writable property. `justfile` gains `desktop-test` and `desktop-e2e`; `ci.yml` runs them.
 
@@ -578,11 +581,54 @@ after: [lpw-10, lpw-2, lpw-3]
 - Tests: `worldEntry.test.ts` includes a property test that no typed or pasted input yields kind `official`, `test` or `local`, or a `telemetry` field.
 - DoD: lpw-11.1 to lpw-11.7 green; `just ci`, `just desktop-test` and `just desktop-e2e` green.
 
+### lpw-44 — two desktop apps from one client: the layout, the shared shell core and the render surface (design)
+
+type: design · tier: hard
+touches: docs/refactors/desktop-shells.md, docs/local-play.md
+after: [lpw-10]
+
+- Operator, 2026-12-21, monster-realm#1063: build both the Tauri and the Electron app; the code may be refactored first so that building two apps is as easy as possible, as long as the browser client still works. Inputs: `docs/local-play.md` §2 (lpw-10's probes and both overlay routes, left on the Windows host at `C:\dev\mr-overlay-probe`), st-21's shell bridge (`docs/refactors/client-platform.md`), lpw-11's contract.
+- The plan, in `docs/refactors/desktop-shells.md`, decides: the repository layout of the two apps and what they share (the world entry and its validation through the client's `resolveConnectionConfig`, the address form, the app scheme's path rules and content security policy, the bridge's named functions), so that each shell keeps only its window, its bridge adapter, its process wiring and its Steamworks binding; the desktop e2e's driver for each shell; and, per shell and per OS (Windows, Linux, macOS), the graphics backend the page draws through and the surface the Steam overlay draws on, taking a Vulkan surface where the shell can use one and Direct3D (or the OS's own) only where it cannot, each choice with its reason.
+- Any change the plan needs in `client/` is listed as extraction rows (structure.spec's form), so the supervisor sections them as `st-` slices before lpw-11 (CASES §Structural sectioning adds the last one to lpw-11's and lpw-45's `after:`); the browser client's `just ci` and e2e stay green through each.
+
+- **lpw-44.1:** WHEN the design is recorded, THE SYSTEM SHALL state in `docs/refactors/desktop-shells.md` the layout, the shared core and each shell's own part, the e2e driver per shell, the backend and overlay surface per shell and OS with the Vulkan preference applied, and the client extractions it needs (or none).
+- **lpw-44.2:** WHEN the design is recorded, THE SYSTEM SHALL restate, by a note in this spec, `touches:` and the contract of lpw-11 and lpw-45 for that layout, and name the changes it makes to acs-12's hand-off and to `docs/local-play.md` §2.
+- DoD: the plan; the spec note; `just ci` green.
+
+### lpw-45 — the Tauri desktop app joins a world by address
+
+type: feature · tier: hard
+touches: desktop/**, justfile, .github/workflows/ci.yml, biome.json, .gitignore, docs/local-play.md
+after: [lpw-44, lpw-11]
+
+- The Tauri app of the two the operator asked for (monster-realm#1063), built on `lpw-44`'s layout and shared core after the Electron app (lpw-11), so the core is written once; `lpw-44`'s spec note narrows `touches:`. It hosts the unchanged web client and meets lpw-11's criteria with the shell's own equivalents: an initialisation script in place of the preload (the document an own non-writable property before the module script), no Tauri command or event exposed to the page but the bridge's named functions (Tauri's capability files grant nothing else), and the overlay route lpw-10 found (a Tauri-owned transparent surface, Vulkan where `lpw-44` found it feasible, with the relayed Shift+Tab).
+
+- **lpw-45.1:** WHEN the Tauri app is built, THE SYSTEM SHALL meet lpw-11.1 to lpw-11.7 under it, each with the equivalent `lpw-44` names, through the desktop e2e's Tauri driver.
+- **lpw-45.2:** WHEN the page calls any Tauri command, event or plugin API but the bridge's named functions, THE SYSTEM SHALL refuse it.
+- **lpw-45.3:** WHEN the Tauri app is built for Windows, Linux and macOS (each in CI or, where CI cannot, recorded as not built with the reason), THE SYSTEM SHALL produce an installable package for each.
+- DoD: lpw-45.1 to lpw-45.3 green; `just ci`, `just desktop-test` and `just desktop-e2e` green for both apps.
+
+### lpw-46 — the Electron and Tauri apps compared like for like, for a player's less powerful machine (design)
+
+type: design · tier: hard
+touches: docs/local-play.md, docs/DECISIONS.md, scripts/shell-compare/**
+after: [lpw-11, lpw-45]
+
+- Operator, 2026-12-21, monster-realm#1063: once both apps are built, compare them like for like; besides other metrics, each app's CPU use, memory use, framerate and file size; the goal is the best experience for a player who downloads, installs and plays on a machine that may be less powerful than the operator's. This is the comparison lpw-10 planned (the same client bundle, machine and app id 480, the same checks under each shell), with its measures kept: start to first frame, the client's frame time in one named zone for sixty seconds (median and 95th percentile), download and installed size, functionality (the client's flows, the overlay, Steam Input and the auth ticket under 480) and visuals (the same frames under each shell).
+- Measured on the operator's Windows host (the run may drive it as lpw-10 did), each figure taken unconstrained and under a low-end profile the slice names and records (CPU and memory capped), as medians over repeated runs with their spread. Linux and macOS: what the run can reach (a build, its size, a run under WSLg named as not representative) is measured; a platform it cannot run natively is recorded unmeasured with what it would take, and a non-blocking `mr-ask-drew` may ask the operator for a probe on one; it does not hold the slice. The script that measures is kept under `scripts/shell-compare/` so a later re-run measures the same way.
+- Choosing Tauri rewrites lpw-12's child process, acs-12's hand-off and the M21b-3 elaboration (lpw-10's list); the slice names those changes by a spec note.
+
+- **lpw-46.1:** WHEN the comparison is recorded, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each app and platform measured, CPU use, memory use, framerate (median and 95th percentile frame time), start to first frame, download and installed size, the graphics backend and overlay surface used, and the functionality and visual checks, each figure under both profiles with the method and the platforms left unmeasured.
+- **lpw-46.2:** WHEN the comparison is recorded, THE SYSTEM SHALL rewrite `docs/DECISIONS.md` "The desktop shell is Electron" in place to the shell the figures choose, weighted to the less powerful machine, with the figures that decide it, and name by a spec note the slices the choice changes.
+- DoD: the record, the decision entry and the spec note; `just ci` green.
+
 ### lpw-12 — the shell starts a bundled host behind a host gate
 
 type: feature · tier: hard
 touches: desktop/src/host.ts, desktop/src/host.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/main.ts, desktop/e2e/host.spec.ts, desktop/package.json, docs/local-play.md
-after: [lpw-11]
+after: [lpw-11, lpw-46]
+
+- Waits on the shell comparison (`lpw-46`, monster-realm#1063): its child process and gate are built once, in the shell the comparison chooses; `lpw-46`'s spec note restates this slice's `touches:` if the choice moves them.
 
 - Residuals: R-lpg-0-ISSUERFETCH (local half).
 - Decisions: `decision-defaulted:world-address=fixed-loopback-port-per-world`, `decision:bundled-host-module-http=enabled` (#874).
