@@ -2339,6 +2339,19 @@ after: [wr261204-z1]
   (and 285–300 ms earlier than O's), the measure the ruling ranks lowest, and the second tile of 8–10 %
   of 60 Hz presses drawn in 10 frames, which W1 shares. So y8.1 holds by this ruling, y8.2 does not
   apply, and y8.3 cites the ruling beside the night.
+- Amended 2026-12-21 (operator, in session). On the night, from B's frames of every counted walk
+  (warm-ups left out; after a switch, the clock from 20 s and `Delta` from 35 s): y2.15 holds in
+  every cell of every arm, and after the switch `Delta` is within its bound by 18.5 s at the latest.
+  In W2, y2.20 holds on the even links, on 40–120 ms at 30 Hz and after the switch, and is missed on
+  the uneven links: the clock is more than a frame behind in 3,555 frames of 46 of 554 walks on
+  20–140 ms at 60 Hz (least −30.9 ms), 580 frames of 11 walks on 40–120 ms at 60 Hz (least −21.6 ms)
+  and 13 frames of one walk on 20–140 ms at 30 Hz (least −34.1 ms against 33.3 ms), 43 of the 58
+  walks door walks; O 56, 6 and 1 walks (and from 20 s after the switch on 20–140 ms at 60 Hz), W1
+  38, 5 and 0 (`client/src/net/serverClock.ts` is the same in every arm). The question below
+  named the two 60 Hz cells; the 30 Hz walk was found after the answer. Asked: "Before switching the watcher on, y8 must check two more conditions on the night: Delta (y2.15) and the clock (y2.20). Delta is within its limits everywhere. The clock is not: on the uneven links at 60 Hz it fell more than a frame behind in 46 of 554 walks on 20–140 ms (worst 31 ms) and 11 of 554 on 40–120 ms (worst 22 ms), mostly door walks. All three builds miss it about equally (the old renderer 56 and 6 walks), because they share the same clock code; the first night missed the same cell too. The night's W2 results already include this effect. The spec says a clock miss hands the switch-on decision back to you. Should the watcher still be switched on?"
+  the operator answered: "Switch it on first, then fix the clock". So y8.1 holds with the y2.20 miss
+  accepted, y8.2 does not apply, y8 records the two criteria's figures beside z1.10's verdict in
+  `docs/remote-timeline.md`, and the clock's fix is `wr261204-y9.10`.
 - Before building: a measured inventory of every client test and e2e spec that does not stub
   `VITE_MR_REMOTE_WATCHER` and so changes renderer with the default (2026-12-16: `config.test.ts`
   pins `'off'` unset; `devHooks.test.ts` asserts "off by default" and relies on it;
@@ -2348,12 +2361,13 @@ after: [wr261204-z1]
   `touches:` is a widening by proof.
 - **wr261204-y8.1:** WHEN `wr261204-z1`'s recorded verdict (z1.10) favours arm W2, or the operator
   has ruled the watcher on (ruling M11, 2026-12-21), and `wr261204-y6`'s kill criterion did not trip (derived from y6's revert, so the build the night
-  measured is the one shipped) and neither y2.15 nor y2.20 missed, THE SYSTEM SHALL
+  measured is the one shipped) and neither y2.15 nor y2.20 missed (or the operator accepted the miss,
+  2026-12-21), THE SYSTEM SHALL
   draw remotes with the watcher by default (`REMOTE_WATCHER` defaults to `'on'`), the adaptive-delay
   renderer kept behind the flag until `wr261204-z`.
 - **wr261204-y8.2:** WHEN the verdict does not favour W2 and no ruling switches it on, y6's kill
   criterion tripped, or y2.15 or
-  y2.20 missed, THE SYSTEM SHALL leave the default off,
+  y2.20 missed and the operator has not accepted the miss, THE SYSTEM SHALL leave the default off,
   raise a non-blocking `mr-ask-drew` issue with the verdict table, and park with `blocked:` naming
   that issue, so `wr261204-z` (which deletes the adaptive-delay renderer) stays unbuilt until the
   operator answers.
@@ -2473,7 +2487,15 @@ after: [wr261204-y8]
   `docs/remote-timeline.md`, `docs/net-experiment.md` and the netcode-smoothness skill are read, THE
   SYSTEM SHALL state the watcher's zone-change rules, the tuned values with ruling M11's ranking, and
   the one-build runner as current.
-- DoD: y9.1–y9.9 green; `just ci` green; the full e2e run on a private host, the new
+- **wr261204-y9.10:** WHEN the confirmation night (y9.8) runs, THE SYSTEM SHALL hold the clock within
+  one frame of the true offset less the link's fixed one-way delay (y2.20's bound) in every frame of
+  every counted walk of every cell after 64 samples, the uneven links at 60 Hz and the door walks
+  included, and from 20 s after a delay switch; `client/src/net/serverClock.ts` may change to meet it,
+  and y2.6's sample rule stands unless the change records why it cannot. Added 2026-12-21 (operator, in
+  session): "Switch it on first, then fix the clock"; on `20261220T032515-c3986e99` the clock was more
+  than a frame behind in 46 and 11 of 554 W2 walks on the two uneven links at 60 Hz, and in one on
+  20–140 ms at 30 Hz (y8's amendment).
+- DoD: y9.1–y9.10 green; `just ci` green; the full e2e run on a private host, the new
   `client/e2e/remote-door.spec.ts` (a watcher in each zone of a door crossing) with
   `--repeat-each=10`, before the PR. Kill criterion: y9.8 shows a comparison worse, or y9.1's or
   y9.2's rig bound misses. A worse comparison is attributed by y9.6 replays of each value change
