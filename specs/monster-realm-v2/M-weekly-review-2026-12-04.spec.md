@@ -63,6 +63,11 @@ and the door-walk measures), `wr261204-y11` (the clock's fix and the confirmatio
 `wr261204-y12` (the replay tool and the tuning, with a night of its own). `wr261204-z` waits for
 all three.
 
+Answered 2026-12-21 (operator, monster-realm#1057 and #1056): #1057 as defaulted ("Merge (A) now on
+the unit and e2e evidence, then build (B)"). #1056 replaces its default: the server publishes a leave
+event when a character leaves a zone other than by a door, built in its own slice,
+`wr261204-y13`, after `wr261204-y11` (y11's build and its night stay as they are).
+
 ## Slices
 
 ### wr261204-a — grant_bait rejects instead of clamping
@@ -2413,6 +2418,9 @@ after: [wr261204-y8]
   no server leave event is published; every other case is dated by the row as y9.3 states. y9.9's
   remaining statements (tuned values, one-build runner) move to y10 and y12. If the operator answers
   either issue otherwise, the latest answer rules and these slices are re-specced.
+- Answered 2026-12-21 (operator): #1057 as defaulted. #1056: "Publish a leave event from the server
+  when a character leaves a zone other than by a door", built by `wr261204-y13` after `wr261204-y11`;
+  until y13 merges, the delete-only rule above is the built one.
 - What the night `20261220T032515-c3986e99` showed (`wr261204-z1` notes n6–n8; this slice closes residuals
   `R-wr261204-z1-NOTE50201B`, `R-wr261204-z1-NOTEBEB662` and `R-wr261204-z1-NOTE5772AA`):
   - Zone changes, the one finding a value cannot reach. The server moves a walker's row into the
@@ -2587,7 +2595,10 @@ after: [wr261204-y10]
   not merge before it), paired by seed and trace position against `20261220T032515-c3986e99`'s arm W2
   with `--against`: worse in no comparison of `excess_stand` and `recoils_3px` × the even, uneven and
   c250 pools × 60 and 30 Hz (Holm-adjusted one-sided p below 0.05); each pool's and rate's paired
-  first-pixel interval's lower end at most 5 ms; y9.1's and y9.2's rig bounds held. B1–B8 recorded;
+  first-pixel interval's lower end at most 5 ms, the `door-walk` row and every `door:*` row left out
+  (operator ruling, monster-realm#1061, 2026-12-21: their first-pixel change is recorded apart and
+  attributed to y9.2's arrival dating, never read as a regression nor a kill-criterion revert; the
+  rows keep their raw values); y9.1's and y9.2's rig bounds held. B1–B8 recorded;
   a miss of B6 on the press at 60 Hz is named in the PR.
 - **wr261204-y11.3:** WHEN `docs/DECISIONS.md` "The watcher" and `docs/remote-timeline.md` are read,
   THE SYSTEM SHALL state y9.3's rule as amended by #1056's default (a delete-only departure dated by
@@ -2632,6 +2643,36 @@ after: [wr261204-y11]
   what it is attributed to is reverted and re-measured, and if no replay attributes it, every value
   returns to `wr261204-y11`'s. The slice merges what holds (the replay tool and the values that pass)
   and DEFERs the rest with the measured figures.
+
+### wr261204-y13 — the server publishes a leave event when a character leaves a zone other than by a door
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, game-core/src/types.rs, game-core/src/lib.rs, client/src/net/store.ts, client/src/net/store.test.ts, client/src/net/wireContract.json, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/e2e/remote-door.spec.ts, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y11]
+
+- Added 2026-12-21 (supervisor; operator answer monster-realm#1056, 17:06Z, and its ruling at 17:23Z):
+  "Publish a leave event from the server when a character leaves a zone other than by a door." Its own
+  slice after `wr261204-y11`, not part of it: y11's night has no sign-out, reconnect or whiteout walks,
+  so it measures the delete-only departure neither way, and y11's build stays the one its night ran.
+  It replaces y9.3's delete-only rule (#1056's default, stated by `wr261204-y11.3`).
+- Contract (the default; the build may choose another shape and records why): the leave is a dated
+  event in the zone left, on `wr261204-y`'s public `move_event` path (a tail-appended `MoveEventKind`
+  variant), carrying the server's time of the change; always-serial (schema and wire contract: the
+  wire-contract rules of `docs/DECISIONS.md` decide which protocol numbers rise). The event names no
+  more than the zone-left row already shows a watcher in that zone (the privacy eval covers it).
+- **wr261204-y13.1:** WHEN a character leaves a zone other than by a warp tile it walks onto (a
+  whiteout's return to the healer, a reconnect into another zone, a sign-out), THE SYSTEM SHALL publish
+  to the zone it left one leave event dated with the server's time of the change, and none for a
+  door's zone change (server unit tests for each case).
+- **wr261204-y13.2:** WHEN a watcher in the zone left receives that event, THE CLIENT SHALL stop drawing
+  the remote at the render time of the event's date, never on receipt, and WHEN the delete arrives
+  without the event (an older server, a lost event), SHALL date it as y9.3's delete-only rule does
+  (unit tests on recorded sequences).
+- **wr261204-y13.3:** WHEN `docs/DECISIONS.md` "The watcher" and `docs/remote-timeline.md` are read,
+  THE SYSTEM SHALL state the leave event as the rule for a departure other than by a door, with the
+  delete-only dating as its fallback.
+- DoD: y13.1–y13.3 green; `just ci` green, `bindings-drift` clean; the full e2e run on a private host.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 

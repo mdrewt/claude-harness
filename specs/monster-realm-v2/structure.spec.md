@@ -54,6 +54,11 @@ after: [st-20, lpw-10]
 - **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
 - DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
 
+Build note (st-23): st-23 added 'No desktop shell is built yet.' to the Decision of 'The desktop
+shell is Electron; a preload script hands the client its connection' (docs/DECISIONS.md). The slice
+that first builds the desktop shell (the Electron shell, plan item LP2) makes that sentence false
+and must remove it in the same change.
+
 ### st-45 — client platform: the tactics store map
 
 type: refactor · tier: routine · size: S
