@@ -56,6 +56,13 @@ watcher on by the operator's ruling, and `wr261204-y9` (zone changes on the watc
 client's values tuned by an offline replay, the overnight runner reduced to the build it runs on)
 comes before `wr261204-z`.
 
+Amended 2026-12-21 (supervisor; decision monster-realm#1057 defaulted, the operator not yet
+answered): `wr261204-y9` merged as monster-realm#1058 with only its zone handling built (y9.1 and
+y9.2 met); its remainder is three slices built in this order: `wr261204-y10` (the one-build runner
+and the door-walk measures), `wr261204-y11` (the clock's fix and the confirmation night) and
+`wr261204-y12` (the replay tool and the tuning, with a night of its own). `wr261204-z` waits for
+all three.
+
 ## Slices
 
 ### wr261204-a — grant_bait rejects instead of clamping
@@ -2391,6 +2398,21 @@ after: [wr261204-y8]
 - Added 2026-12-21 (operator, in session; movement design ruling M11): "Then I want you to create and schedule a slice specifically for fixing the doors and other zone changes that can't be fixed by tuning. In addition, the slice should also include tuning the values in order to achieve the best reasonable player experience, and it should handle editing the overnight test by removing the two unnecessary arms (the old renderer and W1) in order to just measure whatever the current renderer happens to be when it is run. You may include the replay-tool work in the slice. The slice may also allow refactors. You may make edits to previous plans accordingly. The slice should be scheduled so that it is the next one the loop will pick up." The queue
   takes the queue's head once `wr261204-y8` merges; it waits for y8, the switch-on, because it tunes
   the renderer players see and its runner drops the old renderer's arm, so y8 is built first.
+- Amended 2026-12-21 (supervisor; `decision-defaulted:` monster-realm#1057 and #1056, both
+  reversible, neither answered when this was written). The slice merged as monster-realm#1058
+  (`feefd978`) as a decision park: one build in the slice's budget held only the zone handling.
+  y9.1 and y9.2 are met on unit tests and `client/e2e/remote-door.spec.ts` (local link, 30 of 30 at
+  `--repeat-each=10`); their rig bounds on the other links and rates are unmeasured. #1057's default:
+  the PR merged before the night (the kill criterion's revert rule stands for the later night), and the
+  remainder is split into `wr261204-y10` (y9.4, y9.5), `wr261204-y11` (y9.8, y9.10, and the
+  rig bounds of y9.1 and y9.2) and `wr261204-y12` (y9.6, y9.7, with y9.8's comparison re-run on the
+  tuned values). #1056's default (y9.3): a departure that reaches a watcher only as a delete (a
+  whiteout's return, a reconnect elsewhere or a sign-out, seen from the zone left with no row of the
+  zone entered) carries no server stamp, so it is dated by the client's server-time estimate at the
+  first frame that misses the row — never the receipt frame and never earlier than the change — and
+  no server leave event is published; every other case is dated by the row as y9.3 states. y9.9's
+  remaining statements (tuned values, one-build runner) move to y10 and y12. If the operator answers
+  either issue otherwise, the latest answer rules and these slices are re-specced.
 - What the night `20261220T032515-c3986e99` showed (`wr261204-z1` notes n6–n8; this slice closes residuals
   `R-wr261204-z1-NOTE50201B`, `R-wr261204-z1-NOTEBEB662` and `R-wr261204-z1-NOTE5772AA`):
   - Zone changes, the one finding a value cannot reach. The server moves a walker's row into the
@@ -2504,6 +2526,112 @@ after: [wr261204-y8]
   y9.1 or y9.2 bound reverts that zone handling to placing on the change. The slice merges what
   holds (the runner, the replay tool, and the zone handling and values that pass) and DEFERs the
   rest with the measured figures.
+
+### wr261204-y10 — the overnight runner measures the one build it runs on, and the door walk counts only what B can draw
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+Residuals: R-wr261204-y9-wr261204-y9.4, R-wr261204-y9-wr261204-y9.5, R-wr261204-z1-NOTE5772AA
+touches: scripts/net-experiment/**, docs/net-experiment.md, docs/remote-timeline.md, .claude/skills/netcode-smoothness/SKILL.md, justfile
+after: [wr261204-y9]
+
+- Added 2026-12-21 (supervisor; decision monster-realm#1057 defaulted, `wr261204-y9`'s amendment):
+  part (B) of y9's remainder. Its criteria are y9.4 and y9.5, unchanged in substance; it changes no
+  client code, so the build it measures is master's. The plan y9 edits stands: the runner's three
+  arms (O and W1, the per-arm builds and trees, the `db32b1a7` build) and `verdict.mjs`'s three-arm
+  rules and Holm family are removed; the bound checks B1–B8 and the model figures stay as the one
+  build's record. Refactors of the runner's arm machinery are allowed within `touches:`, listed as
+  `moved-tests:` rows where a test moves.
+- Before building: a measured inventory of the arm machinery (2026-12-21, from y9's PR: spread over
+  about 9 script files and 600 test lines) and of every test that pins three arms; a file outside
+  `touches:` is a widening by proof.
+- **wr261204-y10.1:** y9.4 as written: one run of each row on the checkout's own build and default
+  renderer, no arm choice, each row's figures beside its bound (B1–B8 and z.4's) and the model
+  figures (z1.9); `--against <run-dir>:<arm>` replays that night's plans, seeds and traces from its
+  manifest, re-scores its recorded walks with the current measures, and gives per pool and frame rate
+  the paired difference, its 95 % interval and a one-sided p-value by the verdict's stratified
+  resampling (tests in `scripts/net-experiment`).
+- **wr261204-y10.2:** y9.5 as written: the door walk's excess stand-stills and compressed share
+  counted only from B's first frame of the walker, and `arrival_stand_ms` (B's stand on the arrival
+  tile less A's own) in a column of its own, out of the excess (tests on recorded door-walk frames:
+  re-scored, the night's W2 door walks give a compressed share under 10 % where the old count gave
+  62–63 %).
+- **wr261204-y10.3:** WHEN `docs/net-experiment.md` and the netcode-smoothness skill are read, THE
+  SYSTEM SHALL state the one-build runner, `--against` and the door walk's counting as current
+  (y9.9's runner part).
+- DoD: y10.1–y10.3 green; `just ci` green; a dry run of every row on one link before the PR. Kill
+  criterion: re-scoring the night's W2 walks with `--against` against themselves gives a non-zero
+  paired difference on any measure other than the door walk's two changed counts.
+
+### wr261204-y11 — the clock holds within a frame, and the confirmation night measures the watcher's zone handling
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+Residuals: R-wr261204-y9-wr261204-y9.8, R-wr261204-y9-wr261204-y9.10, R-wr261204-y9-wr261204-y9.3, R-wr261204-z1-NOTE50201B, R-wr261204-z1-NOTEBEB662
+touches: client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/net/store.ts, client/src/net/store.test.ts, client/e2e/remote-door.spec.ts, docs/remote-timeline.md, docs/net-experiment.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261204-y10]
+
+- Added 2026-12-21 (supervisor; decision monster-realm#1057 defaulted, `wr261204-y9`'s amendment):
+  part (D) of y9's remainder: the clock's fix (y9.10, the operator's "Switch it on first, then fix
+  the clock") and the confirmation night (y9.8) that measures it with y9's zone handling, on
+  `wr261204-y10`'s runner. The values are not tuned here (`INTERP_FLAT_BUFFER_MS` stays 20 ms), so
+  y9.8's first-pixel bound reads (20 − 20) + 5 ms. y9's kill criterion applies to the zone handling:
+  a missed y9.1 or y9.2 rig bound reverts that handling to placing on the change, in this slice.
+- **wr261204-y11.1:** y9.10 as written: the clock within one frame of the true offset less the
+  link's fixed one-way delay in every frame of every counted walk of every cell after 64 samples,
+  the uneven links at 60 Hz and the door walks included, and from 20 s after a delay switch; y2.6's
+  sample rule stands unless the change records why it cannot (unit tests on recorded sample streams
+  of `20261220T032515-c3986e99`'s missed walks; the night).
+- **wr261204-y11.2:** y9.8 as written, on this slice's build: an operator night requested like
+  `wr261204-y4.6` (a non-blocking `mr-ask-drew` with the commands and expected length; the PR does
+  not merge before it), paired by seed and trace position against `20261220T032515-c3986e99`'s arm W2
+  with `--against`: worse in no comparison of `excess_stand` and `recoils_3px` × the even, uneven and
+  c250 pools × 60 and 30 Hz (Holm-adjusted one-sided p below 0.05); each pool's and rate's paired
+  first-pixel interval's lower end at most 5 ms; y9.1's and y9.2's rig bounds held. B1–B8 recorded;
+  a miss of B6 on the press at 60 Hz is named in the PR.
+- **wr261204-y11.3:** WHEN `docs/DECISIONS.md` "The watcher" and `docs/remote-timeline.md` are read,
+  THE SYSTEM SHALL state y9.3's rule as amended by #1056's default (a delete-only departure dated by
+  the client's server-time estimate at the first frame that misses it, never on receipt; no server
+  leave event), the clock's fix, and the night's figures beside y9.1's, y9.2's and y9.10's bounds.
+- DoD: y11.1–y11.3 green; `just ci` green; the full e2e run on a private host and
+  `client/e2e/remote-door.spec.ts` with `--repeat-each=10` before the night is requested. Kill
+  criterion: y9's, read for this build (a worse comparison attributed and reverted; a missed y9.1 or
+  y9.2 bound reverts that zone handling); a clock change that misses y11.1 on the night is reverted and
+  the miss DEFERred with its figures.
+
+### wr261204-y12 — the offline replay tool, and the watcher's values tuned for the player by ruling M11
+
+type: feature · tier: hard · size: M
+category: netcode-determinism · severity: MED
+Residuals: R-wr261204-y9-wr261204-y9.6, R-wr261204-y9-wr261204-y9.7, R-wr261204-y9-wr261204-y9.9
+touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/render/config.test.ts, client/src/render/remoteReplay.fixture.json, scripts/net-experiment/**, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md, .claude/skills/netcode-smoothness/SKILL.md, justfile
+after: [wr261204-y11]
+
+- Added 2026-12-21 (supervisor; decision monster-realm#1057 defaulted, `wr261204-y9`'s amendment):
+  part (C) of y9's remainder, after the confirmation night so the tuning starts from a build whose
+  zone handling and clock are measured. y9's priorities (ruling M11) rank every choice: walk-backs
+  and excess stand-stills, then sped-up moves, then a remote's start; the player's own response must
+  not worsen. The server's values (`ALLOW_MS`) are out of scope.
+- **wr261204-y12.1:** y9.6 as written: `just net-replay <run-dir> [--set name=value ...]` replays a
+  night's recorded walks offline through the watcher and, at the values the night ran, reproduces its
+  W2 per-cell means within y9.6's tolerances (a fidelity test on a committed excerpt of
+  `20261220T032515-c3986e99`).
+- **wr261204-y12.2:** y9.7 as written: the values chosen with the replay tool on that night's W2
+  walks (and `wr261204-y11`'s night's, when it has run), ranked by ruling M11, a candidate worse than
+  the night's values on walk-backs or excess stand-stills in any pool refused, each candidate's scores
+  and the values chosen recorded in `docs/remote-timeline.md`.
+- **wr261204-y12.3:** y9.8's comparison re-run on this slice's build by an operator night (requested
+  as `wr261204-y11.2`'s; the PR does not merge before it), paired against `wr261204-y11`'s night with
+  `--against`: worse in no comparison of that family; the first-pixel lower end at most
+  (the chosen `INTERP_FLAT_BUFFER_MS` − 20) + 5 ms; y9.1's, y9.2's and y9.10's bounds held.
+- **wr261204-y12.4:** y9.9's remaining part: `ARCHITECTURE.md` "Rendering", `docs/DECISIONS.md` "The
+  watcher", `docs/remote-timeline.md` and the netcode-smoothness skill state the tuned values with
+  ruling M11's ranking as current.
+- DoD: y12.1–y12.4 green; `just ci` green; the full e2e run on a private host before the night is
+  requested. Kill criterion: y9's — a worse comparison is attributed by replays of each value change;
+  what it is attributed to is reverted and re-measured, and if no replay attributes it, every value
+  returns to `wr261204-y11`'s. The slice merges what holds (the replay tool and the values that pass)
+  and DEFERs the rest with the measured figures.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 
@@ -2868,7 +2996,7 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/npc.rs, game-core/src/npc/rules.rs, .claude/skills/netcode-smoothness/SKILL.md, .claude/skills/wasm-boundary/SKILL.md, ARCHITECTURE.md, client-wasm/src/lib.rs, client/e2e/movement-input.spec.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/net/wireContract.json, client/src/observability/interpGap.test.ts, client/src/observability/interpGap.ts, client/src/prediction/ackOnRow.property.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.test.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, docs/DECISIONS.md, docs/local-play.md, docs/refactors/idle-tick.md, docs/remote-timeline.md, docs/send-pipeline-depth.md, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, game-core/src/lib.rs, game-core/src/types.rs, game-core/src/world.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, sim-harness/src/bin/mr_load_driver.rs, sim-harness/src/lib.rs, sim-harness/src/world.rs, client/src/prediction/owedInputs.ts, client/src/prediction/owedInputs.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**
-after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204-y9]
+after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204-y9, wr261204-y10, wr261204-y11, wr261204-y12]
 
 - Added 2026-12-05 from decision issue monster-realm#954. Movement design §11, §17 slice 6.
 - Decision monster-realm#1028 (2026-12-14, operator: "investigate and use your best judgement"):
@@ -2895,6 +3023,10 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204
   states except the press at 60 Hz on the even links, which the operator switched on missing it
   (B6, 4–5 %): there it is held to no more than y9's confirmation night records. z.5's fixture is
   recorded on y9's build, which changes what the watcher draws at a zone change.
+- Amended 2026-12-21 (supervisor; decision monster-realm#1057 defaulted): y9's remainder is
+  `wr261204-y10`, `-y11` and `-y12`, all in `after:`. "y9's one-build runner" is y10's, "y9's
+  confirmation night" is y12's night (y11's where y12 DEFERs its values), and z.5's fixture is recorded
+  on y12's build.
 - Schema: `character.move_queue` and `move_intent.queue` deleted; the reducers `set_move` and
   `clear_queue` deleted — always-serial; a wire-contract break (raise `PROTOCOL_VERSION` and the
   oldest served protocol; operator choice #873).
