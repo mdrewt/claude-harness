@@ -526,6 +526,33 @@ after: [lpw-8, st-21, st-45]
 - **lpw-10.1:** WHEN the probe runs under the Steam client on Windows, THE SYSTEM SHALL record in `docs/local-play.md` §2 whether the overlay draws over the game window, for the Electron window and for the Tauri window, with the versions of each shell and of its Steamworks binding, the app id, and each debugging attempt made with its result.
 - DoD: the record; a `docs/DECISIONS.md` amendment to "The desktop shell is Electron" either way.
 
+Build note (lpw-10): lpw-10 outcome (2026-12-21, docs/local-play.md section 2): on Windows the Steam
+overlay works over Electron 45.8.2 with steamworks.js 0.4.0's electronEnableSteamOverlay() (both of
+its switches, --in-process-gpu and --disable-direct-composition, are needed: with the first alone
+the window is empty), and over Tauri 2.13.1/WebView2 only with a transparent Direct3D popup the
+Tauri process owns plus a Shift+Tab relayed by the page. The spec's 'draws over both shells' branch
+applies if Tauri's route counts as drawing: the operator is asked in monster-realm#1063 whether
+lpw-11 waits for the comparison slice (default: lpw-11 proceeds on Electron). lpw-11's contract does
+not yet say that the main process must call electronEnableSteamOverlay() before the app is ready;
+M21b-3 owns Steamworks wiring, so the call belongs there, but the two switches change how lpw-11's
+window renders (GPU work in the main process) and its e2e should run with them.
+
+Build note (lpw-10): The spec plans a like-for-like Electron/Tauri comparison (type: design) when
+the overlay draws over both shells, with an operator Steam Deck probe first; no slice id exists for
+it. lpw-10 leaves what it needs on the Windows host (C:\dev\mr-overlay-probe: both probes,
+tools\run-all.ps1) and in docs/local-play.md section 2: the Tauri route's open gaps (the surface
+does not follow the window; second swap chain cost, notifications and non-100% scaling unmeasured)
+and what neither shell had measured (a start from the Steam library, a packaged build, Steam Input,
+a physical keyboard).
+
+Build note (lpw-10): Measured in lpw-10: a key held when Shift+Tab opens the Steam overlay stays
+held for the page in both shells (no keyup for it). In Electron the page gets no blur,
+visibilitychange or pagehide, and steamworks.js 0.4.0 has no GameOverlayActivated callback, so the
+client cannot tell the overlay opened; closed by a click, the page is also left with Shift held. In
+Tauri with the overlay surface the page gets blur and the Rust process gets GameOverlayActivated.
+The Steamworks slice (M21b-3) needs an overlay-opened signal for Electron so the client can drop
+held input; docs/refactors/client-platform.md's 'the overlay opened' row names the port.
+
 ### lpw-11 — the desktop shell joins a world by address
 
 type: feature · tier: hard
