@@ -51,6 +51,11 @@ refuses every other loopback spelling, and the operator-login doc paths it misse
 Post-merge review findings of `rb-*` slices are scheduled by hand as roadmap slices, not promoted
 as residuals.
 
+Added 2026-12-21 (operator, in session; movement design ruling M11): `wr261204-y8` switches the
+watcher on by the operator's ruling, and `wr261204-y9` (zone changes on the watcher's timeline, the
+client's values tuned by an offline replay, the overnight runner reduced to the build it runs on)
+comes before `wr261204-z`.
+
 ## Slices
 
 ### wr261204-a — grant_bait rejects instead of clamping
@@ -2305,7 +2310,7 @@ after: [wr261204-y6]
 - DoD: y7.1–y7.2 green; `just ci` green, the full e2e run on a private host before the PR. Kill
   criterion: none of its own; `wr261204-z1`'s night measures it inside arm W2.
 
-### wr261204-y8 — the watcher is switched on when the three-arm night favours it
+### wr261204-y8 — the watcher is switched on (the three-arm night favours it, or the operator rules it on)
 
 type: feature · tier: routine · size: S
 category: netcode-determinism · severity: MED
@@ -2315,6 +2320,25 @@ after: [wr261204-z1]
 - Added 2026-12-16 (operator, in session; ruling M10): "If the A/B test shows that the new renderer
   (y2 + the recent changes) is better than the old renderer and better than the original y2 used in
   the first overnight run, then I will want to enable the y2 renderer."
+- Amended 2026-12-21 (operator, in session; movement design ruling M11). The night `20261220T032515-c3986e99`
+  (4 lanes by the operator's ruling of 2026-12-20; 282 of 282 cells, 28,740 walks, no cell lost, no walk
+  flagged; resampling seed the run id, which the night's request did not state) did not favour W2:
+  (a) failed only through B1 on the door walk at 60 Hz on local and c100 (W2 43 % and 49 % of walks;
+  O 44–57 %, W1 47–48 %); (b) through W2's first pixel against W1 (the paired interval's lower end
+  12.4 ms on the even pool and 10.6 ms on the uneven pool at 60 Hz, above 10 ms); (d) through B6, on
+  the door walk (62–69 % in every arm) and the press at 60 Hz on the even links (4–5 %; W1 1–5 %,
+  O 0–1 %); (c) held in all 40 comparisons. The door walk's two failures are the rig's (`wr261204-z1`
+  note n6): its excess subtracts A's own warp stand, which sits at the 50 ms threshold at 60 Hz on the
+  short links, and its compressed share counts the five moves before the door, which B never draws,
+  as drawn in zero time; with them left out, (a) holds. The largest rig-to-model ratio is 1.32 (press
+  recoils on c250), so y8.4 raises nothing. The operator, having weighed the results by "Keep in mind that while optimizing all the metrics is important, the walkbacks, pauses, and locasl response times are slightly more noticable to players than the remote player's response times, and are more likely to be disruptive to a player's experience with the game. The highest priority is the overall player experience.",
+  ruled: "I want to switch W2 on. Go ahead and record my decision and the reasoning, including the priorities." The reasoning recorded with the ruling: on walk-backs and pauses W2 is level
+  with or better than both other arms on every link (on the uneven pool 0.58–0.64 fewer excess
+  stand-stills a walk than O and 0.13–0.16 fewer than W1; no stop recoil or overshoot on the even
+  links) and the best of the three at doors; its costs are a remote's start 9.5–13.5 ms later than W1's
+  (and 285–300 ms earlier than O's), the measure the ruling ranks lowest, and the second tile of 8–10 %
+  of 60 Hz presses drawn in 10 frames, which W1 shares. So y8.1 holds by this ruling, y8.2 does not
+  apply, and y8.3 cites the ruling beside the night.
 - Before building: a measured inventory of every client test and e2e spec that does not stub
   `VITE_MR_REMOTE_WATCHER` and so changes renderer with the default (2026-12-16: `config.test.ts`
   pins `'off'` unset; `devHooks.test.ts` asserts "off by default" and relies on it;
@@ -2322,24 +2346,142 @@ after: [wr261204-z1]
   overrides, so it needs `VITE_MR_REMOTE_WATCHER=off` stubbed; three e2e
   specs skip unless the watcher is on, with messages that the default makes false); a file outside
   `touches:` is a widening by proof.
-- **wr261204-y8.1:** WHEN `wr261204-z1`'s recorded verdict (z1.10) favours arm W2 and
-  `wr261204-y6`'s kill criterion did not trip (derived from y6's revert, so the build the night
+- **wr261204-y8.1:** WHEN `wr261204-z1`'s recorded verdict (z1.10) favours arm W2, or the operator
+  has ruled the watcher on (ruling M11, 2026-12-21), and `wr261204-y6`'s kill criterion did not trip (derived from y6's revert, so the build the night
   measured is the one shipped) and neither y2.15 nor y2.20 missed, THE SYSTEM SHALL
   draw remotes with the watcher by default (`REMOTE_WATCHER` defaults to `'on'`), the adaptive-delay
   renderer kept behind the flag until `wr261204-z`.
-- **wr261204-y8.2:** WHEN the verdict does not favour W2, y6's kill criterion tripped, or y2.15 or
+- **wr261204-y8.2:** WHEN the verdict does not favour W2 and no ruling switches it on, y6's kill
+  criterion tripped, or y2.15 or
   y2.20 missed, THE SYSTEM SHALL leave the default off,
   raise a non-blocking `mr-ask-drew` issue with the verdict table, and park with `blocked:` naming
   that issue, so `wr261204-z` (which deletes the adaptive-delay renderer) stays unbuilt until the
   operator answers.
 - **wr261204-y8.3:** WHEN y8.1 holds and `ARCHITECTURE.md` "Rendering", `docs/DECISIONS.md` "The
   watcher" and `docs/remote-timeline.md` "The watcher" are read, THE SYSTEM SHALL state that the
-  watcher draws remotes by default, citing the night's verdict.
+  watcher draws remotes by default, citing the night's verdict and the operator's ruling M11 with its
+  priorities.
 - **wr261204-y8.4:** WHEN y8.1 holds and z1.9 records a rig-to-model ratio over 2× on stand-stills
   or recoils, THE SYSTEM SHALL name it in the PR and raise a non-blocking `mr-ask-drew` issue with
   the ratios, on whose answer `wr261204-z` waits (y2's amendment).
 - DoD: y8.1, y8.3 and y8.4 green with `just ci` and the full e2e run with the default on before the PR;
   or y8.2's park. Kill criterion: none of its own; the verdict is z1.10's.
+
+### wr261204-y9 — the watcher draws zone changes on its timeline and is tuned for the player; the overnight runner measures the build it runs on
+
+type: feature · tier: hard · size: L
+category: netcode-determinism · severity: MED
+touches: client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/config.ts, client/src/render/config.test.ts, client/src/render/remoteReplay.fixture.json, client/src/net/store.ts, client/src/net/store.test.ts, client/src/net/serverClock.ts, client/src/net/serverClock.test.ts, client/e2e/remote-door.spec.ts, client/e2e/remote-walk.spec.ts, scripts/net-experiment/**, docs/net-experiment.md, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md, .claude/skills/netcode-smoothness/SKILL.md, justfile
+after: [wr261204-y8]
+
+- Added 2026-12-21 (operator, in session; movement design ruling M11): "Then I want you to create and schedule a slice specifically for fixing the doors and other zone changes that can't be fixed by tuning. In addition, the slice should also include tuning the values in order to achieve the best reasonable player experience, and it should handle editing the overnight test by removing the two unnecessary arms (the old renderer and W1) in order to just measure whatever the current renderer happens to be when it is run. You may include the replay-tool work in the slice. The slice may also allow refactors. You may make edits to previous plans accordingly. The slice should be scheduled so that it is the next one the loop will pick up." The queue
+  takes the queue's head once `wr261204-y8` merges; it waits for y8, the switch-on, because it tunes
+  the renderer players see and its runner drops the old renderer's arm, so y8 is built first.
+- What the night `20261220T032515-c3986e99` showed (`wr261204-z1` notes n6–n8; this slice closes residuals
+  `R-wr261204-z1-NOTE50201B`, `R-wr261204-z1-NOTEBEB662` and `R-wr261204-z1-NOTE5772AA`):
+  - Zone changes, the one finding a value cannot reach. The server moves a walker's row into the
+    door's zone when it accepts the door step, about 150 ms before the step's slot, and every arm
+    drops or places a remote on a zone change at once while drawing about a step behind. A watcher
+    in the zone left sees the walker vanish 1.1–1.6 tiles before the door in W2 (O 1–3 tiles), on
+    every door kind but `after1`, about 220 ms before the walker's own zone swap on the local link;
+    a watcher in the zone entered sees it appear at the doorway early and stand 266–367 ms (median
+    on the even links; O 350–667 ms) before its next step.
+  - Tunable findings: a remote's start 10–13 ms later than W1's, 1–4 ms of it beyond the 10 ms the
+    buffer explains (slot dating and `Delta` are equal in both arms, so it is in the drawing); the
+    second tile of 8–10 % of 60 Hz presses drawn in 10 frames after an implied step is confirmed
+    late (`COMPRESS`); walk-backs on c250 (press 49 %, turn 15 %, door walk 16 % of walks) from the
+    one implied step drawn while a key is held when the release arrives late; the catch-up after a
+    stall (14–20 % compressed, by design).
+  - The door walk's excess stand-stills and compressed share are the rig's faults (note n6).
+- Priorities (ruling M11): walk-backs and pauses, and the player's own response ("locasl response
+  times": keydown to the walker's own first pixel, which the watcher's values do not touch and which
+  must not worsen), matter more to players than a remote's start delay; the overall player
+  experience comes first. The ranking for the watcher's values: walk-backs and excess stand-stills,
+  then sped-up moves, then a remote's start. Every choice between values, and every trade-off this
+  slice makes, is ranked that way and says so in its record.
+- Refactors are allowed within `touches:` (the watcher's zone handling, the resolver's remote loop,
+  the runner's arm machinery); each move is covered by the existing tests or new ones and listed in
+  the PR body as `moved-tests:` rows where a test moves. The slice stays `type: feature`.
+- The plan it edits: the runner's three arms (O and W1, the per-arm builds and trees, the
+  `db32b1a7` build) and `verdict.mjs`'s three-arm rules and Holm family are removed; the bound checks
+  B1–B8 (`docs/net-experiment.md`, "The bound checks") and the model figures stay, as the one
+  build's record. `wr261204-z`'s z.4 rerun uses this
+  runner.
+- Before building: a measured inventory of where a remote whose zone changes is dropped or placed
+  (2026-12-21: `renderResolver.ts` skips a character whose `zoneId` is not the drawn zone, lines 336
+  and 371; `remoteTimeline.ts` places on a zone change, line 278; the store keeps a lingering zone's
+  rows), and of whether the rows of each zone change (a warp, a whiteout's return to the healer, a
+  reconnect into another zone; a sign-out only leaves) carry a slot or write stamp the watcher can
+  date the change by. A client file outside `touches:` is a widening by proof. A change the server
+  must make to date a zone change is a schema and wire change: the slice parks with a non-blocking
+  `mr-ask-drew`, the uncontested part built, rather than widen into the server module.
+- **wr261204-y9.1:** WHEN a remote drawn in the watcher's zone leaves it by walking onto a warp tile,
+  THE SYSTEM SHALL keep drawing it along its known moves to the warp tile after its row has left the
+  zone, and stop drawing it on the first frame that draws it there, never while it is drawn 1 px or
+  more short of a warp tile its known moves reach (unit tests; the rig's door rows, 8 walks a kind,
+  the door walk aside: B's last frame of the walker off the door tile in no walk, on each link and
+  frame rate).
+- **wr261204-y9.2:** WHEN a remote enters the watcher's zone through a warp, THE SYSTEM SHALL draw it
+  first at the render time its warp step ends (the step's slot plus a step), not on receipt, and walk
+  its known moves from there (unit tests; the rig's door walk: `arrival_stand_ms`, y9.5, under 50 ms
+  in at least 97 walks in 100 on each even link and frame rate, recorded on the others).
+- **wr261204-y9.3:** WHEN a remote's zone changes other than by a warp tile it walks onto (a
+  whiteout's return to the healer, a reconnect into another zone, a sign-out), THE SYSTEM SHALL stop
+  drawing it in the zone it left and start drawing it in the zone it entered at the render time of
+  the change, dated by the row, never on receipt (unit tests).
+- **wr261204-y9.4:** WHEN the overnight runner plans and runs a night or a dry run, THE SYSTEM SHALL
+  run each row once, on the checkout's own build with the renderer it draws with by default, with no
+  arm choice, no per-arm build or tree and no `db32b1a7` build, and record each row's figures beside
+  its bound (B1–B8 and z.4's) and the model figures (z1.9). Given an earlier night's run directory and
+  arm (`--against <run-dir>:<arm>`), it SHALL run that night's walk plans, seeds and link traces
+  (read from its manifest), re-score that night's walks from its recorded frames with the current
+  measures, pair each measure by seed and trace position, and give per pool and frame rate the paired
+  difference, its 95 % interval and a one-sided p-value by the verdict's stratified resampling (tests
+  in `scripts/net-experiment`).
+- **wr261204-y9.5:** WHEN the door walk is measured, THE SYSTEM SHALL count its excess stand-stills
+  and compressed share only over what B can draw (moves from B's first frame of the walker), and give
+  B's stand on the arrival tile less A's own stand on that tile in a column of its own
+  (`arrival_stand_ms`), left out of the excess (tests on recorded door-walk frames: re-scored, the
+  night's W2 door walks give a compressed share under 10 % where the old count gave 62–63 %).
+- **wr261204-y9.6:** WHEN a night's recorded walks (B's message log, the walk plans, the key times and
+  A's frames) are replayed offline through the watcher at given values, THE SYSTEM SHALL compute each
+  walk's measures as the runner computes them from B's frames, and, at the values the night ran,
+  reproduce its W2 per-cell means within these tolerances: `excess_stand` ±0.01 a walk,
+  `recoils_3px` ±1 per 100 counted events, the share of walks with `overshoot_px` above 0 and
+  `compressed_share` ±1 percentage point each, and `first_px_ms` ±one frame interval (a fidelity
+  test on a committed
+  excerpt of `20261220T032515-c3986e99`; `just net-replay <run-dir> [--set name=value ...]`).
+- **wr261204-y9.7:** WHEN the client's values are tuned (`INTERP_FLAT_BUFFER_MS`, `COMPRESS`, the
+  continuation's conditions, among them `CONTINUE_TILES` and whether a remote whose `Delta` is high
+  continues at all, `DELTA_PERCENTILE`, and y9.1–y9.3's timing), THE SYSTEM SHALL choose them with the
+  replay tool on `20261220T032515-c3986e99`'s W2 walks, ranking candidates by ruling M11: fewer walk-backs
+  (recoils of 3 px or more, overshoot) and excess stand-stills first, then fewer compressed moves,
+  then an earlier remote start; refuse a candidate worse than the night's values on walk-backs or
+  excess stand-stills in any pool; and record each candidate's scores and the values chosen in
+  `docs/remote-timeline.md`. The server's values (`ALLOW_MS`) are out of scope: a replay of B's log
+  cannot redate the server's moves.
+- **wr261204-y9.8:** WHEN the slice's build is measured by a night of the one-build runner (an operator
+  night requested like `wr261204-y4.6`, by a non-blocking `mr-ask-drew` with the commands and
+  expected length; the PR does not merge before it), THE SYSTEM SHALL, paired by seed and trace
+  position against `20261220T032515-c3986e99`'s arm W2 (y9.4's `--against`): be worse in no
+  comparison of the family `excess_stand` and `recoils_3px` × the even, uneven and c250 pools × 60
+  and 30 Hz (worse: Holm-adjusted one-sided p below 0.05, as z1.10's (c)); have each pool's and
+  rate's paired first-pixel interval's lower end at most (the chosen `INTERP_FLAT_BUFFER_MS` − 20) +
+  5 ms; and hold y9.1's and y9.2's rig bounds. B1–B8 are recorded; a miss of B6 on the press at
+  60 Hz is named in the PR (the operator ruled the watcher on with it missed; z.4 reads it so).
+- **wr261204-y9.9:** WHEN `ARCHITECTURE.md` "Rendering", `docs/DECISIONS.md` "The watcher",
+  `docs/remote-timeline.md`, `docs/net-experiment.md` and the netcode-smoothness skill are read, THE
+  SYSTEM SHALL state the watcher's zone-change rules, the tuned values with ruling M11's ranking, and
+  the one-build runner as current.
+- DoD: y9.1–y9.9 green; `just ci` green; the full e2e run on a private host, the new
+  `client/e2e/remote-door.spec.ts` (a watcher in each zone of a door crossing) with
+  `--repeat-each=10`, before the PR. Kill criterion: y9.8 shows a comparison worse, or y9.1's or
+  y9.2's rig bound misses. A worse comparison is attributed by y9.6 replays of each value change
+  and of the zone handling on the confirmation night's walks; what it is attributed to is reverted
+  and re-measured, and if no replay attributes it, every value returns to the night's. A missed
+  y9.1 or y9.2 bound reverts that zone handling to placing on the change. The slice merges what
+  holds (the runner, the replay tool, and the zone handling and values that pass) and DEFERs the
+  rest with the measured figures.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 
@@ -2704,7 +2846,7 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
 type: feature · tier: hard
 category: netcode-determinism · severity: MED
 touches: server-module/src/schema.rs, server-module/src/movement.rs, server-module/src/npc.rs, game-core/src/npc/rules.rs, .claude/skills/netcode-smoothness/SKILL.md, .claude/skills/wasm-boundary/SKILL.md, ARCHITECTURE.md, client-wasm/src/lib.rs, client/e2e/movement-input.spec.ts, client/src/main.accel.test.ts, client/src/main.boot.test.ts, client/src/main.chips.test.ts, client/src/main.controls.test.ts, client/src/main.dialogueDismiss.test.ts, client/src/main.dialogueEnded.test.ts, client/src/main.dispatch.test.ts, client/src/main.feedbackCore.test.ts, client/src/main.frameErrorWiring.test.ts, client/src/main.help.test.ts, client/src/main.hintBar.test.ts, client/src/main.input.test.ts, client/src/main.menu.test.ts, client/src/main.notices.test.ts, client/src/main.noticesRt.test.ts, client/src/main.partyFull.test.ts, client/src/main.reconnectStack.test.ts, client/src/main.remap.test.ts, client/src/main.screensWiring.test.ts, client/src/main.shopBalance.test.ts, client/src/main.signInGate.test.ts, client/src/main.social.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.worldAccount.test.ts, client/src/main.worldReveal.test.ts, client/src/main.zoneCue.test.ts, client/src/net/connection.runtime.test.ts, client/src/net/rowConvert.test.ts, client/src/net/rowConvert.ts, client/src/net/store.test.ts, client/src/net/store.ts, client/src/net/wireContract.json, client/src/observability/interpGap.test.ts, client/src/observability/interpGap.ts, client/src/prediction/ackOnRow.property.test.ts, client/src/prediction/movementSim.test.ts, client/src/prediction/predictor.test.ts, client/src/prediction/predictor.ts, client/src/render/config.ts, client/src/render/interpolation.test.ts, client/src/render/interpolation.ts, client/src/render/renderResolver.test.ts, client/src/render/renderResolver.ts, client/src/shared/interpConfig.ts, client/src/shell/config.test.ts, client/src/shell/config.ts, client/src/shell/devHooks.test.ts, client/src/shell/devHooks.ts, client/src/shell/feedback.test.ts, client/src/shell/inputState.test.ts, client/src/shell/interact.test.ts, client/src/shell/movement.slowLink.test.ts, client/src/shell/movement.test.ts, client/src/shell/movement.ts, client/src/shell/screenContext.test.ts, client/src/shell/session.test.ts, client/src/shell/views.test.ts, client/src/ui/interactModel.test.ts, client/src/ui/screens/bagScreen.boot.test.ts, client/src/ui/screens/journalScreen.boot.test.ts, client/src/ui/screens/profileScreen.boot.test.ts, client/src/ui/screens/socialScreen.boot.test.ts, client/src/ui/screens/socialScreen.test.ts, client/src/ui/socialModel.test.ts, client/test-util/mainBootHarness.ts, docs/DECISIONS.md, docs/local-play.md, docs/refactors/idle-tick.md, docs/remote-timeline.md, docs/send-pipeline-depth.md, evals/baselines/client-callable-reducers.json, evals/baselines/table-schemas.json, game-core/src/lib.rs, game-core/src/types.rs, game-core/src/world.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/battle_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, server-module/src/economy_tests.rs, server-module/src/guards_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/marshal_tests.rs, server-module/src/monster_mgmt_tests.rs, server-module/src/movement_tests.rs, server-module/src/npc_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/privacy_tests.rs, server-module/src/pvp_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/trading_session_tests.rs, server-module/src/trading_tests.rs, sim-harness/src/bin/mr_load_driver.rs, sim-harness/src/lib.rs, sim-harness/src/world.rs, client/src/prediction/owedInputs.ts, client/src/prediction/owedInputs.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/net/wireContract.ts, client/src/net/wireContract.test.ts, client/src/module_bindings/**
-after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8]
+after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204-y9]
 
 - Added 2026-12-05 from decision issue monster-realm#954. Movement design §11, §17 slice 6.
 - Decision monster-realm#1028 (2026-12-14, operator: "investigate and use your best judgement"):
@@ -2725,6 +2867,12 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8]
   `evals/baselines/client-callable-reducers.json`. All are listed in `touches:`. Re-measure at your
   own base and fold drift in as `plan-delta:`. `client/src/render/remoteTimeline.ts` and its test are
   created by `wr261204-y2`.
+- Amended 2026-12-21 (operator, in session; ruling M11): waits for `wr261204-y9`. z.4's rerun uses
+  y9's one-build runner, its figures recorded beside `20261220T032515-c3986e99`'s arm W2 and y9's
+  confirmation night, with the baselines `wr261204-z1.3` records. y2.12 in z.4 is held as y2.12
+  states except the press at 60 Hz on the even links, which the operator switched on missing it
+  (B6, 4–5 %): there it is held to no more than y9's confirmation night records. z.5's fixture is
+  recorded on y9's build, which changes what the watcher draws at a zone change.
 - Schema: `character.move_queue` and `move_intent.queue` deleted; the reducers `set_move` and
   `clear_queue` deleted — always-serial; a wire-contract break (raise `PROTOCOL_VERSION` and the
   oldest served protocol; operator choice #873).
