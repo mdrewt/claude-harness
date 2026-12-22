@@ -595,6 +595,211 @@ after: [lpw-10]
 - **lpw-44.2:** WHEN the design is recorded, THE SYSTEM SHALL restate, by a note in this spec, `touches:` and the contract of lpw-11 and lpw-45 for that layout, and name the changes it makes to acs-12's hand-off and to `docs/local-play.md` §2.
 - DoD: the plan; the spec note; `just ci` green.
 
+Build note (lpw-44): the two-shell layout (`docs/refactors/desktop-shells.md`) restates lpw-11 and
+lpw-45 as follows. Their criteria stand, with the wording points marked below.
+
+Build note (lpw-44): **One client change, to section before lpw-11** (the plan's §8, in
+structure.spec's row form): the bug bundle saves through the hand-off port. `downloadBugBundle`
+(`client/src/shell/bugReport.ts`) calls `saveFile` (`client/src/platform/handoff.ts`) and loses its
+own Blob, object URL and anchor; serializing keeps a `try` of its own that runs the same console
+fallback, because `saveFile` takes text. Kind interface, tier hard; touches
+`client/src/shell/bugReport.ts`, `client/src/shell/bugReport.test.ts`,
+`docs/refactors/client-platform.md` (rows D8 and F3, and §1.5's sentence about the bug bundle);
+covering tests `client/src/shell/bugReport.test.ts`, `client/src/platform/handoff.test.ts`. Why it
+is needed: both shells refuse every download and take saves through the bridge's `saveFile` alone,
+and a refused download does not throw, so without the row the F9 bug bundle saves nothing under
+either shell and says nothing. It is not behaviour-preserving in one respect: it is finding F3's
+recorded fix (the anchor and URL released when a step throws), which is residual
+`R-st-21-NOTED582FF`. A structure row fixes no defect, so it sections as that residual's slice, or
+as an `st-` slice with the exception stated; the supervisor's call. The residual closes with it.
+
+Build note (lpw-44): **lpw-11 (the Electron app), restated for the layout.** touches: Cargo.toml,
+Cargo.lock, desktop/shell-core/**, desktop/shell-core-wasm/**, desktop/launcher/**,
+desktop/electron/**, desktop/e2e/shell.spec.ts, desktop/e2e/driver.ts,
+desktop/e2e/electronDriver.ts, desktop/e2e/global-setup.ts, desktop/package.json,
+desktop/package-lock.json, desktop/tsconfig.json, desktop/vite.config.ts, desktop/vitest.config.ts,
+desktop/playwright.config.ts, client/src/platform/shellHost.ts,
+client/src/platform/shellHost.test.ts, client/src/platform/handoff.ts,
+client/src/platform/handoff.test.ts, justfile, .github/workflows/ci.yml, biome.json, .gitignore,
+ARCHITECTURE.md, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/local-play.md
+(`docs/refactors/client-platform.md` §1.5 says the bridge reader is not built; building it makes
+those sentences false. `ARCHITECTURE.md` says the Cargo workspace has five members; two more make
+that line false. `docs/DECISIONS.md`: two choices of this layout are at the entry bar when they are
+built: the shell's rules live in a Rust crate that Electron's main process runs as wasm, and the
+game page's policy allows `'unsafe-eval'` because the pinned SDK needs it.) Contract: a `desktop/`
+tree. `desktop/shell-core` is a pure Rust crate and a member of the root workspace (so `just ci`
+lints and tests it); `desktop/shell-core-wasm` exports it for Node (`wasm-pack --target nodejs`).
+The crate holds every rule the shell enforces in its own process: `served_file(path, files)` (an
+exact, undecoded match of the request's path, without its query, against the list of that scheme's
+bundle files, `/` as `index.html`, `shell-config.js` always refused: lpw-11.4) and
+`content_type(name)`; `world_origin(uri)`, `content_security_policy(origin)` and `launcher_policy()`
+(lpw-11.3), sent with `X-Content-Type-Options: nosniff` and a `Permissions-Policy` granting nothing;
+`private_document(uri, db)` (kind `private` and host `desktop` written by the crate from two
+strings: lpw-11.5); `external_allowed(url)` and `saved_file_refusal(name, mime_type, byte_len)` (the
+bridge's checks: lpw-11.3). `desktop/shell-core/vectors/` states each function's expected answers;
+`cargo nextest` runs them against the crate and `vitest` against the wasm build. `desktop/launcher`
+is TypeScript: `worldEntry.ts` turns typed or pasted text into `{ uri, db }` or a refusal, refusing
+a `kind` or `telemetry` field and asking the client's own `resolveConnectionConfig` (imported from
+`client/src/net/connectionConfig.ts`, never copied) for the reason; the launcher page is the address
+form (lpw-11.5, lpw-11.6), served on its own scheme `mr-shell`; it calls `openWorld({ uri, db })`,
+which the shell exposes to the launcher window alone and which answers with a refusal the page shows
+(`world_origin` refuses some addresses the resolver accepts) or opens the game window; it keeps the
+addresses it has opened in its own origin's `localStorage` (the contract's "stored entry", and
+lpw-11.7's "the same entry"). `bridge.ts` declares the page globals and their function types.
+`desktop/electron` keeps the windows (a launcher window, closed while a world is open and created
+again when the game window closes, the app quitting when the player closes it; and a game window
+created per opened world with the lpw-11.1 flags and that world's document and policy), two preloads
+(`contextBridge.exposeInMainWorld` of `__MR_SHELL_CONFIG__` and of the shell bridge for the game
+window; of the launcher bridge for the launcher window), the `mr` and `mr-shell` scheme handlers
+registered standard and secure, the IPC handlers that call the crate's checks, and its Steamworks
+binding. The main process imports `worldEntry.ts` and resolves the address again before it opens a
+world. The client's side of the bridge (`client/src/platform/shellHost.ts`, read once as an own
+property of the page global, and `handoff.ts` calling it; a verb the bridge lacks runs the browser's
+code) is built here: it is new client behaviour, not an extraction. `desktop/e2e/shell.spec.ts` is
+written against `ShellDriver` (`driver.ts`), which the Electron driver implements over Playwright's
+Electron support; lpw-45 adds a second driver and changes no check. Beside lpw-11's own cases the
+spec asserts that the page boots under `mr://app` with the policy (it was measured over loopback
+HTTP only), that `Notification.requestPermission()` answers `denied`, and that a download is
+refused. `justfile` gains `desktop-test` (the wasm build, then `vitest` for `desktop/`) and
+`desktop-e2e <shell>`; `ci.yml` runs them. Tests: `worldEntry.test.ts` holds lpw-11's property test
+(no input yields anything but a refusal or exactly `{ uri, db }`); a crate test holds that
+`private_document` writes kind `private` for any two strings.
+
+Build note (lpw-44): **lpw-11, continued.** Wording points for the criteria (the builder cannot
+reword a criterion): · lpw-11.3 says `connect-src` "names only the world's server". Measured
+(`docs/local-play.md` §2): the page fetches its wasm module from its own origin, so the policy's
+`connect-src` is `'self'` and the world's origin. The same measurement fixes the rest of the policy:
+`script-src 'self' 'unsafe-eval'` (the pinned SpacetimeDB SDK compiles its serializers with
+`Function(...)`; without it the connection fails), `style-src-attr 'unsafe-inline'`, `worker-src
+blob:`. · lpw-11.4 and lpw-12.3 say "the app's own scheme". The page's origin is `mr://app` under
+Electron, and under Tauri `mr://localhost` (macOS, Linux) or `http://mr.localhost` (Windows); a
+check on an `Origin` header takes the shell's value. · lpw-11.5: an address the resolver accepts can
+still be refused by `world_origin`, with its own reason: a host holding `;`, `,`, `'` or `*`, a name
+in another script, an empty port, and a bracketed IPv6 address (a policy's host source has no form
+for one, so a world on IPv6 is joined by a name). The launcher shows that reason as it shows the
+resolver's. · lpw-11.4's `..` segment: a webview resolves a plain `..` before the handler sees the
+path, so the e2e sends the encoded form and a missing name, and the crate's vectors hold the plain,
+backslash and absolute forms. Graphics. Windows: before the window code is written, on the
+operator's Windows host (driven as lpw-10 drove it, which needs the operator's allowance restated
+for this slice), run `C:\dev\mr-overlay-probe\tools\vulkan-overlay.ps1` (two starts of the Electron
+probe with `--use-angle=vulkan`). If the overlay opens with Shift+Tab, takes a click and closes, the
+app passes `--use-angle=vulkan` beside the two overlay switches; if not, or the host cannot be
+driven, it ships Direct3D 11. Either way the rows go into `docs/local-play.md` §2. lpw-44 could not
+run them: Steam was closed and the host was in use. Linux: the app passes `--ozone-platform=x11
+--in-process-gpu` and no backend switch; the Vulkan set (`--use-angle=vulkan` with the features
+`Vulkan`, `DefaultANGLEVulkan` and `VulkanFromANGLE`) is added only after a start on a Linux machine
+with a GPU reads a Vulkan renderer with GPU compositing on, which lpw-46 owns (CI's virtual display
+draws in software and shows nothing about it). Nothing on Linux is measured, those two switches
+included. macOS: `--in-process-gpu`, ANGLE's Metal backend, unmeasured. Size: the shared core (the
+crate, its vectors, the wasm build, `worldEntry.ts`, the launcher page) can be a slice of its own
+before the Electron app, if lpw-11 is too large for one run; the supervisor's call.
+
+Build note (lpw-44): **lpw-45 (the Tauri app), restated for the layout.** touches: Cargo.toml,
+desktop/tauri/**, desktop/e2e/tauriDriver.ts, desktop/e2e/shell.spec.ts,
+desktop/launcher/src/bridge.ts, desktop/shell-core/**, desktop/package.json,
+desktop/package-lock.json, desktop/playwright.config.ts, justfile, .github/workflows/ci.yml,
+biome.json, .gitignore, docs/local-play.md (`desktop/shell-core/**` for `document_script(json)`,
+which only Tauri needs: the text of the script that defines the document, the JSON carried as a
+string literal for `JSON.parse`, with vectors holding a quote, a backslash, `</script>`, U+2028 and
+a NUL. `shell.spec.ts` for the one Tauri-only check, an ungranted `invoke`.) Contract:
+`desktop/tauri/src-tauri` is a Cargo workspace of its own, excluded from the root one (it links the
+system webview), and depends on `desktop/shell-core` by path; its lockfile is a second one for
+`cargo audit`. It adds no rule: its `mr` and `mr-shell` scheme handlers call `served_file` and
+`content_type` and send the crate's policy and fixed headers with every response (Tauri's built-in
+asset protocol is not used: it answers an unknown path with `index.html`, and Tauri's configured
+policy covers only that protocol). The game window's initialization script runs `document_script`'s
+text and defines the shell bridge, each a frozen, non-writable own property. `withGlobalTauri` is
+off; every command is listed in `AppManifest::commands`; the game window's capability file grants
+`open_external`, `save_file` and `open_overlay` and no core or plugin permission, and the launcher
+window's grants `open_world` alone. lpw-45.2's "the bridge's named functions" are those commands;
+`open_overlay` (the relayed Shift+Tab: no argument, ignored when Steam is absent or the overlay is
+open, at most one call a second) is called by the initialization script and is not a member of the
+bridge the client reads. Navigation, new windows and downloads are refused with `on_navigation`,
+`on_new_window` and `on_download`. `desktop/e2e/tauriDriver.ts` implements `ShellDriver` over
+`tauri-driver` (W3C WebDriver: `msedgedriver` on Windows, `WebKitWebDriver` on Linux); macOS is
+recorded as not driven (`tauri-driver` has no macOS support).
+
+Build note (lpw-44): **lpw-45, continued.** The Tauri resolver difference (the plan's §3.2): the
+Rust process cannot run `resolveConnectionConfig`, so under Tauri it runs in the launcher page and
+in the client page, and the Rust process checks what it acts on (`world_origin`, `private_document`,
+`document_script`). A launcher page made to send an address the resolver refuses gets a game window
+whose client refuses the document at boot; lpw-45.1's e2e asserts that outcome where lpw-11's
+asserts no window. The slice measures first, and records in `docs/local-play.md` §2, what no source
+settled: that the initialization script runs before the page's scripts; what each webview answers to
+a permission request with no handler, and how the refusal is installed (lpw-11.2); whether `'self'`
+in the policy matches the page's custom-scheme origin, and under WebKit whether `worker-src blob:`
+and `style-src-attr` are honoured (a refused texture worker stalls the boot); whether the bridge's
+`invoke` calls pass a `connect-src` holding only `'self'` and the world's origin (if not, the Tauri
+policy also names Tauri's IPC origin), and whether the capability must name the window's origin as a
+remote address; whether `localStorage` persists across launches under the Tauri origins (lpw-11.7);
+whether the client draws under WebKitGTK on a virtual display in CI. If `localStorage` does not
+persist on a system, the client's token store (`TokenStorageHost`, `client/src/net/authToken.ts`)
+needs a port the shell can supply: a client interface change of its own, to section before the Tauri
+app can meet lpw-11.7 there. Graphics (the plan's §6). "Vulkan where `lpw-44` found it feasible"
+reads: on Windows the page moves to Vulkan only if a start with the browser arguments
+`--use-angle=vulkan --in-process-gpu --disable-direct-composition` reads a Vulkan WebGL renderer
+with GPU compositing on and the two surface starts of lpw-10's record (t21, t22) still open, take a
+click and close with those arguments (the slice measures both; else Direct3D 11, WebView2's default,
+and no argument: under WebView2 `--in-process-gpu` also puts Steam's module in the browser process,
+where the overlay read no input), and the overlay surface is the measured Direct3D 11 one, made to
+follow its window (of the host's two GPUs only the NVIDIA one reports a transparent alpha mode for a
+Vulkan window surface, so one surface for every GPU was chosen, and Direct3D 11 is the only one
+measured to work). On Linux and macOS the slice builds the app and its package (lpw-45.3) and no
+overlay surface: the plan names an X11 Vulkan (else GLX) surface and a Metal layer, and neither is
+built until a machine with that system's Steam client can measure it. The overlay under Tauri is
+therefore Windows-only after lpw-45.
+
+Build note (lpw-44): **lpw-46 (the comparison).** Beside its listed measures: each app under both of
+its Windows backends where the app slices found Vulkan works (frame time, CPU, and whether the
+page's HTML is rasterized on the GPU: under Vulkan Electron reported GPU rasterization unavailable),
+stating which backend its decision keeps; the Linux start that decides Electron's Vulkan set there,
+where it can reach a Linux machine with a GPU (or the operator's probe on one); one start of a
+packaged Electron app, since no earlier slice packages it and wasm in a packaged main process is the
+judge's first reversal of the layout. Its spec note also restates the `desktop/src/**` paths of the
+later slices (lpw-12, lpw-13 and after) for the chosen shell: under this layout they are
+`desktop/electron/src/**` or `desktop/tauri/src-tauri/**`, and `desktop/launcher/src/**` for the
+launcher's pages.
+
+Build note (lpw-44): **acs-12's hand-off.** Its `touches:` name `desktop/src/steamTicket.ts`,
+`desktop/src/steamTicket.test.ts`, `desktop/src/preload.ts` and `desktop/src/main.ts`. Under this
+layout they are, for Electron, `desktop/electron/src/steamTicket.ts`,
+`desktop/electron/src/steamTicket.test.ts`, `desktop/electron/src/gamePreload.ts` and
+`desktop/electron/src/main.ts`, or for Tauri files under `desktop/tauri/src-tauri/`; plus
+`desktop/launcher/src/bridge.ts`, `desktop/shell-core/**` and, for the client's reader of the new
+bridge function, `client/src/platform/**`. Its contract's "hands the page an ID token through the
+preload hook" becomes: through one more function of the shell bridge, declared in `bridge.ts` and
+implemented by the chosen shell's bridge adapter; the page still never sees the ticket. An
+`official` target needs a document function of its own in the crate (`private_document` writes kind
+`private` only) and a policy whose `connect-src` also names the telemetry endpoint that kind uses.
+lpw-46's note still names the shell.
+
+Build note (lpw-44): **`docs/local-play.md` §2.** lpw-44 adds: a sentence at the section's head
+pointing at the plan; a record "Which graphics backend the Electron window's page draws through"
+(seven hidden starts, and the host's two GPUs' Vulkan surface alpha modes); a record "What a content
+security policy must allow for the unchanged client" (eight loads); the method of both in §7; one
+clause in the overlay record's not-measured list. It also corrects
+`docs/refactors/client-platform.md` §1.3 and §1.7, which the policy record made false (widened).
+lpw-11 adds the overlay-on-Vulkan rows; lpw-45 adds its measurements.
+
+Build note (lpw-44): **`docs/DECISIONS.md`.** Not touched: "The desktop shell is Electron; a preload
+script hands the client its connection" stands until lpw-46 rewrites it (lpw-46.2), and the plan
+says so in its head. No entry is added by a plan with no code; lpw-11 adds the two named above.
+
+Build note (lpw-44): **Question for the supervisor (Steam in the app slices).** lpw-46 compares the
+overlay under both apps, and lpw-11 as specified leaves Steamworks to M21b-3 while lpw-45 includes
+the overlay route. The plan has each app slice initialise Steam (app id 480 from `steam_appid.txt`,
+running without it when Steam is absent) and enable the overlay, and nothing more; if that belongs
+to M21b-3 instead, lpw-46 needs M21b-3's Electron half before it.
+
+Build note (lpw-44): **lpw-18's gate policy.** lpw-18's gate is to serve a policy holding
+`worker-src 'none'` (lpw-35's note). Measured: under it the client's boot stalls before it connects
+(PixiJS's texture worker is a `blob:` worker). Tracked as a follow-up on lpw-18.
+
+Build note (lpw-44): **One game origin for every world.** Every world's page shares the game origin,
+so the device-kept reconnect tokens of all worlds are readable by a script in any one world's page,
+and the policy cannot forbid `eval`. An origin per world would confine it; the plan does not take
+it. Tracked as a follow-up for a decision.
+
 ### lpw-45 — the Tauri desktop app joins a world by address
 
 type: feature · tier: hard
