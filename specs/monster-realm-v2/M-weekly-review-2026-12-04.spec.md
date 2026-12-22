@@ -2679,6 +2679,43 @@ after: [wr261204-y11]
   delete-only dating as its fallback.
 - DoD: y13.1–y13.3 green; `just ci` green, `bindings-drift` clean; the full e2e run on a private host.
 
+Build note (wr261204-y13): scripts/net-experiment/wslog.mjs lists eight move event kinds
+(MOVE_EVENT_KINDS) and decodeMoveEvent throws on a tag past them ('a move event kind tag of 8').
+wr261204-y13 appends MoveEventKind::Leave (tag 8), published to a zone when a character in it signs
+out, is erased or moved, or is relocated out of it (a whiteout's return). A night's message-log
+decode therefore fails once any character in B's zone leaves that way while B records (the encounter
+rows' walker losing its battle; another page closing). scripts/ is outside this slice's touches and
+not grantable to it. Add 'Leave' to wslog.mjs's MOVE_EVENT_KINDS and to wslog.test.mjs's MOVE_KINDS
+(its 'names the eight kinds' test becomes nine), and decide whether effects.mjs reads a leave,
+before the next night.
+
+Build note (wr261204-y13): Adds to n1: scripts/net-experiment/effects.mjs line 178 also throws on an
+event kind other than StopWarp and StopEncounter when a caller hands it one, so a caller that picks
+'the walker's newest stop' must not pick a Leave. Both land before the next night that runs on a
+build with wr261204-y13.
+
+Build note (wr261204-y13): Adds to n1: scripts/net-experiment/replay.mjs line 185 accepts a walk's
+event list only when every kind is Move, Turn or StopReleased, so a recorded walk whose list holds a
+Leave is reported as one that cannot be rebuilt ('a Leave event') and is left out of the replay.
+That is the safe outcome; whether a walk with another character's leave in the zone should replay is
+decided with the decoder change.
+
+Build note (wr261204-y13): The leave event is published for every removal or relocation of a
+player's character out of a zone that is not a door: the last-out disconnect (sign-out, and the
+first half of a reconnect into another zone), the erase of an account's character rows, an account
+move's source character, the tick's relocation into another zone (a whiteout's return), and the load
+build's dev_place_character. An NPC's character row deleted by a content sync
+(server-module/src/content.rs, the npc removal) publishes none: the watcher dates it by the
+delete-only rule. The spec names three cases as examples; the build covers the five player paths and
+records the NPC path in docs/DECISIONS.md 'The watcher', Consequences.
+
+Build note (wr261204-y13): just mutate-diff reads mutants.out/missed.txt after each crate's
+cargo-mutants run. When a crate's diff holds no mutant ('No mutants to filter'), cargo-mutants
+writes no mutants.out, so a missed.txt left by an earlier failed run is read and the recipe exits 1
+naming that crate ('1 missed mutant(s) in the game-core diff', listing a server-module mutant). Seen
+on wr261204-y13 after a first run missed one server-module mutant; moving mutants.out aside gave
+exit 0 on the same commit. The recipe should clear or ignore mutants.out before each crate's run.
+
 ### wr261204-y14 — the watcher draws remotes with an 80 ms flat buffer (operator ruling #1068), measured by a night
 
 type: feature · tier: hard · size: S
