@@ -626,7 +626,8 @@ evals/account-e2e.eval.mjs (granted by monster-realm#1074, two lines only: `desk
 `desktop/shell-core-wasm` join the eval's `WORKSPACE_MEMBERS` copy list, because the two crates are
 root-workspace members and the copied `Cargo.toml` fails to load without them; no other line of
 the eval changes. `decision-defaulted:#1074=grant-the-two-members`, reversible: the run's own
-recommendation, probed green with the two paths.)
+recommendation, probed green with the two paths. Operator, 2026-12-22, monster-realm#1074: "Grant the file to
+lpw-11" — the default confirmed.)
 (`docs/refactors/client-platform.md` §1.5 says the bridge reader is not built; building it makes
 those sentences false. `ARCHITECTURE.md` says the Cargo workspace has five members; two more make
 that line false. `docs/DECISIONS.md`: two choices of this layout are at the entry bar when they are
@@ -826,6 +827,19 @@ after: [lpw-44, lpw-11]
 - **lpw-45.2:** WHEN the page calls any Tauri command, event or plugin API but the bridge's named functions, THE SYSTEM SHALL refuse it.
 - **lpw-45.3:** WHEN the Tauri app is built for Windows, Linux and macOS (each in CI or, where CI cannot, recorded as not built with the reason), THE SYSTEM SHALL produce an installable package for each.
 - DoD: lpw-45.1 to lpw-45.3 green; `just ci`, `just desktop-test` and `just desktop-e2e` green for both apps.
+
+Operator, 2026-12-22, monster-realm#1076 (supersedes the run's default of a follow-up slice): "Restate
+the host allowance for lpw-45 (drive it as lpw-10 did: start the app, send Shift+Tab and a click,
+capture). Then the slice builds and measures all of it, including the Vulkan arguments." The
+allowance of this spec's lpw-10 context (the operator's Windows host through interop, scratch under
+`C:\dev\`, app id 480, nothing of the Steamworks SDK committed) is restated for lpw-45. lpw-45
+therefore builds and starts on that host the Steamworks binding, the shell-owned Direct3D 11 overlay
+surface that follows the game window, keyboard hand-over on `GameOverlayActivated`, `open_overlay`
+granted to the game window as the restated contract says, and `steam_api64.dll` shipped beside the
+executable in the Windows package; it measures the Vulkan arguments (lpw-44's note) and records the
+rows in `docs/local-play.md` §2. If the host cannot be driven, the slice parks
+`blocked: operator-steam-machine` as lpw-10 would, leaving a script the operator can run. No
+follow-up slice for these is added, and lpw-46's `after:` is unchanged.
 
 ### lpw-46 — the Electron and Tauri apps compared like for like, for a player's less powerful machine (design)
 
