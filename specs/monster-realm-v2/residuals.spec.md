@@ -15,6 +15,94 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
+### rb-169 — a browser page clears every reconnect token earlier builds left on the device (rv-20261222t0001z cluster 2; from lpw-24 NOTE42964F)
+`touches: client/src/net/authToken.ts, client/src/net/authToken.test.ts, client/src/net/hostAccess.ts, client/src/net/hostAccess.test.ts, client/src/net/connection.ts, ARCHITECTURE.md`
+`after:` — · source: lpw-24 · residual: R-lpw-24-NOTE42964F
+`category: security-privacy · severity: LOW`
+
+type: feature · tier: routine · size: S
+closes: R-lpw-24-NOTE42964F
+
+Measured at `c16a1d41`:
+
+- `forgetDeviceToken` (`client/src/net/authToken.ts:148`) removes the one key of its own target
+  from `localStorage`. `connect()` calls it only for a `local` or `private` target kept per tab
+  (`client/src/net/connection.ts:322`), which happens only outside the desktop shell
+  (`client/src/net/authToken.ts:127-131`). Tokens that earlier builds left under other targets'
+  keys (another world on the same origin, another spelling of the same uri) stay on a shared
+  computer until that target is opened again.
+- A token key is `mr.authToken.v1|<uri>|<db>` (`client/src/net/hostAccess.ts:79`). The kind marker
+  uses its own prefix, `mr.authKind.v1`, chosen so neither prefix is a prefix of the other
+  (`client/src/net/authToken.ts:270`).
+- `storageMethod` (`client/src/net/hostAccess.ts:17`) exposes only `getItem`, `setItem` and
+  `removeItem`, so listing the area's keys needs a new narrowed accessor there.
+- In the desktop shell a `local` or `private` world keeps its token on the device, so the sweep must
+  not run there: it would sign the player out of every other world.
+- The test that pins "exactly this target's key and nothing else"
+  (`client/src/net/authToken.test.ts:1475`, lpw-24.6) is reworded to the new criterion.
+- `ARCHITECTURE.md:1836-1838` describes the one-key removal.
+
+Criteria:
+
+- **C2.1:** WHEN `connect()` runs for a `local` or `private` target whose token is kept per tab,
+  THE SYSTEM SHALL remove from the origin's `localStorage`, once before its first build, every key
+  that begins with `mr.authToken.v1|`, and no other key. It SHALL never read a token while doing so,
+  SHALL return quietly when the area is blocked or missing, and in the desktop shell SHALL remove
+  no key.
+
+Tests:
+
+- `client/src/net/authToken.test.ts`: with three `mr.authToken.v1|` keys (this target's, another
+  db's, another uri's), an `mr.authKind.v1|` key and an unrelated key in `localStorage`, the sweep
+  removes the three token keys only, reads no value and writes nothing. With the area blocked or
+  missing, it returns quietly.
+- `client/src/net/hostAccess.test.ts`: the new key-listing accessor is `undefined` for a missing or
+  throwing area.
+- `client/src/net/connection.runtime.test.ts` or `authToken.test.ts`: a desktop connect to a
+  `local` world leaves another world's device token in place.
+
+### rb-168 — the schema evals refuse a consolidation marker whose consolidation has already merged (rv-20261222t0001z cluster 1; from wr261204-r NOTEED9AA4)
+`touches: evals/battle-schema-snapshot.eval.mjs, evals/spacetime-type-snapshot.eval.mjs, ARCHITECTURE.md`
+`after:` — · source: wr261204-r · residual: R-wr261204-r-NOTEED9AA4
+`category: data-integrity · severity: MED`
+
+type: feature · tier: routine · size: S
+closes: R-wr261204-r-NOTEED9AA4
+
+Measured at `c16a1d41`:
+
+- `DECLARED_CONSOLIDATIONS` (`evals/battle-schema-snapshot.eval.mjs:247`) lists `lpw-32` (#903) and
+  `wr261204-r` (#957), and nothing ever drops an id from it.
+- `consolidationOf` (`evals/battle-schema-snapshot.eval.mjs:257-260`) returns the marker whenever it
+  is declared and differs from the merge-base copy's marker. Once a consolidation merges, the next
+  schema change drops the key, so master's copy no longer holds it. A later branch that writes
+  `consolidation: 'lpw-32'` back into a baseline then skips the append-only comparison again, and
+  can drop or reorder a column unchecked.
+- `mergeBaseViolations` (`evals/battle-schema-snapshot.eval.mjs:266`) already reads the merge-base
+  baseline through `prevBaseline` (`evals/battle-schema-snapshot.eval.mjs:297`).
+  `evals/spacetime-type-snapshot.eval.mjs:16-17` imports `consolidationOf` and calls it at
+  `evals/spacetime-type-snapshot.eval.mjs:298`, so both evals change together.
+- The eval's own checks live in `selfTeeth` (`evals/battle-schema-snapshot.eval.mjs:311`), with
+  fixtures marked `lpw-32` (`evals/battle-schema-snapshot.eval.mjs:469-470`).
+- The rule is stated at `ARCHITECTURE.md:1329-1333`.
+- The `manual_migration` skip (`evals/battle-schema-snapshot.eval.mjs:214`) is a per-table note a
+  migration slice writes on purpose. The row names it but proposes no change to it, so it is out of
+  this cluster.
+
+Criteria:
+
+- **C1.1:** WHEN a working baseline's `consolidation` marker names an id that the merge-base copy
+  of the eval's `DECLARED_CONSOLIDATIONS` already lists, THE SYSTEM SHALL run the merge-base
+  comparison as for an unmarked baseline and report the marker as spent, in both schema evals. A
+  marker that this branch newly adds to the list SHALL still skip the comparison.
+
+Tests:
+
+- `evals/battle-schema-snapshot.eval.mjs` `selfTeeth`: a baseline marked `lpw-32` against a
+  merge-base whose list already holds `lpw-32` reports the dropped column and the spent marker. A
+  marker added to the list on the branch still skips the comparison. The existing `lpw-32` fixtures
+  are reworded to an id the merge-base list does not hold. `just eval` stays green on master.
+
 ### rb-165 — the release and CI checks look at what they claim to (rv-20261213t1116z cluster 2; from lpw-37 NOTE06009C)
 `touches: justfile, justfile.test.mjs, evals/client-surface-privacy.eval.mjs, ARCHITECTURE.md, docs/local-play.md`
 `after:` — · source: lpw-37 · residual: R-lpw-37-NOTE06009C
