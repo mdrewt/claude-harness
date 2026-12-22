@@ -39,62 +39,10 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   slice itself. `blocked:` is only for the operator decisions `standards/spec-driven.md`
   §Refactor slices names.
 - The doc set (`ARCHITECTURE.md`, `docs/DECISIONS.md`) never counts toward a quiet window.
+- **Plan order (operator decision claude-harness#410, 2026-12-22: the recommendation taken).**
+  When several `docs/refactors/` plans list extractions, sectioning keeps file order after the
+  `client/src/main.ts` rule: `combat-carried-rules.md` next (its extractions that depend on
+  nothing first), then `test-pins.md`. Three plans listing extractions asks no further ranking
+  question while this order holds.
 
 ## Slices
-
-### st-23 — decision log: the desktop-shell entry left by st-20
-
-type: docs · tier: routine
-touches: docs/DECISIONS.md, ARCHITECTURE.md
-after: [st-20, lpw-10]
-- Supervisor, 2026-11-28 (st-20's section: an entry another open slice rewrites is left for that slice, then sectioned here `after:` it). st-20 (#913) left "The desktop shell is Electron; a preload script hands the client its connection" byte-identical, because lpw-10's DoD amends it. Once lpw-10 has merged, that one entry is brought to `standards/decisions.md` on st-20's terms: the claim, the reason and what it rules out, in 10 to 25 lines with one pointer; mechanics move to `ARCHITECTURE.md` under the subsystem's heading; a measurement moves to its record (`docs/local-play.md` §2) when one exists. The entry is not merged with another or deleted, and its title stays unless lpw-10's amendment changed it.
-
-- **st-23.1:** WHEN the slice merges, THE SYSTEM SHALL state each reason and each "rules out" clause the entry held after lpw-10's amendment, or name its removal in the PR with the reason.
-
-- **st-23.2:** WHEN the slice merges, THE SYSTEM SHALL hold every passage it moved out of the entry in the document the PR's `moved:` row names, and every fact kept in the entry SHALL match the code at the merge base.
-- DoD: st-23.1 and st-23.2 answered by the reviewer with citations; no file but the two in `touches:` changed.
-
-Build note (st-23): st-23 added 'No desktop shell is built yet.' to the Decision of 'The desktop
-shell is Electron; a preload script hands the client its connection' (docs/DECISIONS.md). The slice
-that first builds the desktop shell (the Electron shell, plan item LP2) makes that sentence false
-and must remove it in the same change.
-
-### st-45 — client platform: the tactics store map
-
-type: refactor · tier: routine · size: S
-touches: client/src/tactics/storeMap.ts, client/src/tactics/wasm.ts, client/src/tactics/wasm.test.ts, client/src/tactics/tacticsBattle.ts, client/src/shell/battleFrame.ts, client/src/shell/devHooks.ts, client/src/net/rowConvert.ts, client/src/net/rowConvert.test.ts, client/src/net/store.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
-after: []
-
-Extraction 22 of `docs/refactors/client-platform.md` §4, a move, and the plan's last listed row.
-`client/src/tactics/storeMap.ts` is created and takes `shellKind`, `activeUnitOf`, `statusTagOf`,
-`intentKind`, `overlaySets` and `unitRowOf` from `client/src/tactics/wasm.ts`, with `copyTiles`,
-the private helper only `overlaySets` calls. Measured at `fa12231c`: all six are exported
-top-level functions of `wasm.ts` and `copyTiles` a private `const` beside `overlaySets`. Their
-importers are re-pointed: `client/src/shell/battleFrame.ts` (`shellKind`, `activeUnitOf`,
-`statusTagOf`), `client/src/shell/devHooks.ts` (`activeUnitOf`, for the DEV tactics hook),
-`client/src/net/rowConvert.ts` (`unitRowOf`), `client/src/tactics/tacticsBattle.ts`
-(`overlaySets`), `client/src/tactics/wasm.test.ts` and `client/src/net/rowConvert.test.ts`. The
-comment at `client/src/net/store.ts` that names `unitRowOf` names its new home if it names a file.
-Bodies change only by imports; the types they read stay where they are declared. The run
-measures the symbols and importers again at its base.
-
-Pins: none known; a test that reads `wasm.ts`'s source text for one of the moved names is
-reported, never edited. Covering tests: `client/src/tactics/wasm.test.ts`,
-`client/src/net/rowConvert.test.ts` (their imports re-pointed only).
-
-- **ST45.1:** WHEN the client is type-checked and linted and `client/src/tactics/wasm.test.ts` and
-  `client/src/net/rowConvert.test.ts` run THEY SHALL pass with every assertion unedited.
-- **ST45.2:** WHEN the client's full vitest suite runs IT SHALL pass.
-
-Confirmed in the diff at merge, not by a criterion: `wasm.ts` declares none of the seven moved
-names; each importer imports them from `storeMap.ts`; `storeMap.ts` registers nothing on `store`,
-`window` or `document`; its plan line is gone, and with it the last row of §4 (the plan lists no
-extraction still to make).
-
-Build note (st-45): docs/refactors/client-shell.md:7-8 says 'The extractions still to make … are
-section 4 of docs/refactors/client-platform.md'; after st-45 section 4 lists none (it says every
-extraction is made). The file is outside st-45's touches and a refactor slice cannot widen; also
-spec-driven.md §Refactor slices says the slice making the last extraction deletes the plan file, but
-st-45's spec says remove the row, and DECISIONS.md:2611 + ARCHITECTURE.md cite the plan for the host
-seam, so the file was kept. Supervisor: reword client-shell.md:7 and decide whether the plan file
-stays as the host-seam record.
