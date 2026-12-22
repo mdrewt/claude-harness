@@ -621,7 +621,12 @@ desktop/package-lock.json, desktop/tsconfig.json, desktop/vite.config.ts, deskto
 desktop/playwright.config.ts, client/src/platform/shellHost.ts,
 client/src/platform/shellHost.test.ts, client/src/platform/handoff.ts,
 client/src/platform/handoff.test.ts, justfile, .github/workflows/ci.yml, biome.json, .gitignore,
-ARCHITECTURE.md, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/local-play.md
+ARCHITECTURE.md, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/local-play.md,
+evals/account-e2e.eval.mjs (granted by monster-realm#1074, two lines only: `desktop/shell-core` and
+`desktop/shell-core-wasm` join the eval's `WORKSPACE_MEMBERS` copy list, because the two crates are
+root-workspace members and the copied `Cargo.toml` fails to load without them; no other line of
+the eval changes. `decision-defaulted:#1074=grant-the-two-members`, reversible: the run's own
+recommendation, probed green with the two paths.)
 (`docs/refactors/client-platform.md` §1.5 says the bridge reader is not built; building it makes
 those sentences false. `ARCHITECTURE.md` says the Cargo workspace has five members; two more make
 that line false. `docs/DECISIONS.md`: two choices of this layout are at the entry bar when they are
