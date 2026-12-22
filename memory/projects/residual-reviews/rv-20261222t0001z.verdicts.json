@@ -1,0 +1,71 @@
+{
+ "reviewed_at": "2026-12-22T00:08:44Z",
+ "verdicts": {
+  "R-ci-fix-20261002T0501Z-E2EARTIFACTS": "STILL-REAL",
+  "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+  "R-close-M-test-pruning-X7": "STILL-REAL",
+  "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+  "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+  "R-gp-2-NOTE025DE2": "STILL-REAL",
+  "R-lpw-43-NOTE741038": "STILL-REAL",
+  "R-lpw-37-NOTEA129E8": "STILL-REAL",
+  "R-close-M-weekly-review-2026-11-27-X9": "STILL-REAL",
+  "R-st-25-NOTEBF5A0F": "STILL-REAL",
+  "R-st-26-NOTEAFB8A0": "STILL-REAL",
+  "R-st-26-NOTE55ECFA": "STILL-REAL",
+  "R-st-27-NOTEF726EF": "STILL-REAL",
+  "R-st-28-NOTE25403B": "STILL-REAL",
+  "R-st-30-NOTE7794C5": "STILL-REAL",
+  "R-st-36-NOTE834E74": "STILL-REAL",
+  "R-st-37-NOTE12B9E1": "STILL-REAL",
+  "R-st-37-NOTEA7A2CB": "STILL-REAL",
+  "R-st-37-NOTECC9537": "STILL-REAL",
+  "R-wr261204-b-NOTE51D1BF": "STILL-REAL",
+  "R-wr261204-d-NOTE00196F": "STILL-REAL",
+  "R-wr261204-d-NOTE8AB4EE": "STILL-REAL",
+  "R-wr261204-h-NOTE0DB8D3": "STILL-REAL",
+  "R-wr261204-h-NOTEE1F997": "STILL-REAL",
+  "R-wr261204-j-NOTE129E48": "STILL-REAL",
+  "R-wr261204-j-NOTE3C02D2": "STILL-REAL",
+  "R-wr261204-j-NOTE6715A8": "STILL-REAL",
+  "R-wr261204-j-NOTE8D5F7E": "STILL-REAL",
+  "R-wr261204-j-wr261204-j.2": "FIXED",
+  "R-wr261204-k-NOTE516E09": "STILL-REAL",
+  "R-wr261204-k-NOTE9A78A4": "STILL-REAL",
+  "R-wr261204-k-NOTEF7B0A6": "STILL-REAL",
+  "R-wr261204-k-NOTE2B9131": "STILL-REAL",
+  "R-wr261204-o-NOTE7D4D09": "STILL-REAL",
+  "R-wr261204-s-NOTEC1B393": "STILL-REAL",
+  "R-wr261204-r-NOTE6DF753": "STILL-REAL",
+  "R-wr261204-r-NOTEC6059F": "FIXED",
+  "R-wr261204-r-NOTEED9AA4": "STILL-REAL",
+  "R-wr261204-u-NOTE1A4F7A": "FIXED",
+  "R-wr261204-u-NOTE1D701F": "STILL-REAL",
+  "R-wr261204-y6-NOTEB8922F": "STILL-REAL",
+  "R-wr261204-y11-NOTE8D392C": "STILL-REAL",
+  "R-ts-6b-6-NOTED3E3E3": "STILL-REAL",
+  "R-ts-6b-5-NOTE284AFB": "STILL-REAL"
+ },
+ "clusters": [
+  {
+   "id": 1,
+   "title": "the schema evals refuse a consolidation marker whose consolidation has already merged",
+   "rows": [
+    "R-wr261204-r-NOTEED9AA4"
+   ],
+   "severity": "MED",
+   "proposed_slice_tier": "routine",
+   "rationale": "the declared-consolidation list never drops a merged id, so a baseline re-marked with a spent id skips the merge-base append-only comparison"
+  },
+  {
+   "id": 2,
+   "title": "a browser page clears every reconnect token earlier builds left on the device",
+   "rows": [
+    "R-lpw-24-NOTE42964F"
+   ],
+   "severity": "LOW",
+   "proposed_slice_tier": "routine",
+   "rationale": "forgetDeviceToken removes only the page's own target's key, so other targets' device tokens stay on a shared computer"
+  }
+ ]
+}
