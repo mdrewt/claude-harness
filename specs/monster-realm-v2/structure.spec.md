@@ -85,3 +85,17 @@ Confirmed in the diff at merge, not by a criterion: `bugReport.ts` calls no `URL
 `createElement('a')` or `Blob`; `handoff.ts` is unchanged; rows D8 and F3 and §1.5's sentence about
 the bug bundle in `client-platform.md` say it is done; `ARCHITECTURE.md`'s line that the bug bundle
 saves through its own blob download says it saves through `saveFile`.
+
+Build note (st-46): The section's sketch (serializing in a try of its own, saveFile called outside
+it) contradicts its own 'No other observable behaviour changes': saveFile releases in a finally, so
+with the sketch a throw from anchor.remove() or URL.revokeObjectURL after a good click escapes to
+the caller, where the base ran the console fallback (bugReport.ts base lines 54-69). Built: one try
+over serializeBugBundle and the saveFile call, with onBlocked still the fallback itself; a flag
+passes on a throw that arrives after the fallback started, so the fallback runs once. Evidence: the
+two release-throw tests in client/src/shell/bugReport.test.ts fail against the sketch and pass at
+base and at head.
+
+Build note (st-46): touches: omits docs/refactors/desktop-shells.md, the plan file the section was
+drawn from. Its section 8 (lines 392-403) lists the bug bundle save as a row to make and describes
+serializing as 'inside a try of its own'; at this slice's head the row is made and the try covers
+the saveFile call too. A refactor slice does not widen, so the plan file is unedited by st-46.
