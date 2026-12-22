@@ -68,6 +68,11 @@ the unit and e2e evidence, then build (B)"). #1056 replaces its default: the ser
 event when a character leaves a zone other than by a door, built in its own slice,
 `wr261204-y13`, after `wr261204-y11` (y11's build and its night stay as they are).
 
+Answered 2026-12-22 (operator, monster-realm#1068): the watcher's flat buffer is 80 ms ("+58 ms
+start; a smaller gain on the uneven links"), not the replay's first-ranked 100 ms. `wr261204-y12`
+merged as monster-realm#1069 with the tool and the scores only; `wr261204-y14` applies 80 ms and runs
+y12.3's night for it, after `wr261204-y13`.
+
 ## Slices
 
 ### wr261204-a — grant_bait rejects instead of clamping
@@ -2673,6 +2678,35 @@ after: [wr261204-y11]
   THE SYSTEM SHALL state the leave event as the rule for a departure other than by a door, with the
   delete-only dating as its fallback.
 - DoD: y13.1–y13.3 green; `just ci` green, `bindings-drift` clean; the full e2e run on a private host.
+
+### wr261204-y14 — the watcher draws remotes with an 80 ms flat buffer (operator ruling #1068), measured by a night
+
+type: feature · tier: hard · size: S
+category: netcode-determinism · severity: MED
+Residuals: R-wr261204-y12-wr261204-y12.3
+touches: client/src/render/config.ts, client/src/render/config.test.ts, client/src/render/remoteTimeline.ts, client/src/render/remoteTimeline.test.ts, client/src/render/renderResolver.ts, client/src/render/renderResolver.test.ts, client/src/render/remoteReplay.fixture.json, docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md, .claude/skills/netcode-smoothness/SKILL.md
+after: [wr261204-y12, wr261204-y13]
+
+- Added 2026-12-22 (supervisor; operator answer monster-realm#1068, 05:56Z): "80 ms: +58 ms start; a
+  smaller gain on the uneven links." The operator chose 80 ms over the replay's first-ranked 100 ms
+  (`wr261204-y12` PR #1069, `docs/remote-timeline.md` "The replay and the candidate values"): the
+  later start weighs more than the extra walk-backs 100 ms would remove. `compress` stays 0.9 (no
+  candidate taken by y12). After `wr261204-y13` because both touch the watcher and the night should
+  measure the build that ships the leave event.
+- **wr261204-y14.1:** WHEN the game draws a remote with no values passed, THE CLIENT SHALL use a flat
+  buffer of 80 ms (`WATCHER_VALUES.bufferMs`, `INTERP_FLAT_BUFFER_MS`) and `compress` 0.9; the watcher
+  tests and the recorded-trace fixture that pin 20 ms are re-pinned to 80 ms, no other assertion
+  edited (unit tests; `just net-replay` at the night's values reproduces y12's candidate row for 80 ms).
+- **wr261204-y14.2:** y12.3 as written, for 80 ms: an operator night on this slice's build, paired
+  against `20261221T172813-adf269f2` (`wr261204-y11`'s night) with `--against`: worse in no comparison
+  of that family; the first-pixel lower end at most (80 − 20) + 5 ms; y9.1's, y9.2's and y9.10's
+  bounds held. The PR does not merge before the night.
+- **wr261204-y14.3:** WHEN `docs/DECISIONS.md` "The watcher", `docs/remote-timeline.md`,
+  `ARCHITECTURE.md` "Rendering" and the netcode-smoothness skill are read, THE SYSTEM SHALL state 80 ms
+  as the value in use, ruling #1068 as its reason, and the night's figures beside y12's replay scores.
+- DoD: y14.1–y14.3 green; `just ci` green; the full e2e run on a private host before the night is
+  requested. Kill criterion: y9's — a worse comparison on the night returns the buffer to 20 ms, and
+  the miss is DEFERred with its figures.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 
