@@ -559,7 +559,7 @@ held input; docs/refactors/client-platform.md's 'the overlay opened' row names t
 
 type: feature · tier: hard
 touches: desktop/package.json, desktop/package-lock.json, desktop/tsconfig.json, desktop/vitest.config.ts, desktop/playwright.config.ts, desktop/src/main.ts, desktop/src/preload.ts, desktop/src/worldEntry.ts, desktop/src/worldEntry.test.ts, desktop/src/window.ts, desktop/src/window.test.ts, desktop/src/appProtocol.ts, desktop/src/appProtocol.test.ts, desktop/src/launcher/addressForm.ts, desktop/src/launcher/addressForm.test.ts, desktop/e2e/shell.spec.ts, justfile, .github/workflows/ci.yml, biome.json, .gitignore
-after: [lpw-10, lpw-2, lpw-3, lpw-44]
+after: [lpw-10, lpw-2, lpw-3, lpw-44, st-46]
 
 - The Electron app of the two the operator asked for (monster-realm#1063); `lpw-45` builds the Tauri app on the same layout. `lpw-44`'s plan restates this slice's `touches:` and contract for its layout by a spec note, folded before launch; the criteria stand for either layout. Its window runs with the two switches lpw-10 found the overlay needs (`--in-process-gpu`, `--disable-direct-composition`), its e2e included.
 - Not licence-dependent: the shell hosts the unchanged web client and joins a server someone else runs.
@@ -790,6 +790,15 @@ overlay under both apps, and lpw-11 as specified leaves Steamworks to M21b-3 whi
 the overlay route. The plan has each app slice initialise Steam (app id 480 from `steam_appid.txt`,
 running without it when Steam is absent) and enable the overlay, and nothing more; if that belongs
 to M21b-3 instead, lpw-46 needs M21b-3's Electron half before it.
+
+Supervisor (2026-12-22, `decision-defaulted:lpw-44-steam-in-app-slices=plan-default`): the plan's
+default stands. Each app slice (lpw-11, lpw-45) initialises Steam (app id 480 from `steam_appid.txt`,
+running without it when Steam is absent) and enables the overlay, and nothing more; the rest of
+Steamworks stays with M21b-3, and lpw-46 does not wait on M21b-3. Reversible: M21b-3 can take the
+initialisation over. `decision-defaulted:lpw-44-client-change=st-46`: the bug bundle change is
+sectioned as `st-46` in `structure.spec.md` (lpw-11 gains it in `after:`), not as the LOW residual's
+own slice. `decision-defaulted:lpw-11-size=one-slice`: lpw-11 is not split; the shared core stays
+in it.
 
 Build note (lpw-44): **lpw-18's gate policy.** lpw-18's gate is to serve a policy holding
 `worker-src 'none'` (lpw-35's note). Measured: under it the client's boot stalls before it connects

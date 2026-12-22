@@ -46,3 +46,42 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   question while this order holds.
 
 ## Slices
+
+### st-46 — client platform: the bug bundle saves through the hand-off port
+
+type: refactor · tier: hard · size: S
+touches: client/src/shell/bugReport.ts, client/src/shell/bugReport.test.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+after: []
+
+Sectioned from `lpw-44`'s build note "One client change, to section before lpw-11" (the plan
+`docs/refactors/desktop-shells.md` §8; rows D8 and F3 of `docs/refactors/client-platform.md`), an
+interface change: `downloadBugBundle` (`client/src/shell/bugReport.ts`) saves through `saveFile`
+(`client/src/platform/handoff.ts`) and loses its own Blob, object URL and anchor. It calls
+`saveFile({ name: bugBundleFilename(BUILD_INFO.sha, capturedAtMs), mimeType: 'application/json',
+text: json }, onBlocked)`, where `onBlocked` runs today's console fallback (`console.log('[bug-bundle]',
+…)` and `reportError('download-blocked', …)`). Serializing keeps a `try` of its own that runs the same
+fallback, since `saveFile` takes text. `saveFile` and `SavedFile` do not change. Why before lpw-11:
+both desktop shells refuse every download and take saves through the bridge's `saveFile` alone, and
+a refused download does not throw, so without this the F9 bug bundle saves nothing under either
+shell and says nothing.
+
+The one stated exception to behaviour preservation: finding F3's recorded fix. The anchor is removed
+and the object URL revoked when a step after the URL is made throws (today both are left behind);
+this is residual `R-st-21-NOTED582FF` (LOW), which closes with this slice. No other observable
+behaviour changes: one `application/json` file, the same name, one click, the same fallback text.
+
+Pins: none in a source scan. Covering tests: `client/src/shell/bugReport.test.ts` (it captures the
+download at the globals: `URL.createObjectURL`/`revokeObjectURL`, the anchor, `Blob`, so its
+assertions hold through the move), `client/src/platform/handoff.test.ts`. One test is added for the
+exception.
+
+- **ST46.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
+  pass with every existing assertion unedited.
+- **ST46.2:** WHEN a step after the object URL is made throws during a bug bundle save, THE SYSTEM
+  SHALL remove the anchor, revoke the URL and run the console fallback (a new case in
+  `client/src/shell/bugReport.test.ts`, red at the slice's base).
+
+Confirmed in the diff at merge, not by a criterion: `bugReport.ts` calls no `URL.createObjectURL`,
+`createElement('a')` or `Blob`; `handoff.ts` is unchanged; rows D8 and F3 and §1.5's sentence about
+the bug bundle in `client-platform.md` say it is done; `ARCHITECTURE.md`'s line that the bug bundle
+saves through its own blob download says it saves through `saveFile`.
