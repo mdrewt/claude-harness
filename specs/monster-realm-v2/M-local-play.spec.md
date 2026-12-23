@@ -849,6 +849,18 @@ matrix and still runs on every pull request and on `master`, but its failure no 
 macOS by a green macOS job on the pull request. A `ci-fix` run lands the change in
 `.github/workflows/ci.yml` and records it in `docs/DECISIONS.md`.
 
+Operator, 2026-12-23, claude-harness#425 (after ci-fix-20261223T1902, #1079, had made the macOS
+package pull-request-only, and the pull request's own macOS job again got no runner on two attempts):
+"Take macOS out of CI entirely until hosted capacity is reliable, and record it as not built in CI."
+This supersedes the #423 note above. No CI job runs on a macOS runner, on a pull request or on
+`master`: `tauri-package` builds the Linux and Windows packages only, and its macOS-only steps go.
+lpw-45.3 is met for macOS by its own escape clause: recorded as not built in CI, with the reason
+(hosted macOS runner capacity unreliable; GitHub cancels a job no runner takes). lpw-46 records the
+macOS package as not built and its figures as unmeasured, with that reason. `docs/DECISIONS.md`'s
+"The macOS Tauri package is built on pull requests only" entry is superseded in place, and the
+residual on moving the macOS job to its own workflow (R-ci-fix-20261223T1902-X6) is superseded by
+this ruling. A `ci-fix` run lands the change. macOS returns to CI only by a new operator ruling.
+
 ### lpw-46 — the Electron and Tauri apps compared like for like, for a player's less powerful machine (design)
 
 type: design · tier: hard
