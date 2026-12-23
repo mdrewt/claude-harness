@@ -2744,6 +2744,11 @@ after: [wr261204-y12, wr261204-y13]
 - DoD: y14.1–y14.3 green; `just ci` green; the full e2e run on a private host before the night is
   requested. Kill criterion: y9's — a worse comparison on the night returns the buffer to 20 ms, and
   the miss is DEFERred with its figures.
+- Operator, 2026-12-23, monster-realm#1078 (night `20261222T203802-f58cec62` met y14.2; it also showed
+  longer stands at a turn on the 250 ms and 20 to 140 ms links, which no rule reads): "Keep 80 ms and
+  merge." The supervisor's default (`decision-defaulted:#1078=80ms-stays-merge`; PR #1071 merged)
+  is confirmed; the turn pauses stay with residual `R-wr261204-y14-NOTE5B61B8`, and no follow-up
+  slice returns the buffer to 20 ms or runs a 40 or 60 ms night.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 

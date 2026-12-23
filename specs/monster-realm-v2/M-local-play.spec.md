@@ -841,6 +841,14 @@ rows in `docs/local-play.md` §2. If the host cannot be driven, the slice parks
 `blocked: operator-steam-machine` as lpw-10 would, leaving a script the operator can run. No
 follow-up slice for these is added, and lpw-46's `after:` is unchanged.
 
+Operator, 2026-12-23, claude-harness#423 (after `master` af050cd9, lpw-45's merge, went red on CI run
+51268428597 twice only because GitHub assigned no `macos-latest` runner to `tauri-package`): "Make the
+macOS tauri-package job non-blocking on master." The macOS entry of `tauri-package` stays in the
+matrix and still runs on every pull request and on `master`, but its failure no longer fails the
+`master` CI run; the Ubuntu and Windows packages stay blocking. lpw-45.3's "each in CI" is met for
+macOS by a green macOS job on the pull request. A `ci-fix` run lands the change in
+`.github/workflows/ci.yml` and records it in `docs/DECISIONS.md`.
+
 ### lpw-46 — the Electron and Tauri apps compared like for like, for a player's less powerful machine (design)
 
 type: design · tier: hard
