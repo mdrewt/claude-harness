@@ -27,7 +27,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   state its old file keeps, or size M or L),
   `type: design · tier: hard` or `type: docs · tier: routine`, each ending
   `· size: S|M|L` (`standards/spec-driven.md`; a refactor always takes its spec'd tier), `touches:`, `after: [...]`, and `blocked: <reason>` while an operator
-  decision is open; then what moves, or which function is reshaped and the shape it leaves
+  decision is open or a restructure's re-measure hold applies; then what moves, or which function is reshaped and the shape it leaves
   (symbols, never line numbers), a move's `Carried whole:` line, each pin with its
   disposition, the tests that already cover the moved or reshaped behaviour, and id-led `SHALL` criteria
   whose checks are test-runner invocations (a `type: docs` section moves no code: its criteria
@@ -50,7 +50,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 - **Design before dependence.** A slice that depends on an internal-design choice nobody has
   recorded lists, in `after:`, the `type: design` slice that makes it. The loop builds that
   slice itself. `blocked:` is only for the operator decisions `standards/spec-driven.md`
-  §Refactor slices names.
+  §Refactor slices names and a restructure's re-measure hold.
 - The doc set (`ARCHITECTURE.md`, `docs/DECISIONS.md`) never counts toward a quiet window.
 - **Plan order (operator decision claude-harness#410, 2026-12-22: the recommendation taken).**
   When several `docs/refactors/` plans list extractions, sectioning keeps file order after the

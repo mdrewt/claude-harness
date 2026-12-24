@@ -78,7 +78,8 @@ optional. Omit empty sections — never fill with filler.
   event never comes. A wait lives only in `after:` (slice ids that exist) or
   `blocked:`, never in prose; a wait on a slice not yet written is a `blocked:`
   whose lifting edit writes that id into `after:` and deletes the line (a refactor
-  slice's wait stays `after:`, §Refactor slices). A wait that a run's outcome
+  slice's wait stays `after:`, bar a restructure's re-measure hold, §Refactor
+  slices). A wait that a run's outcome
   decides is written into `after:` or `blocked:` by the supervisor when it merges
   that run.
 - A follow-up is a tracked row (a residual, a DEFER or a spec section), never a
@@ -140,9 +141,9 @@ subject on the default branch identifies it. How it is verified is
   side-effect registration order changes, and no asserted expected value
   changes. A defect found on the way is reported in the PR, never fixed in the
   slice; one in a protected category is recorded as a tracked follow-up before
-  the merge. A restructure may rewrite the function's control flow where a
-  test reaches it; a part no test reaches is lifted into its helper statement
-  for statement. The bar for a restructure is that no observable result, error
+  the merge. A restructure may rewrite a part's control flow only where a test
+  asserts that part's outcome (`testing-tdd.md` §Behavior-preserving changes);
+  every other part is lifted into its helper statement for statement. The bar for a restructure is that no observable result, error
   value or order of side effects (registrations, writes, awaits, random draws)
   changes.
 - **Move or interface, never both; a restructure never with either.** A move
@@ -153,11 +154,12 @@ subject on the default branch identifies it. How it is verified is
   bodies, or that does several separately nameable jobs, a restructure is
   owed: whoever sections the move writes the restructure's section in the same
   PR with the move in its `after:`, and the move's section says
-  `Carried whole: <function> → <slice id>` (else `Carried whole: none`). That
+  `Carried whole: <function> -> <slice id>` (else `Carried whole: none`). That
   restructure section is the record. Its `touches:` name the move's
   destination file and are measured again once the move has merged; until
   whoever merges the move has done that, the section carries a `blocked:` line
-  that says so, so it cannot launch on a list measured before the move. A
+  that says so (the re-measure hold), so it cannot launch on a list measured
+  before the move. A
   routine move never relocates code that writes a mutable
   binding the old file keeps, and never hands such a binding over as a copied
   value. That move, like changing an existing interface or deciding which
@@ -172,7 +174,7 @@ subject on the default branch identifies it. How it is verified is
   a constant table with an entry for every member, checked by the compiler
   where the language can. It changes no signature, no call to the function, no
   export and no owner of a mutable binding, and adds no file, trait, class,
-  registry or default arm. A reshape that needs one of those is an interface
+  registry (a collection other code adds entries to) or default arm. A reshape that needs one of those is an interface
   or ownership change. Its section names the function, the shape it leaves and
   the suites that already reach it; a line, branch or complexity count is
   never its reason. Those suites are green before it starts, so they cannot
@@ -275,7 +277,8 @@ reviewer's answers against the diff.
 **What still goes to the operator:** a change to persisted data, the schema or
 the wire format; to gameplay or anything a player sees; to the security or
 privacy posture; to a cost ceiling; or anything git cannot undo. A refactor
-slice is blocked only by an `after:` slice or by one of those.
+slice is blocked only by an `after:` slice, by one of those, or by a
+restructure's re-measure hold (§Refactor slices).
 
 **An extraction too large for one slice** runs expand → migrate → contract as
 consecutive refactor slices. The spec names the final contract slice, which

@@ -120,8 +120,9 @@ reshaped under them.
   test is re-pointed bar a pin the spec names (below), no helper gets a test
   of its own and no visibility is widened for one. The tester still runs
   first: it reads the function's parts against the tests that reach them
-  through its unchanged entry point, and adds what the characterization rule
-  and the mutation rule below earn.
+  through its unchanged entry point, shows, for each part whose control flow
+  the reshape rewrites, a test that fails against a deliberate local break of
+  that part (never committed), and adds what the characterization rule and the mutation rule below earn.
 - **The whole gate passes with every assertion as it was**, across the diff,
   not only in the suites the spec names. No module mock is added or widened: a
   mock of the destination module is the moved code not running.
