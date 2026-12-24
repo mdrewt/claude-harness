@@ -3183,17 +3183,23 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204
   the 80 ms night misses are cells the confirmation night met.
   (4) **A row the night had not walked when it was read** is read from the 80 ms night's walks of it
   and from the dry run on the same head (`dry-20261224T122251-993d6f14`), and the record names it as
-  not walked. The runner writes the whole night's record when the night ends; the scripts kept with
-  the gate files (`$MEM/gates/wr261204-z.night/z4-run.sh`, `z4.mjs`, `z4-section.mjs`,
-  `z4-check.mjs`) read it the same way, and a bound they then read as missed is raised to the
-  operator as a decision, before or after the merge.
+  not walked. The night stopped at 23:05 UTC with 26 of its 94 cell groups not walked (ten of the
+  door rows', the encounter rows' twelve and the crowd's four): the builder committed the record in
+  the worktree the night ran from, and the runner ends a run whose checkout moves. The operator did
+  not ask for the stop. The night resumes at its first unfinished cell from a checkout at `993d6f14`
+  on a quiet machine (`just net-experiment night --run-dir <dir>`), on the operator's word. Resumed
+  and ended, it is scored whole by the runner; the scripts kept with the gate files
+  (`$MEM/gates/wr261204-z.night/z4-run.sh`, `z4.mjs`, `z4-section.mjs`, `z4-check.mjs`) read that
+  record the same way, and a bound they then read as missed is raised to the operator as a
+  decision, before or after the merge.
   (5) **x2.2, x2.4 and y.5 are not rows of the one-build runner** that ruling M11 made z.4's rerun
   (the own first pixel of a tap, the send-pipeline probe, the bot's download). The record names
   them as not measured on this build; they are not read as held.
   Unchanged: what each criterion measures, the kill criterion (z.3 or z.4 read as missed: the slice
   does not merge) and the DoD's mechanism count (the PR reads 38 against "36 or fewer", for whoever
   merges).
-  **The reading** (game repo commit `07b812bb` on PR monster-realm#1088; the night at 23:00 UTC,
+  **The reading** (game repo commits `07b812bb` and `035b9652` on PR monster-realm#1088; the night at
+  23:00 UTC,
   66 of 94 cell groups ended, 8,116 walks counted): no bound z.4 names is read as missed in the
   rows walked. No comparison of the family is worse (least Holm-adjusted p 0.2256). Met as stated:
   y2.9, y2.10, y2.11 on every cell; x2.5, x2.9, x2.10, x2.12, y2.15 on the cells walked. Held to
