@@ -13,4 +13,7 @@ test or check under the legitimate-deletion rule in `standards/testing-tdd.md`
 the reason and the surviving check. A proposal against a test that gates the
 current change is executed by the **tester**, never the implementer, and the
 verifier adjudicates every deletion. Show a concrete diff. Do not change
-behavior. Part of every task's definition-of-done alongside `/review`.
+behavior. A restructure's named parts (`standards/spec-driven.md` §Refactor
+slices) are its deliverable: inline one only when it is cosmetic splitting
+(`standards/principles.md` red flags). Part of every task's
+definition-of-done alongside `/review`.

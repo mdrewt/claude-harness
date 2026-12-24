@@ -19,7 +19,11 @@ files and any "none"/"all" claim; on a graph error or empty answer, Read/Grep an
 
 Flag: correctness bugs, missing edge cases, security
 issues (injection, authz, secrets, unsafe deps), SSOT violations, premature
-abstraction / unjustified complexity, and least-surprise violations. For each
+abstraction / unjustified complexity, and least-surprise violations. Read each
+function the diff grows whole, not only its hunk, for the under-structuring red
+flags in `~/.claude/harness/standards/principles.md`; on a restructure
+(`~/.claude/harness/standards/spec-driven.md` §Refactor slices) cosmetic
+splitting is major. For each
 new helper, module or pattern, find its nearest existing sibling (search by
 name and by shape): a divergent way of doing what the code already does is a
 finding unless the diff says why (fixable under the Boy Scout bound, else a

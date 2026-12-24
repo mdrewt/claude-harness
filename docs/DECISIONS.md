@@ -403,6 +403,19 @@ function, an export or a second production file, or replaces an exhaustive match
 or trait; a section or criterion whose reason is a line, branch or complexity count; a PR-body
 sentence as the only record of a restructure owed.
 
+## The reviewer judges under-structuring as it judges over-engineering
+`standards/principles.md` gains a Tier 2 rule (a function that gains a body per feature is an
+extension point not yet named) and two red flags (a body added inline with no landing function,
+restructure or record; cosmetic splitting). The `reviewer` reads each function a diff grows whole,
+and `/simplify` treats a restructure's named parts as its deliverable. Every rule the review lenses
+carried pointed one way (premature abstraction, the third copy, no interface for one
+implementation), and a hunk read alone hides growth in place, so the lenses had no reason to flag
+accretion and `/simplify` had a reason to inline a restructure back. The game repo's own `reviewer`
+(not synced: `scripts/sync-agents.mjs`) carries the same sentence.
+Rules out: a separate structure lens agent (the `reviewer` already reads every code slice); a line,
+branch or complexity count in any of these rules; a committed corpus of seeded diffs with its own
+run (the rules are judged by a reader; a demonstration belongs in the PR that changes them).
+
 
 ## The code-index daemon's writes count as human activity only when no agent was recently at work
 The tick's human-activity probe ignores `$PROJ/.codegraph/*` while a build run is live, or when a

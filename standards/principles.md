@@ -44,6 +44,13 @@
 - **SOLID where it fits** (evolving services/libraries); skip for thin scripts. Note
   OCP can fight exhaustive enums — sometimes you *want* the compiler to flag every
   match site instead of an open extension point.
+- **A function that gains a body per feature is an extension point not yet
+  named.** The next feature's body lands in a function of its own that the
+  existing one calls; an exhaustive match stays exhaustive, each arm one call, so
+  the compiler still flags every site. One already holding several features'
+  bodies is restructured (`spec-driven.md` §Refactor slices) before more land,
+  and moving it whole is not simplifying it. Judged by reading the function,
+  never by a line or complexity count.
 - **Defensive programming at trust boundaries only** — not inside pure core code.
 - **Data-driven content** — things that vary (config, content, maps) are data, not code.
 - **Design patterns** only when the problem matches the named pattern.
@@ -72,6 +79,7 @@ Where a concern maps to a protected category, a tool enforces it; the rest is ju
 | Determinism | seedable RNG / injected clocks + determinism tests |
 | Secrets / deps | gitleaks + dependency audit in CI; SAST/SBOM per the project's threat model (`security.md`) |
 | Over-engineering / DRY / YAGNI | `/simplify` + the `reviewer` |
+| Under-structuring (a body per feature, a function moved whole) | the spec author's structure pass + the `reviewer` |
 | Incremental code health (Boy Scout) | the `reviewer` + the per-task `/review` pass, scoped to the diff's blast radius |
 | Correctness / smells | `/review` + tests + mutation reports |
 | Blast radius of shared changes | impact analysis before edit (below) |
@@ -133,3 +141,9 @@ silently desync.
   behavior without a test — when a bounded in-blast-radius fix was available (Boy
   Scout violation). Note the inverse is also a red flag: an unbounded drive-by
   cleanup that balloons the diff beyond the change at hand.
+- A feature's body added inline to a function that already holds others, where
+  the spec names neither a function for it to land in nor a restructure to wait
+  on, and the slice left no record of it as owed.
+- Cosmetic splitting: helpers that only make sense called in sequence, take most
+  of their caller's state as parameters, or exist to shorten a function rather
+  than to name what a part decides or does.
