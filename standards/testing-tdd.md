@@ -110,12 +110,18 @@ verification. Deletions are reviewable events, never silent ones.
 
 ## Behavior-preserving changes
 A refactor slice (`spec-driven.md` §Refactor slices) has no defect to fail on.
-Its proof is that the existing checks keep passing while the code moves under
-them.
-- **The red run is the seam.** A test reaches the moved behavior through its
-  destination module and fails until the move lands: an existing test
-  re-pointed there, or one the tester adds. A test that only asserts the
-  symbol exists proves nothing.
+Its proof is that the existing checks keep passing while the code moves or is
+reshaped under them.
+- **For a move or an interface change, the red run is the seam.** A test
+  reaches the moved behavior through its destination module and fails until
+  the move lands: an existing test re-pointed there, or one the tester adds. A
+  test that only asserts the symbol exists proves nothing.
+- **A restructure has no seam and none is invented.** Nothing moves, so no
+  test is re-pointed bar a pin the spec names (below), no helper gets a test
+  of its own and no visibility is widened for one. The tester still runs
+  first: it reads the function's parts against the tests that reach them
+  through its unchanged entry point, and adds what the characterization rule
+  and the mutation rule below earn.
 - **The whole gate passes with every assertion as it was**, across the diff,
   not only in the suites the spec names. No module mock is added or widened: a
   mock of the destination module is the moved code not running.
@@ -124,20 +130,29 @@ them.
   comment still naming the moved code's old home is corrected, never left
   for a follow-up). A test file may be renamed whole; test bodies are not
   cut from one file into another in the same change.
-- **A pin** is a check that names the moved code by where it lives: it reads
+- **A pin** is a check that names the moved or reshaped code by where it lives: it reads
   the source file as text, or keys on its path. Pins fall under §Deleting a
   check. One that is the only protection of a protected behavior is replaced
   by an executing test first, or, where no executing test can carry it yet,
   re-pointed with its assertions unchanged. Any other is deleted with its
   reason and named survivor. None is left reading the old location.
-- **Characterization only where a check is earned.** Moved behavior in a
-  protected category that no test reaches at any level gets the tester's
-  characterization tests before the first production edit. Each is watched
-  failing once against a deliberate local break that is never committed, then
-  committed green. Other untested moved code is proved by the type checker
-  and the named suites.
+- **Characterization only where a check is earned.** Moved or reshaped
+  behavior in a protected category that no test reaches at any level gets the
+  tester's characterization tests before the first production edit. Each is
+  watched failing once against a deliberate local break that is never
+  committed, then committed green. Other untested moved code, and reshaped code
+  lifted statement for statement, is proved by the type checker and the named
+  suites.
 - **A move of test scaffolding** (helpers, fixtures) is the tester's edit end
   to end; its proof is the affected suites passing with assertions unedited.
+- **Where a project's gate fails on a surviving mutant in the lines a diff
+  changes,** a restructure puts its whole function in that diff, so the
+  function's old survivors become the slice's to settle, with any its new
+  helpers add. Each is killed by a tester's test through the unchanged entry
+  point that also passes at the slice's base, or excluded under the project's
+  own rule for exclusions. To have them before the first production edit,
+  mutate the function or its file alone with the project's mutation tool: a
+  diff-scoped run sees no diff at the base and measures nothing.
 
 ## The pyramid and techniques
 Many fast unit tests (pure logic, contracts) · fewer integration tests · few

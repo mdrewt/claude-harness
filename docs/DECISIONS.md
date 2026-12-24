@@ -374,6 +374,25 @@ code out of `main.ts`: plans are sectioned in file order. A later plan's indepen
 interleaved ahead of its turn only when the work it would unblock is blocked and the loop has
 nothing else to launch (operator).
 
+## A function is reshaped in a restructure slice, never inside a move
+A restructure is a refactor kind of its own (`standards/spec-driven.md` §Refactor slices): it
+reshapes one named function inside its file, its parts becoming named functions under the dispatch
+or order it keeps, and changes nothing a caller can observe. A move that relocates whole a function
+holding several features' bodies, or doing several separately nameable jobs, is sectioned together
+with the restructure it leaves owed.
+A handler that holds every feature's body is re-read whole by each build and review that touches
+it, and each new feature's review has to cover the old ones. There was no kind for reshaping one.
+Monster-realm's st-36 moved the client's command `dispatch` whole (361 lines, arms of up to 33) and
+no section followed; feature slices add bodies to handlers in place (the debug `snapshot` went from
+83 to 179 lines in five slices); and st-43, a reshape inside one function, had to be sectioned as
+an interface change.
+Rules out: reshaping inside a move; a new `type:` token or commit type for it (no tool would read
+it: `tier:` already carries its routing, it is scheduled and audited as the other kinds are, and
+its section's first sentence names it); a restructure that changes a signature, a call to the
+function, an export or a second production file, or replaces an exhaustive match with a registry
+or trait; a section or criterion whose reason is a line, branch or complexity count; a PR-body
+sentence as the only record of a restructure owed.
+
 
 ## The code-index daemon's writes count as human activity only when no agent was recently at work
 The tick's human-activity probe ignores `$PROJ/.codegraph/*` while a build run is live, or when a

@@ -1,7 +1,7 @@
 # Structure — open refactor slices
 
-The standing backlog of structural work on the game repo: moves, extractions and interface
-changes that leave behaviour unchanged, and the design slices that decide how. Every section is
+The standing backlog of structural work on the game repo: moves, extractions, restructures and
+interface changes that leave behaviour unchanged, and the design slices that decide how. Every section is
 a `type: refactor`, `type: design` or `type: docs` slice bound by `standards/spec-driven.md` §Refactor slices,
 in build order. This file is standing: it is never
 deleted and never counts toward a playtest gate, and an empty `## Slices` means nothing is open.
@@ -22,18 +22,28 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   whatever its type, that no later revert undoes. A built section is deleted by the next
   doc-only PR that edits this file. Ids are never reused.
 - **Section shape:** heading `### st-<n> — <title>`; then the lines
-  `type: refactor · tier: routine` (a move), `type: refactor · tier: hard` (an interface or
-  ownership change) `type: design · tier: hard` or `type: docs · tier: routine`, each ending
+  `type: refactor · tier: routine` (a move or a restructure of size S),
+  `type: refactor · tier: hard` (an interface or ownership change, a move of code that writes
+  state its old file keeps, or size M or L),
+  `type: design · tier: hard` or `type: docs · tier: routine`, each ending
   `· size: S|M|L` (`standards/spec-driven.md`; a refactor always takes its spec'd tier), `touches:`, `after: [...]`, and `blocked: <reason>` while an operator
-  decision is open; then what moves (exported symbols, never line numbers), each pin with its
+  decision is open; then what moves, or which function is reshaped and the shape it leaves
+  (symbols, never line numbers), a move's `Carried whole:` line, each pin with its
   disposition, the tests that already cover the moved behaviour, and id-led `SHALL` criteria
   whose checks are test-runner invocations (a `type: docs` section moves no code: its criteria
   are checked by reading, per `standards/spec-driven.md`).
 - **`touches:`** names the source and destination files literally and test families as globs
   with a literal directory prefix (`client/src/main.*.test.ts`), never a bare directory. An
   extraction sectioned from a plan file also lists that plan file and `ARCHITECTURE.md`, and its
-  confirm-at-merge line includes "its plan line is gone". A new section takes the id one above
-  the highest `st-<n>` in this file or in a game-repo subject.
+  confirm-at-merge line includes "its plan line is gone". A move whose `Carried whole:` line
+  names a restructure has, in its confirm-at-merge line, "`st-<m>` is open with this slice in
+  `after:`, and `carried:` in the PR names no other function"; whoever merges the move
+  re-measures `st-<m>`'s `touches:` in a doc-only PR before `st-<m>` launches. The two are
+  sectioned in one PR, and the restructure does not count toward its three. A restructure names
+  its one production file (one sectioned from a plan row also lists that plan file, with "its
+  plan line is gone"), and its confirm-at-merge line states the shape it leaves
+  (`standards/spec-driven.md`). A new section takes the id one above the highest `st-<n>` in
+  this file or in a game-repo subject.
 - **Design before dependence.** A slice that depends on an internal-design choice nobody has
   recorded lists, in `after:`, the `type: design` slice that makes it. The loop builds that
   slice itself. `blocked:` is only for the operator decisions `standards/spec-driven.md`
