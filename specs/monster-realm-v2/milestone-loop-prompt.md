@@ -70,7 +70,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      existing function that already holds other features' bodies inline, read the function whole
      and the subjects of the commits that built it (`git log -s --format=%s
      -L<start>,<end>:<file>`, the span from the code graph; a function a move carried shows only
-     that move: continue with `-L:<function>:<the file it left>` from the move's parent commit).
+     that move: run it again at the move's parent commit, with the span the function had in the
+     file it left).
      Where two or more slices of this milestone would add to it, or two or more earlier slices
      each added a body to it, a `type: refactor` slice that restructures it
      (`standards/spec-driven.md` §Refactor slices) comes before them (after the one-file rule's
@@ -151,8 +152,9 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
    loses, never on the slice count. These cuts are never accepted: a criterion protecting
    security, privacy, data integrity or determinism without cited coverage by another criterion;
    a cut that leaves an `after:`, a journey criterion or a residual criterion dangling; and a
-   restructure the structure pass put before the slices that extend its function, cut or merged
-   into one of them while its trigger still holds.
+   restructure the structure pass put before the slices that extend its function, or one a
+   move's `Carried whole:` line names, cut or merged into another slice while its trigger still
+   holds.
    Accept a cut, or reject it with a reason: the rejected cuts go together to one fresh `judge`
    (`.claude/agents/judge.md`), rubric: is the named loss real, does any cited coverage hold, is
    an uncovered loss worth its cost, and does the cut pass the refusals. Its verdict binds.
