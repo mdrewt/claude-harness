@@ -15,47 +15,112 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-168 — the schema evals refuse a consolidation marker whose consolidation has already merged (rv-20261222t0001z cluster 1; from wr261204-r NOTEED9AA4)
-`touches: evals/battle-schema-snapshot.eval.mjs, evals/spacetime-type-snapshot.eval.mjs, ARCHITECTURE.md`
-`after:` — · source: wr261204-r · residual: R-wr261204-r-NOTEED9AA4
-`category: data-integrity · severity: MED`
+### rb-171 — a standing player's turns and bumps no longer keep it "moving" to other players (rv-20261224t0428z cluster 2; from wr261204-x NOTEC8C6B3)
+`touches: server-module/src/schema.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/pvp.rs, server-module/src/pvp_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/economy_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/npc_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/world_binding_tests.rs, evals/baselines/table-schemas.json, client/src/module_bindings/**, ARCHITECTURE.md`
+`after:` — · source: wr261204-x · residual: R-wr261204-x-NOTEC8C6B3
+`category: gameplay · severity: MED`
 
-type: feature · tier: routine · size: S
-closes: R-wr261204-r-NOTEED9AA4
+type: feature · tier: hard · size: L
+closes: R-wr261204-x-NOTEC8C6B3
 
-Measured at `c16a1d41`:
+Measured at `0dd7ec3c`:
 
-- `DECLARED_CONSOLIDATIONS` (`evals/battle-schema-snapshot.eval.mjs:247`) lists `lpw-32` (#903) and
-  `wr261204-r` (#957), and nothing ever drops an id from it.
-- `consolidationOf` (`evals/battle-schema-snapshot.eval.mjs:257-260`) returns the marker whenever it
-  is declared and differs from the merge-base copy's marker. Once a consolidation merges, the next
-  schema change drops the key, so master's copy no longer holds it. A later branch that writes
-  `consolidation: 'lpw-32'` back into a baseline then skips the append-only comparison again, and
-  can drop or reorder a column unchecked.
-- `mergeBaseViolations` (`evals/battle-schema-snapshot.eval.mjs:266`) already reads the merge-base
-  baseline through `prevBaseline` (`evals/battle-schema-snapshot.eval.mjs:297`).
-  `evals/spacetime-type-snapshot.eval.mjs:16-17` imports `consolidationOf` and calls it at
-  `evals/spacetime-type-snapshot.eval.mjs:298`, so both evals change together.
-- The eval's own checks live in `selfTeeth` (`evals/battle-schema-snapshot.eval.mjs:311`), with
-  fixtures marked `lpw-32` (`evals/battle-schema-snapshot.eval.mjs:469-470`).
-- The rule is stated at `ARCHITECTURE.md:1329-1333`.
-- The `manual_migration` skip (`evals/battle-schema-snapshot.eval.mjs:214`) is a per-table note a
-  migration slice writes on purpose. The row names it but proposes no change to it, so it is out of
-  this cluster.
+- The exploit is now live. `MOVE_APPLY` is `Accept` (`game-core/src/world.rs:404`, flipped by #1000).
+  The build note says the exploit is unreachable under `Tick`.
+- A turn, a bump or an in-place jump takes a chained slot (`next_slot`,
+  `game-core/src/world.rs:474-483`; `TURN_MS` 150 and `EFFECT_LEAD_MS` 150 at
+  `game-core/src/world.rs:260-278`; a bump lasts a step, `STEP_MS` 200 at `game-core/src/world.rs:14`). `Standing::is_moving` is true while the
+  latest slot starts more than `EFFECT_LEAD_MS` ahead (`server-module/src/guards.rs:282-284`), whatever
+  that slot's kind. So a player who turns every 150 ms stays "moving" on one tile. The red-team PoC
+  in the wr261204-x build note: 200 of 200 probes refused over 30 s.
+- The other-player gates that read it: `either_is_moving` (`server-module/src/guards.rs:350-354`)
+  refuses a PvP challenge (`server-module/src/pvp.rs:525-528`) and a trade session
+  (`server-module/src/trading_session.rs:977-979`) with `"moving"`. Both check that *before* range
+  (`server-module/src/pvp.rs:529`, `server-module/src/trading_session.rs:980`), so a caller at any distance learns the target is mid-walk.
+  `conversation_is_live` keeps a moving owner's NPC conversation at any distance and in any zone
+  (`server-module/src/movement.rs:1937`), which pins the NPC.
+- **The fix needs a schema change.** `MoveIntent` keeps only the latest slot's kind (`prev_kind`) and
+  the start of the slot before it (`prev_slot_start_ms`) (`server-module/src/schema.rs:150-155`).
+  `TOO_EARLY_MS` (`game-core/src/world.rs:274`, two steps and a turn) admits a step, turn, turn
+  chain, which leaves the same fields as turn, turn, turn: a step two slots back is invisible. A rule
+  built on today's fields either keeps the spammer moving or calls an unarrived walker standing. A
+  tail-appended `MoveIntent` column fixes it, for example the end of the latest slot that changed the
+  tile. Every `MoveIntent { … }` literal then gains the field: 15 server files (`git grep -c` at
+  `0dd7ec3c`), listed in `touches:`. `prev_kind = Jump` also marks a warp arrival
+  (`server-module/src/schema.rs:153-154`), so an in-place jump needs the same treatment.
+- `is_moving`'s callers are `either_is_moving` (`server-module/src/guards.rs:354`),
+  `conversation_is_live` (`server-module/src/movement.rs:1937`) and `standing_for_reach`
+  (`server-module/src/guards.rs:337`), by CodeGraph callers and `git grep` alike. `standing_for_reach`
+  gates only the caller's own reach (`economy.rs:139`, `npc.rs:401,533`, `raising.rs:315`). The fix
+  should leave it alone: a new predicate for other players' actions, not a change to `is_moving`.
+- Design text to amend with it: `ARCHITECTURE.md:434-436` (in the slice). The supervisor amends the
+  harness texts: `movement-design.md` §4 rule 13 (moving before range, blind to the move's kind) and
+  the built criterion wr261204-x.16 (`harness:specs/monster-realm-v2/M-weekly-review-2026-12-04.spec.md:1284`).
 
 Criteria:
+- **C2.1** WHEN a player's slots since its last tile change are turns, bumps or in-place jumps only
+  and the slot that changed its tile has ended, THE SYSTEM SHALL treat it as standing for every other player's action: a PvP challenge
+  or a trade session aimed at it is not refused as `"moving"`, a caller out of range of the target's
+  published tile by more than a walk's maximum lead is refused on range before anything else, and its NPC conversation is judged by zone and talk range. A step that
+  has not reached its tile still makes it moving. Tests, one per clause:
+  - `pvp_tests.rs` and `trading_session_tests.rs`: the target sends a turn every 150 ms under
+    `Accept`, and a challenge or session from an in-range caller opens.
+  - `pvp_tests.rs` and `trading_session_tests.rs`: a moving target further away than the maximum
+    lead is refused `ERR_OUT_OF_RANGE`, never `"moving"`.
+  - `movement_tests.rs`: the tick ends the conversation of an owner who turns every 150 ms in
+    another zone.
+  - `guards_tests.rs`: a step, turn, turn chain whose step has not reached its tile still reads as
+    moving, so the fix does not reopen what the guard is there to stop. The caller's own reach gate's
+    `_x16` tests stay green unchanged.
 
-- **C1.1:** WHEN a working baseline's `consolidation` marker names an id that the merge-base copy
-  of the eval's `DECLARED_CONSOLIDATIONS` already lists, THE SYSTEM SHALL run the merge-base
-  comparison as for an unmarked baseline and report the marker as spent, in both schema evals. A
-  marker that this branch newly adds to the list SHALL still skip the comparison.
+Tests: `cargo test -p monster-realm-module` over `guards_tests`, `pvp_tests`,
+`trading_session_tests`, `movement_tests`. Lenses: `reducer-security-auditor`, `desync-guard`
+(server-only guard; no game-core rule changes; a schema change, so the schema snapshot evals run).
 
-Tests:
+At merge (supervisor, harness side): amend `movement-design.md` §4 rule 13 and built criterion wr261204-x.16 (`M-weekly-review-2026-12-04.spec.md`) to the other-player predicate this slice adds; the caller's own reach gate (`standing_for_reach`) keeps rule 13 as written.
 
-- `evals/battle-schema-snapshot.eval.mjs` `selfTeeth`: a baseline marked `lpw-32` against a
-  merge-base whose list already holds `lpw-32` reports the dropped column and the spent marker. A
-  marker added to the list on the branch still skips the comparison. The existing `lpw-32` fixtures
-  are reworded to an id the merge-base list does not hold. `just eval` stays green on master.
+### rb-170 — server comments and lifecycle text that misstate what a row holds or when it is deleted (rv-20261224t0428z cluster 1; from wr261204-b NOTE51D1BF)
+`touches: server-module/src/schema.rs, server-module/src/privacy.rs, server-module/src/accounts_tests.rs`
+`after:` — · source: wr261204-b · residual: R-wr261204-b-NOTE51D1BF
+`category: security-privacy · severity: LOW`
+
+type: feature · tier: routine · size: S
+closes: R-wr261204-b-NOTE51D1BF, R-wr261211-c-SCHEMATEXT, R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT
+
+Measured at `0dd7ec3c`:
+
+- `player_dialogue_state`'s doc says "PRIVATE per-player dialogue state: flags + done-quest history"
+  (`server-module/src/schema.rs:980`). Its lifecycle basis says "owned single-player NPC dialogue
+  progress" (`server-module/src/schema.rs:2302`). Neither names the server's own records kept in
+  `flags`: `sys:starter_claimed` (`server-module/src/npc.rs:622`) and `sys:name:`
+  (`server-module/src/npc.rs:664`).
+- `world_account`'s lifecycle basis says "the identity's own unbind and the owner's drop delete it
+  too" (`server-module/src/schema.rs:2452`). The drop keeps a character owner's row
+  (`server-module/src/world_binding.rs:741-746`). The `world_allowlist` table comment
+  (`server-module/src/schema.rs:2221-2225`) omits the drop's `delist_account_of` and the re-check's
+  handle replace.
+- `request_data_export`'s doc (`server-module/src/privacy.rs:1810-1812`) and the cap block comment
+  (`server-module/src/privacy.rs:2007-2009`) say the no-wallet tier sheds join-only sybils. A join
+  grants the starter kit's currency through `grant_currency`, which creates the wallet row
+  (`server-module/src/onboarding.rs:52-61`, as the last review measured).
+- The only test that reads a lifecycle `basis` checks that it is not empty
+  (`server-module/src/accounts_tests.rs:1097`), so rewording a basis breaks no pin. The manifest's tests
+  live in `server-module/src/accounts_tests.rs`. `lifecycle_tests.rs` covers the connection lifecycle. `docs/DECISIONS.md:3591`
+  already states the drop's character-owner exception correctly and needs no edit.
+
+Criteria:
+- **C1.1** WHEN a reader opens the `player_dialogue_state` lifecycle basis or table doc, THE SYSTEM SHALL state that `flags` also
+  holds the server's own records (the starter marker and the kept profile name).
+  Test: an `accounts_tests.rs` case reads the `DATA_LIFECYCLE_MANIFEST` entry and requires the basis
+  to name both `sys:` records.
+- **C1.2** WHEN a reader opens the `world_account` lifecycle basis or the `world_allowlist` comment,
+  THE SYSTEM SHALL state that the owner's drop keeps a character owner's row, and SHALL name the drop's delist and the re-check's handle
+  replace. Test: an `accounts_tests.rs` case reads the `world_account` manifest entry and refuses a basis that
+  says the drop deletes the row without the character-owner exception.
+- **C1.3** WHEN a reader opens the `request_data_export` doc or the export cap comment, THE SYSTEM
+  SHALL NOT say that the no-wallet
+  tier sheds join-only callers. Test: comment-only; the slice's review and `mr-comment-scan`.
+Tests: `cargo test -p monster-realm-module accounts_tests` (C1.1, C1.2); C1.3 is comment-only.
 
 ### rb-165 — the release and CI checks look at what they claim to (rv-20261213t1116z cluster 2; from lpw-37 NOTE06009C)
 `touches: justfile, justfile.test.mjs, evals/client-surface-privacy.eval.mjs, ARCHITECTURE.md, docs/local-play.md`
