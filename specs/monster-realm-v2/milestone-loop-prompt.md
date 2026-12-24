@@ -76,7 +76,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      each added a body to it, a `type: refactor` slice that restructures it
      (`standards/spec-driven.md` §Refactor slices) comes before them (after the one-file rule's
      move when that rule also applies, with that move in its `after:`), and those slices list it
-     in `after:`. Otherwise the slice's section
+     in `after:`. It is a slice of this spec, not one of the three `structure.spec.md` sections
+     below. Otherwise the slice's section
      says where the new body lands: a named function the existing one calls. `touches:` width,
      test edits and budget are never a reason to skip the restructure.
    - A slice that depends on an internal-design choice nobody has recorded (state ownership, a
