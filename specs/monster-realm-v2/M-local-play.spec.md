@@ -890,6 +890,19 @@ after: [lpw-46]
 - **lpw-47.3:** WHEN the optimization headroom is assessed, THE SYSTEM SHALL name, per shell, the concrete changes an optimization and refactor pass could make (code moved to Rust under Tauri or to native modules under Electron, packaging and runtime trimming, render-path changes) with the expected direction and rough size of each gain and the evidence for it, and the WSL GPU finding with its cause and fix or why none exists.
 - DoD: the section; `just ci` green (doc-only).
 
+Build note (lpw-47): The part docs/local-play.md 'The comparison questioned' holds five tables
+generated from scripts/shell-compare/results (windows.jsonl, sizes-windows.jsonl, judged.json)
+through the kit's own cells(), measuredScores(), totals() and ratioScore(). The ledger's two CHECK
+lines rebuild them and compare them with the part; no just recipe runs that comparison, so the
+part's tables are checked at merge and not afterwards. The recorded rows they derive from are fixed
+files.
+
+Build note (lpw-47): The part names eleven measurements that only a new run can settle (its table
+'What only a new measurement can settle'), each the operator's to authorize on monster-realm#1081:
+none was made, by the operator's instruction. The cheapest is glxinfo -B under WSL on the virtual
+display and on WSLg's display, which would say why the Linux rows drew in software; this system
+holds /dev/dxg, WSL's Direct3D 12 libraries and a Mesa with the d3d12 driver.
+
 ### lpw-12 — the shell starts a bundled host behind a host gate
 
 type: feature · tier: hard
