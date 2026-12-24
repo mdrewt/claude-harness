@@ -142,8 +142,9 @@ subject on the default branch identifies it. How it is verified is
   slice; one in a protected category is recorded as a tracked follow-up before
   the merge. A restructure may rewrite the function's control flow where a
   test reaches it; a part no test reaches is lifted into its helper statement
-  for statement. For it the bar is that no observable result, error value or
-  order of side effects (registrations, writes, awaits, random draws) changes.
+  for statement. The bar for a restructure is that no observable result, error
+  value or order of side effects (registrations, writes, awaits, random draws)
+  changes.
 - **Move or interface, never both; a restructure never with either.** A move
   relocates existing code to a named module and deletes it from the old one. A
   moved body changes only in how it reaches its former same-file neighbours: an
@@ -153,9 +154,11 @@ subject on the default branch identifies it. How it is verified is
   owed: whoever sections the move writes the restructure's section in the same
   PR with the move in its `after:`, and the move's section says
   `Carried whole: <function> → <slice id>` (else `Carried whole: none`). That
-  restructure section is the record; its `touches:` name the move's
-  destination file and are re-measured by whoever merges the move, before the
-  restructure launches. A routine move never relocates code that writes a mutable
+  restructure section is the record. Its `touches:` name the move's
+  destination file and are measured again once the move has merged; until
+  whoever merges the move has done that, the section carries a `blocked:` line
+  that says so, so it cannot launch on a list measured before the move. A
+  routine move never relocates code that writes a mutable
   binding the old file keeps, and never hands such a binding over as a copied
   value. That move, like changing an existing interface or deciding which
   module owns shared mutable state, is a `tier: hard` slice whose spec records

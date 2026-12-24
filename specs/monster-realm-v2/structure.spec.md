@@ -29,20 +29,23 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `· size: S|M|L` (`standards/spec-driven.md`; a refactor always takes its spec'd tier), `touches:`, `after: [...]`, and `blocked: <reason>` while an operator
   decision is open; then what moves, or which function is reshaped and the shape it leaves
   (symbols, never line numbers), a move's `Carried whole:` line, each pin with its
-  disposition, the tests that already cover the moved behaviour, and id-led `SHALL` criteria
+  disposition, the tests that already cover the moved or reshaped behaviour, and id-led `SHALL` criteria
   whose checks are test-runner invocations (a `type: docs` section moves no code: its criteria
   are checked by reading, per `standards/spec-driven.md`).
 - **`touches:`** names the source and destination files literally and test families as globs
   with a literal directory prefix (`client/src/main.*.test.ts`), never a bare directory. An
   extraction sectioned from a plan file also lists that plan file and `ARCHITECTURE.md`, and its
-  confirm-at-merge line includes "its plan line is gone". A move whose `Carried whole:` line
-  names a restructure has, in its confirm-at-merge line, "`st-<m>` is open with this slice in
-  `after:`, and `carried:` in the PR names no other function"; whoever merges the move
-  re-measures `st-<m>`'s `touches:` in a doc-only PR before `st-<m>` launches. The two are
-  sectioned in one PR, and the restructure does not count toward its three. A restructure names
-  its one production file (one sectioned from a plan row also lists that plan file, with "its
-  plan line is gone"), and its confirm-at-merge line states the shape it leaves
-  (`standards/spec-driven.md`). A new section takes the id one above the highest `st-<n>` in
+  confirm-at-merge line includes "its plan line is gone". A move `st-<n>` whose `Carried whole:`
+  line names a restructure `st-<m>` is sectioned in the same PR as `st-<m>`, which does not
+  count toward that PR's three sections. The move's confirm-at-merge line includes "`st-<m>` is open
+  with this slice in `after:`". `st-<m>` carries `blocked: its touches are re-measured once
+  st-<n> has merged (by whoever merges st-<n>, in the doc-only PR that follows; retired with
+  st-<n> if st-<n> is)`, and that PR deletes the line. A `carried:` row in the move's PR that
+  names another function does not hold the merge: whoever merges sections that function the
+  same way or declines it with the reason. A restructure's `touches:` name its one production
+  file and no test family (`standards/spec-driven.md` lists what else; one sectioned from a
+  plan row also lists that plan file, with "its plan line is gone"), and its confirm-at-merge
+  line states the shape it leaves. A new section takes the id one above the highest `st-<n>` in
   this file or in a game-repo subject.
 - **Design before dependence.** A slice that depends on an internal-design choice nobody has
   recorded lists, in `after:`, the `type: design` slice that makes it. The loop builds that

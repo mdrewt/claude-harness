@@ -78,8 +78,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      `type: refactor · tier: hard` (an interface or ownership change, a move of code that writes
      state its old file keeps, or size M or L) beside `touches:`. A move's section carries
      `Carried whole:` (that standard); a restructure it names is sectioned in this PR (it does
-     not count toward the three-section limit below), and its `touches:` are re-measured when
-     the move merges.
+     not count toward the three-section limit below) with the `blocked:` line that standard
+     asks for, lifted when its `touches:` are re-measured after the move merges.
    - For every slice that moves or restructures code, grep for the pins: tests that read the
      moved or reshaped source as text and assert on its lines (`readFileSync`, `include_str!`),
      `.cargo/mutants.toml` entries naming a moved or restructured function, or keyed by a line
@@ -89,7 +89,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      slice without the file name (`:\\d+:<col>: replace … in <function>`).
    - A refactor slice's `touches:` names its source and destination files literally and test
      families as globs with a literal directory prefix (`client/src/main.*.test.ts`), never a
-     bare directory, which hides what the slice needs.
+     bare directory, which hides what the slice needs. A restructure's list is the narrower one
+     that standard gives.
    - Before a slice adds a test or e2e helper, grep for its name; if two definitions exist, the
      slice imports or extends the shared util (`client/test-util/`, `client/e2e/controls.ts`).
    - For each mechanism a slice introduces (an overlay, a reducer guard, a converter, an error
