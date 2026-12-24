@@ -54,12 +54,11 @@
    "rows": [
     "R-wr261204-b-NOTE51D1BF",
     "R-wr261211-c-SCHEMATEXT",
-    "R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT",
-    "R-st-15-NOTECC1004"
+    "R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT"
    ],
    "severity": "LOW",
    "proposed_slice_tier": "routine",
-   "rationale": "four server-module comments and lifecycle basis strings describe privacy and deletion behaviour the code no longer has; one comment-and-manifest slice fixes all four"
+   "rationale": "three server-module comments and lifecycle basis strings describe privacy and deletion behaviour the code no longer has; one comment-and-manifest slice fixes all three"
   },
   {
    "id": 2,
@@ -69,7 +68,7 @@
    ],
    "severity": "MED",
    "proposed_slice_tier": "hard",
-   "rationale": "since #1000 (MOVE_APPLY=Accept) a turn every 150 ms refuses every challenge and trade aimed at the player, pins its NPC, and leaks 'moving' before range"
+   "rationale": "since #1000 (MOVE_APPLY=Accept) a turn every 150 ms refuses every challenge and trade aimed at the player, pins its NPC, and leaks 'moving' before range; the fix needs a tail-appended MoveIntent column"
   }
  ]
 }
