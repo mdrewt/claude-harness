@@ -1,0 +1,74 @@
+{
+ "reviewed_at": "2026-12-24T04:38:40Z",
+ "verdicts": {
+  "R-ci-fix-20261002T0501Z-E2EARTIFACTS": "STILL-REAL",
+  "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+  "R-close-M-test-pruning-X7": "STILL-REAL",
+  "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+  "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+  "R-gp-2-NOTE025DE2": "STILL-REAL",
+  "R-lpw-43-NOTE741038": "STILL-REAL",
+  "R-lpw-24-NOTE4F1CBB": "STILL-REAL",
+  "R-lpw-36-NOTE8B3F8A": "STILL-REAL",
+  "R-lpw-37-NOTEA129E8": "STILL-REAL",
+  "R-st-26-NOTE55ECFA": "STILL-REAL",
+  "R-wr261204-b-NOTE51D1BF": "STILL-REAL",
+  "R-wr261204-o-NOTE7D4D09": "STILL-REAL",
+  "R-wr261204-s-NOTEC1B393": "STILL-REAL",
+  "R-wr261204-u-NOTE60C430": "STILL-REAL",
+  "R-wr261204-u-NOTE770B7E": "STILL-REAL",
+  "R-wr261204-u-NOTE996510": "STILL-REAL",
+  "R-wr261204-t-NOTE76FF07": "STILL-REAL",
+  "R-wr261204-v-NOTE9B1832": "STILL-REAL",
+  "R-wr261204-x-NOTE740EC5": "STILL-REAL",
+  "R-wr261204-x-NOTEC8C6B3": "STILL-REAL",
+  "R-wr261211-c-DROPDELIST": "STILL-REAL",
+  "R-wr261211-c-GUESTCLAIM": "STILL-REAL",
+  "R-wr261211-c-OPENSEED": "STILL-REAL",
+  "R-wr261211-c-PREJOINUNBIND": "STILL-REAL",
+  "R-wr261211-c-PRIVACYEXIT": "FIXED",
+  "R-wr261211-c-REKEYFIRST": "STILL-REAL",
+  "R-wr261211-c-SCHEMATEXT": "STILL-REAL",
+  "R-wr261204-y1-wr261204-y1.7": "STILL-REAL",
+  "R-wr261204-x2-NOTEDBF88D": "STILL-REAL",
+  "R-wr261204-x2-NOTE0A8548": "STILL-REAL",
+  "R-wr261204-x2-NOTE152D2C": "STILL-REAL",
+  "R-wr261211-b-NOTE8D14E1": "STILL-REAL",
+  "R-wr261204-y-NOTE96C074": "STILL-REAL",
+  "R-wr261204-y-NOTEF7E1BF": "STILL-REAL",
+  "R-ci-fix-20261212T0203-flake-grade-timeout": "FIXED",
+  "R-st-40-CI-client": "FIXED",
+  "R-wr261211-d-NOTE48ABDA": "STILL-REAL",
+  "R-wr261211-d-NOTEDB30DB": "STILL-REAL",
+  "R-wr261211-d-NOTEE6D4D6": "OBSOLETE",
+  "R-ts-6b-3-NOTE772D93": "STILL-REAL",
+  "R-ts-6b-3-NOTEF70629": "FIXED",
+  "R-wr261204-y14-NOTE864847": "STILL-REAL",
+  "R-wr261204-y14-NOTEF5FB6C": "STILL-REAL",
+  "R-st-46-ci-flake": "STILL-REAL"
+ },
+ "clusters": [
+  {
+   "id": 1,
+   "title": "server comments and lifecycle text that misstate what a row holds or when it is deleted",
+   "rows": [
+    "R-wr261204-b-NOTE51D1BF",
+    "R-wr261211-c-SCHEMATEXT",
+    "R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT"
+   ],
+   "severity": "LOW",
+   "proposed_slice_tier": "routine",
+   "rationale": "three server-module comments and lifecycle basis strings describe privacy and deletion behaviour the code no longer has; one comment-and-manifest slice fixes all three"
+  },
+  {
+   "id": 2,
+   "title": "a standing player's turns and bumps no longer keep it \"moving\" to other players",
+   "rows": [
+    "R-wr261204-x-NOTEC8C6B3"
+   ],
+   "severity": "MED",
+   "proposed_slice_tier": "hard",
+   "rationale": "since #1000 (MOVE_APPLY=Accept) a turn every 150 ms refuses every challenge and trade aimed at the player, pins its NPC, and leaks 'moving' before range; the fix needs a tail-appended MoveIntent column"
+  }
+ ]
+}
