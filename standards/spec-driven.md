@@ -81,7 +81,11 @@ optional. Omit empty sections — never fill with filler.
   decides is written into `after:` or `blocked:` by the supervisor when it merges
   that run.
 - A follow-up is a tracked row (a residual, a DEFER or a spec section), never a
-  sentence in a PR body, a commit message or a note.
+  sentence in a PR body, a commit message or a note. The one note that is acted
+  on as filed is a build's `structure:` note on a function that holds several
+  features' bodies or does several separately nameable jobs, which the slice
+  added to or moved whole: whoever merges the slice sections it in the
+  project's structural backlog or declines it.
 - Changing intent means changing the spec first, then regenerating code. Changing
   the plan does not (§Adapting the plan during a build).
 

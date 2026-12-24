@@ -103,7 +103,15 @@ a security or privacy boundary, or the operator hold (the finding names what cov
 once it is gone). An addition names any line it supersedes, for the PR that implements it to
 delete. If the
 `plan-delta:` lines read as scope growth or dropped requirements rather than improvements, say so
-and propose tightening `standards/spec-driven.md` §Adapting the plan.
+and propose tightening `standards/spec-driven.md` §Adapting the plan. Read the week's `structure:`
+notes (`mr-gates notes list --json`: rows whose `at` is in the week and whose `text` starts
+`structure:`) beside how each was answered (a `structure.spec.md` section, or a `structure-note:`
+line in a harness PR body or handoff entry). Where a diff this run already read shows a handler
+that gained a feature's body with no note, in a slice whose section neither waits on a restructure
+nor says where the body lands, name it in the report beside the loop figures (Phase 4 item 6) and
+file, or comment on, one non-blocking `$MEM/mr-ask-drew --repo mdrewt/claude-harness` issue as
+evidence for harness DECISIONS "Structural work is not ranked by a tool" (its revisit line). Say
+which slices' diffs were read for it: not read is reported as not read, never as none found.
 
 ## Phase 3 — Enter findings into the registry, then schedule them
 

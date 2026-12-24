@@ -373,6 +373,16 @@ Revisited 2026-12-11 (monster-realm#980), when three plans listed extractions an
 code out of `main.ts`: plans are sectioned in file order. A later plan's independent line is
 interleaved ahead of its turn only when the work it would unblock is blocked and the loop has
 nothing else to launch (operator).
+Function-shape work enters the same way, by a reader: a spec author's structure pass, the
+restructure sectioned with a move, or a build's `structure:` note that the supervisor sections or
+declines when the slice merges, after reading the function whole. A list of large or branchy
+functions needs a cutoff or a sort key, and that figure then chooses the work. Revisit when the
+weekly review has named, in weeks spanning two milestone closes of ten or more slices each, handlers
+that gained a feature's body with no note and no answer in the slice's spec section: a run that
+names one files, or comments on, one harness `mr-ask-drew` issue, where the operator decides.
+Rules out: a function-size or complexity census while that gap is unshown; rows ordered or cut by
+a figure; a function-size or complexity threshold in rule text, or a linter rule switched on to
+enforce one; a ratchet; a structural residual category.
 
 
 ## The code-index daemon's writes count as human activity only when no agent was recently at work
