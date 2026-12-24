@@ -399,7 +399,8 @@ blocked: operator-steamworks — lifted when the operator supplies the game's ow
 
 type: feature · tier: hard
 touches: desktop/src/steamTicket.ts, desktop/src/steamTicket.test.ts, desktop/src/preload.ts, desktop/src/main.ts, desktop/package.json, desktop/package-lock.json, client/src/net/connection.ts, client/src/net/connection.test.ts, client/src/main.ts
-after: [lpw-11, acs-7, acs-9, lpw-46]
+after: [lpw-11, acs-7, acs-9, lpw-46, lpw-47]
+blocked: operator-shell-ruling — lifted when the operator rules on monster-realm#1081 (Electron or Tauri) after lpw-47's investigation, and the supervisor records the ruling in `docs/DECISIONS.md`; fallback: none — the slice is built once, in the shell ruled.
 - Waits on the shell comparison (`lpw-46`, monster-realm#1063): the ticket hand-off is built in the shell the comparison chooses (`steamworks.js` for Electron, a Rust binding for Tauri); `lpw-46`'s spec note restates `touches:` if the choice moves them.
 - Built against App ID 480 (operator, 2026-11-23): a dev build's shell runs as app 480 and exchanges its ticket at a dev profile with Steam enabled (acs-8). The app id comes from the shell's build configuration and is never named in the page or the client bundle; a release build takes the game's id at acs-11. It follows M-local-play's shell (lpw-11, after lpw-10's overlay probe). If lpw-10's decision picks Tauri, that design slice rewrites this hand-off for the shell's Rust process.
 - Contract: the shell's main process gets a ticket with its Steamworks binding's `getAuthTicketForWebApi("monster-realm-account")` (`steamworks.js` for Electron, the version pinned against the shell's Electron), exchanges it at acs-9's grant, and hands the page an ID token through the preload hook as one more `ConnectCredential` source; the page never sees the ticket. The shell sends the same ID token to `POST /ticket` (acs-14) for each world it joins.

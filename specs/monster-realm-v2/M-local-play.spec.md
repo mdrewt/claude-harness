@@ -875,11 +875,27 @@ after: [lpw-11, lpw-45]
 - **lpw-46.2:** WHEN the comparison is recorded, THE SYSTEM SHALL rewrite `docs/DECISIONS.md` "The desktop shell is Electron" in place to the shell the figures choose, weighted to the less powerful machine, with the figures that decide it, and name by a spec note the slices the choice changes.
 - DoD: the record, the decision entry and the spec note; `just ci` green.
 
+### lpw-47 — the shell comparison questioned: what the operator asked before ruling (design)
+
+type: design · tier: hard
+touches: docs/local-play.md
+after: [lpw-46]
+
+- Operator, 2026-12-24, monster-realm#1081 (not a ruling; a request for more detail before one): count download and installed size in the criteria, which shifts the verdict toward Tauri; re-check that Electron really measured the smaller memory footprint, and how each figure was measured, since the common criticism of Electron is memory, download size and performance; whether either shell has a better way to carry the Steam overlay; why the Windows app saw the host's GPU (an RTX 5080) while the Linux app under WSL did not, and whether that can be fixed; which shell has more room to improve if optimized, by an analysis of the code, including whether porting code to native Rust under Tauri would make the app faster or leaner; the gains to expect from a dedicated optimization and refactor pass for each shell; and anything else that should weigh in the choice.
+- Constraint (operator): research and analysis of the existing code, the recorded results under `scripts/shell-compare/results/` and public sources only. The run starts no new automated test, measurement or build, and drives no host. Where a question can only be settled by a new measurement, the section names that measurement and what it would take, for the operator to authorize.
+- `docs/DECISIONS.md` "The desktop shell is Electron" (as lpw-46 rewrote it) is not changed here; the ruling stays with the operator on #1081. lpw-12 and acs-12 are held until it (`blocked: operator-shell-ruling`).
+
+- **lpw-47.1:** WHEN the investigation is recorded, THE SYSTEM SHALL answer in `docs/local-play.md` §2, under its own heading after "The Electron and Tauri apps compared like for like", each of the operator's questions in #1081's comment of 2026-12-24T01:42:50Z, each answer citing the recorded result, code line or source it rests on and marking what is measured, what is inferred and what is unmeasured.
+- **lpw-47.2:** WHEN the memory and size figures are re-examined, THE SYSTEM SHALL state, for each shell, which processes each memory figure counted (main, renderer or WebView, GPU and utility processes, WebView2's shared runtime), whether the two were counted alike, and the comparison re-weighted with download and installed size as criteria, stating whether the verdict changes and by which figures.
+- **lpw-47.3:** WHEN the optimization headroom is assessed, THE SYSTEM SHALL name, per shell, the concrete changes an optimization and refactor pass could make (code moved to Rust under Tauri or to native modules under Electron, packaging and runtime trimming, render-path changes) with the expected direction and rough size of each gain and the evidence for it, and the WSL GPU finding with its cause and fix or why none exists.
+- DoD: the section; `just ci` green (doc-only).
+
 ### lpw-12 — the shell starts a bundled host behind a host gate
 
 type: feature · tier: hard
 touches: desktop/src/host.ts, desktop/src/host.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/main.ts, desktop/e2e/host.spec.ts, desktop/package.json, docs/local-play.md
-after: [lpw-11, lpw-46]
+after: [lpw-11, lpw-46, lpw-47]
+blocked: operator-shell-ruling — lifted when the operator rules on monster-realm#1081 (Electron or Tauri) after lpw-47's investigation, and the supervisor records the ruling in `docs/DECISIONS.md`; fallback: none — the slice is built once, in the shell ruled.
 
 - Waits on the shell comparison (`lpw-46`, monster-realm#1063): its child process and gate are built once, in the shell the comparison chooses; `lpw-46`'s spec note restates this slice's `touches:` if the choice moves them.
 
