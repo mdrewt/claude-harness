@@ -66,6 +66,18 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      new module in `touches:`. Where nothing existing moves, the first feature slice creates the
      module. It
      relocates no shared mutable state whose owner is unrecorded.
+   - When a slice would add a feature's body (an arm, a loop step, a handler, a phase) to an
+     existing function that already holds other features' bodies inline, read the function whole
+     and the subjects of the commits that built it (`git log -s --format=%s
+     -L<start>,<end>:<file>`, the span from the code graph; a function a move carried shows only
+     that move: continue with `-L:<function>:<the file it left>` from the move's parent commit).
+     Where two or more slices of this milestone would add to it, or two or more earlier slices
+     each added a body to it, a `type: refactor` slice that restructures it
+     (`standards/spec-driven.md` §Refactor slices) comes before them (after the one-file rule's
+     move when that rule also applies, with that move in its `after:`), and those slices list it
+     in `after:`. Otherwise the slice's section
+     says where the new body lands: a named function the existing one calls. `touches:` width,
+     test edits and budget are never a reason to skip the restructure.
    - A slice that depends on an internal-design choice nobody has recorded (state ownership, a
      large file's seams, an extracted module's interface, dependency direction, which duplicate
      survives) waits on a `type: design` slice (`standards/spec-driven.md` §Refactor slices): add
@@ -136,12 +148,14 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
    criteria, tunables, contingent work, duplicated rules and sections no build reads. Each
    proposal names what the cut loses (the player-visible behaviour or the risk it reopens), what
    still covers that loss or that nothing does, and its evidence; a cut is judged on what it
-   loses, never on the slice count. Two cuts are never accepted: a criterion protecting
-   security, privacy, data integrity or determinism without cited coverage by another criterion,
-   and a cut that leaves an `after:`, a journey criterion or a residual criterion dangling.
+   loses, never on the slice count. These cuts are never accepted: a criterion protecting
+   security, privacy, data integrity or determinism without cited coverage by another criterion;
+   a cut that leaves an `after:`, a journey criterion or a residual criterion dangling; and a
+   restructure the structure pass put before the slices that extend its function, cut or merged
+   into one of them while its trigger still holds.
    Accept a cut, or reject it with a reason: the rejected cuts go together to one fresh `judge`
    (`.claude/agents/judge.md`), rubric: is the named loss real, does any cited coverage hold, is
-   an uncovered loss worth its cost, and does the cut pass the two refusals. Its verdict binds.
+   an uncovered loss worth its cost, and does the cut pass the refusals. Its verdict binds.
    An accepted cut that nothing covers becomes a named deferral with a target (Definition of
    done). List accepted cuts in the PR body as `cut: <item> (loses: …)`.
 4. **Document.** A `docs/DECISIONS.md` entry in the game repo is the BUILD slice's job, not the
@@ -165,6 +179,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
 - Every open residual `mr-residual-history related` lists for the milestone's paths is a criterion
   or a named deferral; every flow that spans two or more slices has a journey criterion.
 - Every new mechanism names the existing pattern it follows or why it diverges.
+- Every slice that adds a feature's body to a function already holding others names the function
+  that body lands in, or lists the restructure in `after:`.
 - Every slice states `size:` and a `tier:` by `docs/routing.md`; every kill gate is SAFETY or
   TRADE-OFF, each TRADE-OFF gate with its ruled miss disposition; no player-visible or privacy
   "X or Y" left open in a criterion.
