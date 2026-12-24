@@ -933,10 +933,97 @@ after: [lpw-11, lpw-46, lpw-47]
 - **lpw-12.8:** WHEN the bundled host runs for 65 minutes under the §5 capture, THE SYSTEM SHALL record no connection attempt off the machine.
 - DoD: lpw-12.1 to lpw-12.8 green, the measurements recorded in `docs/local-play.md` §4 and §5; `just desktop-test` and `just desktop-e2e` green.
 
+Build note (lpw-12): lpw-12.2 names "the WebSocket route". The pinned SDK (2.16.1) connects in two
+requests when it holds a token: POST /v1/identity/websocket-token with the kept token in the
+Authorization header, then the upgrade of /v1/database/<db>/subscribe with the short-lived token in
+the query. The gate forwards both, answers the first one's preflight itself, and checks the token in
+both places; refusing the exchange would stop a returning player resuming (lpw-2). Every other
+/v1/identity route is refused.
+
+Build note (lpw-12): The gate's route, Host, Origin and issuer rules are TypeScript in
+desktop/electron/src/hostGate.ts (a pure gateAnswer and tokenRefusal beside the listener), not
+functions of desktop/shell-core. docs/DECISIONS.md "The host gate is the only door to a bundled
+host" records why, and "A desktop shell's rules are one Rust crate" now scopes the crate to the
+windows, schemes and bridge. A second shell that hosts worlds moves the rules into the crate.
+
+Build note (lpw-12): What lpw-13 builds on: a world is a directory holding world.json ({"db",
+"port"}; the port is the world's fixed loopback port, where the gate listens), data/, keys/ and,
+while a host runs, host.json (pid, executable, start time). openWorld(dir, origin, deps) in host.ts
+opens it; main.ts opens one world at start from the --mr-world=<dir> switch and has no world list.
+The shell expects the host binary at electron/dist/host/spacetimedb-standalone(.exe). The page's
+shell document is {connection: {uri: "ws://127.0.0.1:<port>/", db, kind: "local"}}.
+
+Build note (lpw-12): The contract's --listen-addr 127.0.0.1:<internal port> is built as a loopback
+address drawn at random from 127.0.0.0/8 (127.0.0.1 on macOS, which routes no other) with a port the
+system chose, both new at every open and written nowhere, so a page in the player's browser cannot
+name the host's own listener. Whether that is enough against a page that scans is the open question
+of monster-realm#1090. The child is confirmed by comparing GET /v1/identity/public-key on that
+address with the world's keys/id_ecdsa.pub.
+
+Build note (lpw-12): Measuring lpw-12.8 with the whole shell inside the capture namespace found that
+Electron's main process looks up redirector.gvt1.com at every start (28 queries in the first 30 s),
+for a spell-check dictionary; this is the shell of lpw-11, not the host, which sent nothing. main.ts
+now sets no spell-check language on the session, and the capture of docs/local-play.md section 5 is
+of the shell and the host together.
+
+Build note (lpw-12): mr-touches widen refused every path this slice asked for (the
+desktop/shell-core files a crate-side rule needs), naming the file list of the open sibling PR
+monster-realm#1088 as the cause. The slice stayed inside its declared files; the decision on where
+the rules live was taken on its merits and is in docs/DECISIONS.md.
+
+Build note (lpw-12): Identifying a recorded host on Windows (a PowerShell query of the executable
+path and creation time) and on macOS (ps) is written and unit-tested over injected output, and has
+run on neither system: every e2e and measurement of this slice ran on Linux. Two behaviours to check
+there: a query that cannot say what a pid is reads as "no such process" (the host is then not
+stopped, and the new one finds its port taken), and on macOS the host's own port is drawn on
+127.0.0.1 and can equal a world's port.
+
+Build note (lpw-12): Nothing in the build puts spacetimedb-standalone at
+desktop/electron/dist/host/: the e2e links the installed binary there and a packaged app has none.
+The app refuses to open a world without it and says which file is missing.
+
+Build note (lpw-12): parseWorld accepts any port from 1024 to 65535. Chromium refuses to connect to
+some of them (6000, 6665 to 6669 and others on its restricted list), so a world created on one would
+start and its page would fail to connect. lpw-13 chooses the port and should not choose from that
+list.
+
+Build note (lpw-12): A recorded host is stopped when the pid's executable and start time match
+host.json, as lpw-12.5 says. A program already running as the player can write a host.json that
+names another of the player's processes with its true executable and start time, and the shell would
+signal it at the next open of that world. Comparing the process's --data-dir argument with the
+world's directory would narrow that to hosts of this world. Also left as built: the shell killed
+between spawning a host and writing its record leaves a host nothing records (the next open finds
+the port taken and says so), and a world.json that is a FIFO blocks the open until the 60 s limit.
+
+Build note (lpw-12): When a world cannot be opened or its host stops, main.ts reopens the launcher
+and shows a native message box with the reason. The e2e asserts the reason on the process's error
+output and that nothing was started, not the box, which Playwright cannot read; the text is not
+translated.
+
+Build note (lpw-12): Correction to the note on the host's address: the shell writes the address
+nowhere and gives it to no page, but spacetimedb-standalone logs it (Starting SpacetimeDB listening
+on …) in <world>/data/logs/ and carries it in its command line, so a program on the machine can read
+it there. docs/DECISIONS.md "The host gate is the only door to a bundled host" states the limit;
+monster-realm#1090 has the same correction as a comment.
+
+Build note (lpw-12): lpw-12.7 measured the memory budget (330 MiB, peak since the server started)
+with no world created, because the app creates none: 148.7 MiB. The budget includes creation. A
+check by this slice's verifier, not by the method of docs/local-play.md section 7: publishing the
+module to a 2.16.1 host confined to two threads peaked at 241 to 248 MiB (3 runs), and on an
+unconfined host at 398 to 421 MiB (11 runs). lpw-13 creates worlds under the app and is the slice to
+measure that peak on the profile against 330 MiB.
+
+Build note (lpw-12): The verifier found the e2e of lpw-12.5 (a host a killed shell left behind)
+failing about 1 run in 17: on Linux a process that is exiting loses its /proc/<pid>/exe link while
+its other threads still hold its files, so the old host read as gone while it held the lock on the
+data directory. identifyProcess now waits out a process that procExiting(stat) says is exiting
+(PF_EXITING, or a zombie main thread with more than one thread). After the change the test passed 60
+of 60 repeats.
+
 ### lpw-13 — worlds: create, list, open, upgrade and delete
 
 type: feature · tier: hard
-touches: desktop/src/worlds.ts, desktop/src/worlds.test.ts, desktop/src/publish.ts, desktop/src/publish.test.ts, desktop/src/launcher/worldList.ts, desktop/src/launcher/worldList.test.ts, desktop/src/main.ts, desktop/e2e/worlds.spec.ts
+touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/publish.ts, desktop/electron/src/publish.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/main.ts, desktop/electron/src/channels.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/build.mjs, desktop/launcher/index.html, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/launcher/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/style.css, desktop/e2e/worlds.spec.ts, desktop/e2e/host.spec.ts, desktop/e2e/shell.spec.ts, desktop/package.json, justfile, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-12, lpw-4, lpw-9]
 
 - Residuals: R-sr-4b-NOTE505D57 (the shell's publish path).
