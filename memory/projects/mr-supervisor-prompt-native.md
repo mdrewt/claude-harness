@@ -169,7 +169,7 @@ them (push the harness before spawning a harness slice).
   DEFERred = not done — prefer resuming to merging a partial. Read the `spotcheck`
   gate and try to refute it. After merging: `mr-gates residuals close --slice S --pr N`; each other residual id the slice's
   section or criteria name (a fold or rv cluster) whose gate is met, not DEFERred: MED/LOW →
-  `residuals disposition --id R --as fixed --reason '#N'`; HIGH/CRITICAL → a non-blocking `mr-ask-drew` citing #N; a `structure:` note S filed (`notes list --slice S --json`) → `structure.spec.md` header.
+  `residuals disposition --id R --as fixed --reason '#N'`; HIGH/CRITICAL → a non-blocking `mr-ask-drew` citing #N. S's `structure:` notes (`mr-gates notes list --slice S --json`): `structure.spec.md` header.
 - PR checks still running → `setsid bash $MEM/mr-ci-watch <pr> <slice> & disown`, print exactly
   `Delegated CI-wait for PR #<n> to mr-ci-watch; resumes via event tick.`, record, EXIT.
 - PR checks red → CASES §Red checks.
