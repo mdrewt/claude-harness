@@ -31,7 +31,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   tick's handoff entry, `structure-note: <slice> :: <function> ->` then `st-<n>` or
   `declined: <reason from the read>`, so an answered note can be told from a skipped one. A
   `carried:` row in a move's PR that names a function its section does not is answered the same
-  way.
+  way, and does not hold the move's merge.
 - **Built** means the game repo's `origin/master` carries a subject naming `<slice id> —`,
   whatever its type, that no later revert undoes. A built section is deleted by the next
   doc-only PR that edits this file. Ids are never reused.
@@ -54,9 +54,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   count toward that PR's three sections. The move's confirm-at-merge line includes "`st-<m>` is open
   with this slice in `after:`". `st-<m>` carries `blocked: its touches are re-measured once
   st-<n> has merged (by whoever merges st-<n>, in the doc-only PR that follows; retired with
-  st-<n> if st-<n> is)`, and that PR deletes the line. A `carried:` row in the move's PR that
-  names another function does not hold the merge: whoever merges sections that function the
-  same way or declines it with the reason. A restructure's `touches:` name its one production
+  st-<n> if st-<n> is)`, and that PR deletes the line. A restructure's `touches:` name its one production
   file and no test family (`standards/spec-driven.md` lists what else; one sectioned from a
   plan row also lists that plan file, with "its plan line is gone"), and its confirm-at-merge
   line states the shape it leaves. A new section takes the id one above the highest `st-<n>` in
