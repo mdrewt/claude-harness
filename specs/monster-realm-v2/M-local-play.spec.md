@@ -1177,13 +1177,79 @@ after: [lpw-13]
 - Operator ruling monster-realm#833: lpw-18.7's browser joiner plays on an enforcing build once lpw-19's design is built; until then only on a build that does not enforce ownership.
 - DoD: lpw-18.1 to lpw-18.8 green; `just desktop-test`, `just desktop-e2e` and `just ci` green.
 
+Build note (lpw-18): A pinned world's game window runs in its pin's own Electron session partition
+(Electron caches a certificate verdict per certificate and host name and a new verify proc does not
+clear it, measured on 45.8.2), so the page's localStorage is that partition's: key bindings
+(mr.controls) and text size (mr.display) start from their defaults in each pinned world and a change
+made there stays there. Follow-up: the shell carries the player's settings into a pinned world's
+storage, or the client keeps them through a shell port.
+
+Build note (lpw-18): createAuthTokenGate reads the pinned fingerprint from the page's own shell
+document (readShellDocument(host) resolved again) because its caller connection.ts takes its options
+from client/src/main.ts, which monster-realm#1088 holds. Follow-up once #1088 merges: main.ts passes
+WORLD_FINGERPRINT and DESKTOP_SHELL through connect() to the gate and the second read of the
+document goes.
+
+Build note (lpw-18): mr-touches widen refuses every path of every slice while an open PR changes
+more than 100 files: it reads the PR's files from 'gh pr list --json files', which returns at most
+100, and treats a shorter list than changedFiles as 'undeclared = colliding'. monster-realm#1088
+changes 163 files, so lpw-18 was refused client/src/net/worldTicket.ts and
+client/src/main.claimCode.test.ts, neither of which is in #1088 (gh api --paginate
+repos/mdrewt/monster-realm/pulls/1088/files lists all 163). Asked of the operator in
+monster-realm#1093.
+
+Build note (lpw-18): For lpw-14, which opens a world to friends: (1) host.ts keeps the gate it
+starts to itself, so nothing can reach HostGate.listenBeyond; the open-to-friends step needs it
+handed out with the world's certificate (ensureWorldCert) and the client bundle's file list. (2) The
+TLS listener takes one request per connection and answers every page file no-store, so a browser
+joiner opens a TLS connection per asset: lpw-14.3's connection limit must count that, or the page
+will not load under a small cap. (3) A refusal of ensureWorldCert is said on stderr only and the
+world still opens for its owner; open-to-friends must show it and stop. (4) set_world_names replaces
+the whole set, and the shell sends ['spki:<fingerprint>/<db>'] once per certificate, remembered in
+<world>/tls/named; a slice that adds a dns: name must send both and change what that record means.
+(5) Time limits on the listener are 10 s each for the handshake, the request head and a page reader
+that takes nothing; none is configurable.
+
+Build note (lpw-18): lpw-18.1 and the contract say the certificate is in the world's backup copy. As
+built it is not: the key and certificate are in <world>/tls/, beside data/, and lpw-13's copy stays
+data/ alone, so the copy never holds the private key (as it never holds the owner token) and a
+restore, which replaces data/ only, leaves the pair as it was. The same certificate is served after
+a restart, an upgrade and a restore (worlds.spec.ts [lpw-18.1]). A world lpw-13 created gets its
+pair at its next open, before its host starts. A world opened with --mr-world (unlisted,
+development) gets none. A copy of the whole world directory made by hand does hold the key.
+
+Build note (lpw-18): A pinned window's session partition refuses every TLS host that does not show
+the pinned key, so a page in it reaches no other https: origin (an account service, a sign-in page).
+Whatever a pinned world's page must fetch from another origin has to go through the shell's main
+process or the default session. Also keyed on (uri, db) and not on the fingerprint, so they do not
+follow a pinned server to a new address: the claim code, the nudge state and the target-kind marker.
+
+Build note (lpw-18): The gate's loopback listener (lpw-12) lets Node answer three requests by
+itself: one with no Host (400), one with Expect: 100-continue (100 Continue) and one with another
+Expect (417), none through gateAnswer. lpw-18's TLS listener refuses the first itself and drops the
+other two (requireHostHeader: false, checkContinue, checkExpectation); the loopback listener was
+left as lpw-12 tested it. Reachable from this machine's processes only.
+
+Build note (lpw-18): docs/PLAYTEST.md (about lines 40 and 52) and
+docs/local-play-transport-security.md (lines 453, 458, 510) say the wss: transport or the gate is
+not built. Both files are outside lpw-18's touches and the widen is refused (monster-realm#1093).
+After lpw-18 the Electron shell's gate has the TLS listener and no shipped path opens it, so a
+hand-started playtest server still has no encrypted route: the guidance is right and the wording
+'not built' is stale. lpw-14, which opens the listener, changes what those pages should say.
+
+Build note (lpw-18): One loopback rule: `client/src/net/worldTicket.ts` exports `isLoopback` and
+`client/src/net/connectionConfig.ts` imports it for the `ws:` rule (R-lpw-18-NOTE09ADEE, fixed in
+monster-realm#1094). That export and the DOC_B fixture's `ws:` to `wss:` in
+`client/src/main.claimCode.test.ts` were made under `decision-defaulted:lpw-18-touches=grant-both`;
+monster-realm#1093 was never answered.
+
 ### lpw-14 — open a world to friends, and close it again
 
 type: feature · tier: hard
-touches: desktop/src/openToFriends.ts, desktop/src/openToFriends.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/launcher/worldSettings.ts, desktop/src/launcher/worldSettings.test.ts, desktop/src/main.ts, desktop/e2e/friends.spec.ts
+touches: desktop/electron/src/openToFriends.ts, desktop/electron/src/openToFriends.test.ts, desktop/electron/src/worldDoor.ts, desktop/electron/src/worldDoor.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/publish.ts, desktop/electron/src/publish.test.ts, desktop/electron/src/worldCert.ts, desktop/electron/src/worldCert.test.ts, desktop/electron/src/tlsPin.ts, desktop/electron/src/tlsPin.test.ts, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/main.ts, desktop/electron/src/channels.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/launcherPreload.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/launcher/src/addressForm.ts, desktop/launcher/src/addressForm.test.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/main.ts, desktop/launcher/src/style.css, desktop/launcher/index.html, desktop/shell-core-wasm/src/lib.rs, desktop/shell-core-wasm/Cargo.toml, Cargo.lock, desktop/e2e/friends.spec.ts, desktop/e2e/tls.spec.ts, desktop/e2e/worlds.spec.ts, desktop/package.json, docs/local-play.md, docs/local-play-transport-security.md, docs/PLAYTEST.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-18, lpw-9, lpw-23]
 
-- Residuals: R-lpg-0-ISSUERFETCH (friends half).
+- Residuals: R-lpg-0-ISSUERFETCH (friends half), R-lpw-18-NOTEAA7DB8, R-lpw-18-NOTE0C0D81, R-lpw-13-NOTEBCD942, R-lpw-20-NOTEF5E4AE, R-lpw-9-REFUSEDJOIN (the desktop shell's half).
 - Decisions: `decision-defaulted:invite-link=copyable-text-no-url-handler`, `decision-defaulted:world-access-default=open-until-opened-to-friends`.
 - Contract: opening makes the gate (lpw-12) listen on the chosen interface as well, with the same route allow-list and issuer rule; beyond loopback it serves only TLS with the world's certificate (lpw-18), and the `Origin` rule admits a joiner's page served by the gate itself or the app's own scheme. The host stays on loopback. Joiners use kind `private`.
 
@@ -1193,7 +1259,7 @@ after: [lpw-18, lpw-9, lpw-23]
 
 - **lpw-14.2:** WHEN the player opens a world to friends, THE SYSTEM SHALL accept joiners on the chosen interface under lpw-9's rule, and each joiner's character SHALL be their own in that world.
 
-- **lpw-14.3:** WHEN the gate listens beyond loopback, THE SYSTEM SHALL hold at most 32 connections in all and 4 from one address, and SHALL close a connection that has not completed its upgrade within 10 seconds.
+- **lpw-14.3:** WHEN the gate listens beyond loopback, THE SYSTEM SHALL hold at most 32 upgraded connections in all and 4 from one address, SHALL bound the connections that are not upgraded by limits of their own under which a browser still loads the whole client page, and SHALL close a connection that has sent no whole request head within 10 seconds of its handshake.
 
 - **lpw-14.4:** WHEN the player closes the world to friends, THE SYSTEM SHALL stop listening beyond loopback and close every connection that came in that way, upgraded WebSockets included, while the host's own player keeps playing.
 
@@ -1201,7 +1267,27 @@ after: [lpw-18, lpw-9, lpw-23]
 
 - **lpw-14.6:** WHEN a joiner gives the gate's door the world's password, THE SYSTEM SHALL admit that identity without any call to the module that carries the password or a value derived from it, and WHEN the password is wrong SHALL admit nobody, write nothing to the world's database and refuse that identity and that address after five wrong attempts in ten minutes.
 - **lpw-14.7:** WHEN a joiner the world has not admitted gives the door a ticket, THE SYSTEM SHALL relay it once through the owner's `check_account_for` (lpw-23) and SHALL keep and log neither the ticket nor the answer's handle.
-- DoD: lpw-14.1 to lpw-14.7 green; the milestone's one e2e flow (create, play, quit, reopen, open to a friend, the friend joins, close) green in `desktop/e2e/friends.spec.ts`.
+- **lpw-14.8:** WHEN the shell opens a world again or admits an identity, THE SYSTEM SHALL name the access rule in force in its `set_world_access` call, and SHALL send the calls that change the rule and the calls that admit one at a time, so that neither resets the other's rule.
+- **lpw-14.9:** WHEN the world has no usable certificate, THE SYSTEM SHALL tell the player why it cannot be opened to friends and SHALL listen on no interface beyond loopback.
+- **lpw-14.10:** WHEN a player joins a world whose rule is `Password` through the desktop shell and has not been admitted, THE SYSTEM SHALL ask for the world's password before the game connects, and SHALL say so when the password is wrong or attempts are refused.
+- Supervisor (2026-12-25): `touches:` restated for the layout lpw-44, lpw-12, lpw-13 and lpw-18 built.
+  `client/src/` is not in it: `client/src/main.ts` is held by monster-realm#1088, so the password is asked for
+  by the shell. A browser joiner's own prompt for it is not built here: file it as a follow-up.
+- Supervisor (2026-12-25, `decision-defaulted:friends-connection-caps=upgraded-32-and-4-others-apart`):
+  lpw-14.3 counted every connection. lpw-18's listener answers one request a connection and keeps no
+  asset, so a page load opens a connection for each file, and a cap of 4 from one address would
+  refuse part of it. The caps now count upgraded connections; the build picks the
+  other limits and proves them with a browser's page load and with a flood from one address.
+- Supervisor (2026-12-25): the password's hash. Electron 45.8.2 has `crypto.argon2` and answers it
+  with "Argon2 algorithm not supported" (its crypto is BoringSSL; run with the app's own binary), so
+  the Argon2id hash comes from Rust through `desktop/shell-core-wasm`, which is why that crate and
+  `Cargo.lock` are in `touches:`. Tests that run under plain Node do not show this.
+- Supervisor (2026-12-25): where it lands. The door (the password check, the attempt counts, the ticket
+  relay) is a module of its own, `worldDoor.ts`, and opening and closing is `openToFriends.ts`;
+  `hostGate.ts` and `main.ts` gain a call to each, not a body.
+- Supervisor (2026-12-25): R-lpw-8-RELAYRIG (the relay run over two gated hosts) is not this slice's: it
+  stays an open residual, and no criterion here asks for it.
+- DoD: lpw-14.1 to lpw-14.10 green; the milestone's one e2e flow (create, play, quit, reopen, open to a friend, the friend joins, close) green in `desktop/e2e/friends.spec.ts`.
 
 ### lpw-19 — a browser binds a friends server it reached by address (design)
 
