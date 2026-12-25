@@ -72,44 +72,100 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-### st-48 — standalone server: `serve` is an outline of its named parts
+### st-49 — game-core benches: the 1v1 `resolve_turn` bench and its budget go
 
 type: refactor · tier: routine · size: S
-touches: desktop/electron/src/server.ts
-after: [lpw-48]
+touches: game-core/benches/hot_paths.rs, game-core/benches/budgets.rs, game-core/benches/budget_check_tests.rs, docs/refactors/combat-carried-rules.md
+after: []
 
-A restructure of `serve` (`desktop/electron/src/server.ts`), from `lpw-17`'s structure note, restated
-at `4b7a4643` after `lpw-48` changed the same function. In one closure of over 250 lines it does five
-separately nameable jobs over about fifteen shared mutable variables: it settles what the host asked
-for (the refusals that write nothing, the domain, the certificate, the two questions); it opens the
-world with the shell's steps, marking the step a stop waits for and the steps whose failure is their
-own; it obtains a domain's certificate and tells the world its names; it opens the world to friends
-and prints the invite; and it ends the serving (the certifier's stop, the close order, the limit,
-`stop`, `abort`, `ended`). A reader who wants the close order has to read the questions, and the
-reverse. `lpw-48` put its own work in functions outside `serve` (`domainAsked`, `closedAfter`,
-`watched`, `renewalHooks`, `certifierFor`): they stay as they are.
+Line 2 of `docs/refactors/combat-carried-rules.md` ("Extractions, in order"), measured again at
+`ae517c9a`. No player can reach the 1v1 engine, so the `resolve_turn` budget guards nothing; line 4 of
+the plan cannot delete the function while the bench calls it.
 
-The shape it leaves: private functions in the same file, outside `serve`, each taking what it reads:
-one that settles the options and returns them checked, asking through the function it is given, or
-throws as today; one that wraps the shell's steps and reports the host's endpoint, the step in
-flight and a step's own failure; and one that opens to friends and returns what was printed. What
-obtains the certificate and names the world is a fourth, or stays in `serve` where naming it would
-only pass the shared state through. `serve` keeps the stop, limit, certifier and end state, whose
-bindings do not change owner, the order of the refusals its contract states, the certifier stopped
-before the gate and the host close, and the check after every await that a stop or the limit has not
-come.
+What goes: the `resolve_turn` bench in `hot_paths.rs` with the fixtures only it uses (the `battle`
+state, `variance`, `chart` with the type-chart load, `battle_monster`, and `foe_species` and
+`skill_id` if nothing else reads them; the compiler and clippy decide) and their imports; the
+`resolve_turn` row of `BUDGETS`; and its entry in `EXPECTED_IDS`, whose length becomes 7. The two
+doc comments and the assertion message that say "the 7 hot paths OBS-5 names" say what is left: six of them,
+and the tactical planner. No other budget, ceiling or bench changes, and nothing under `game-core/src`.
 
-Pins: none reads the function's body as text, and no mutation exclusion names this file. Covering
-suites, green before it starts: `desktop/electron/src/server.test.ts` and
-`desktop/electron/src/serverCli.test.ts`, and under Node from the built package
-`desktop/e2e/server.spec.ts` and `desktop/e2e/acme.spec.ts` (Pebble; it needs docker). `just ci` runs
-none of them.
+Pins: `EXPECTED_IDS` is the hand-written list, and it shrinks with the table. The tester makes that
+edit. `every_ceiling_records_its_measured_provenance` reads `budgets.rs` as text and stays valid.
+The nightly `perf-budget` job runs the bench by the recipe and names no id.
 
-- **ST48.1:** WHEN the desktop app is type-checked and linted and its whole unit suite runs
-  (`just desktop-test`) IT SHALL pass with no test file edited.
-- **ST48.2:** WHEN `just desktop-e2e electron e2e/server.spec.ts e2e/acme.spec.ts` runs IT SHALL pass
-  with no test file edited.
+The slice deletes line 2 of the plan and the three rows of its "Gates and pins that name a removed
+function" that carry the number 2, and takes "2" out of the plan's **Order** paragraph.
 
-Confirmed in the diff at merge, not by a criterion: each named part is a function in `server.ts`
-that `serve` calls; `serve`'s signature and the file's exports are as at the base; no other
-production file changes.
+- **ST49.1:** WHEN `cargo nextest run -p game-core --test perf_budget_predicate` runs IT SHALL pass
+  with `EXPECTED_IDS` and `BUDGETS` naming the same 7 ids.
+- **ST49.2:** WHEN `just perf-budget` runs IT SHALL measure those 7 ids, each within its unchanged
+  ceiling.
+- **ST49.3:** WHEN the workspace is linted and its Rust suite runs (`just lint`, `just test`) IT SHALL
+  pass with no file under `game-core/src` edited.
+
+Confirmed in the diff at merge, not by a criterion: `resolve_turn` is in no file of
+`game-core/benches/`; every remaining `ceiling_ns` is as at the base; the plan's line 2 is gone.
+
+### st-50 — game-core: 21 tests that execute no product function go
+
+type: refactor · tier: routine · size: S
+touches: game-core/src/combat/battle_core_tests.rs, game-core/src/combat/status_tests.rs, game-core/src/monster/battle_redteam_tests.rs, docs/refactors/combat-carried-rules.md
+after: [st-49]
+
+Line 8 of `docs/refactors/combat-carried-rules.md`: a deletion in test files only, made by the
+tester. The 21 tests are the plan's rows marked "Not a check": 5 in
+`battle_core_tests.rs`, 1 in `status_tests.rs`, 15 in `battle_redteam_tests.rs`. Each body was read
+at `ae517c9a`: every one asserts arithmetic on literals, or on a value or helper the test file
+itself defines, so no product change can fail it (`standards/testing-tdd.md`, a check that runs no product code protects nothing).
+With them go the test helpers, constants and imports nothing else reads, and the comment blocks
+that belong to a removed test alone.
+
+Built before line 3 of the plan, which edits the same three files and waits on another slice.
+
+Pins: none. No recipe, eval or mutation exclusion names one of the 21 tests. No survivor is owed; where
+the finding behind a test concerns a carried rule, the plan's row names the test that executes it,
+and the slice confirms that each test so named exists.
+
+The slice deletes line 8 of the plan and its rows for these tests, brings the plan's test counts for
+the three files in line, and takes "8" out of its **Order** paragraph.
+
+- **ST50.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with
+  exactly 21 fewer tests than at the slice's base and no other test missing or renamed.
+- **ST50.2:** WHEN `just lint` runs IT SHALL pass with no `allow` attribute added.
+
+Confirmed in the diff at merge, not by a criterion: only the 21 listed tests are removed, no
+assertion of another test is edited, no production file changes, and the plan's line 8 is gone.
+
+### st-51 — game-core: the 1v1 swap, recruit and enemy-turn resolvers and their AI go
+
+type: refactor · tier: hard · size: M
+touches: game-core/src/combat/resolve.rs, game-core/src/combat/ai.rs, game-core/src/combat/mod.rs, game-core/src/lib.rs, game-core/src/combat/ability.rs, game-core/src/combat/ability_tests.rs, game-core/src/content.rs, game-core/src/taming/rules_tests.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/status_tests.rs, game-core/src/monster/battle_redteam_tests.rs, docs/refactors/combat-carried-rules.md
+after: [st-50, wr261204-z]
+
+Line 3 of `docs/refactors/combat-carried-rules.md`: `resolve_player_swap`,
+`resolve_recruit_failure` and `resolve_enemy_turn` leave `combat/resolve.rs` with their 15 inline
+tests, `combat/ai.rs` (`pick_best_skill`) is deleted with its 9, and the 6 tests of line 3 in the four test files go
+with the function each drives. Whole items with whole tests: no product code that stays changes.
+After `wr261204-z` because both edit `game-core/src/lib.rs`.
+
+What each line of the plan carries: the private helpers and imports the deletions leave unused; the
+`mod ai` declaration and the names in the two `pub use` lists (`combat/mod.rs`, `lib.rs`); and the
+comments that name a removed function (`combat/mod.rs`, `combat/ability.rs`, `combat/ability_tests.rs`,
+`game-core/src/content.rs`, `taming/rules_tests.rs`).
+
+Pins: entry 2 of `.cargo/mutants.toml` is pinned to `ability.rs:170:60`, so the comment edit in
+`ability.rs` keeps the file's line count above that line. The files under `docs/debloat/` and
+`.claude/hooks/quiet/fixtures/` that list the removed tests are recorded output and stay.
+Survivors: the plan's section "The tests" names them; whoever merges confirms each.
+
+The slice deletes line 3 of the plan and the rows that carry its number, and corrects the `combat`
+row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again against
+`origin/master` before the launch, since `wr261204-z` lands first.
+
+- **ST51.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
+  the tests the plan lists under line 3 removed and every other assertion unedited.
+- **ST51.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
+  `just test`, `just wasm`) IT SHALL pass with none of the four functions defined.
+
+Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
+no body of a function that stays changes, and the plan's line 3 is gone.

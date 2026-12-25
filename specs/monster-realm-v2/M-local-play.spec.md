@@ -1579,6 +1579,15 @@ after: [lpw-48, st-48]
 - **lpw-49.3:** WHEN the address given is outside the globally reachable ranges, THE SYSTEM SHALL refuse it before any order is placed and write no `ip:` name.
 - DoD: lpw-49.1 to lpw-49.3 green against Pebble; `just desktop-test` and `just desktop-e2e` green for both shells.
 
+Build note (st-48), for lpw-49, which edits the same two files: Test gap, same at the base: no test in
+desktop/electron/src/server.test.ts fails when the goOn() after friends.open (server.ts
+openedToFriends) is removed. closeAll awaits certifier.stop() before friends.close(), so under a
+domain an opening to friends can finish after a stop; that goOn is what keeps the invite unprinted
+and the certifier's keep uncalled. lpw-49 adds the test: hold certifier.stop and listenBeyond, stop
+the serving, release the listener, and expect a StopRefusal with no line said. `serve` now settles
+its options in `settledOptions`, wraps the shell's steps in `reportedSteps` and opens to friends in
+`openedToFriends`; an address option is refused in the first.
+
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 
 type: feature · tier: hard
