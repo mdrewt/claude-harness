@@ -512,7 +512,11 @@ could not measure and holds ADOPT until that reading is done.
 The main thread is about half of a hard build's dollars and effort is its dial, but nothing measured
 says high buys quality on these slices; for the tester role, high found no more than medium
 (2026-11-13). An arm fixed by the slice id keeps selection bias out of the comparison.
-Rules out: choosing an arm per slice by judgement; reading the result before the stop rule; widening
+**Hard tier: high** (operator, 2026-12-25, claude-harness#443). At 10 slices per arm medium cost 39%
+more per slice (mean 42.50 against 30.60 dollars), took 1.4 attempts against 1.0 and parked 2 slices
+against none. Both hard arms are full, so the tool assigns the tier no more arms and every hard launch
+keeps the routed high. The routine tier is still being measured.
+Rules out: medium effort on hard-tier builds; choosing an arm per slice by judgement; reading the result before the stop rule; widening
 the arms to resumes or subagents without a new pre-registration.
 
 ## Headless runs load only the tools they use

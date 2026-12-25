@@ -48,7 +48,7 @@ price ratio between tiers; the fable price in `mr-budget-config.json` is an esti
   (`mr-effort-ab`). A `type: refactor` slice runs at the tier its spec states.
 - Builder main sessions: the launch passes the routed effort; only the wrapper applies the effort
   A/B arm, on fresh launches (`$MEM/mr-effort-ab`; DECISIONS "Builder effort is an A/B experiment
-  with a pre-registered stop rule").
+  with a pre-registered stop rule"). The hard tier has concluded: high. Only routine is still measured.
 
 ## Orchestration
 - **`ultracode`** — max effort + dynamic multi-step workflow with auto subagents.
