@@ -1446,19 +1446,102 @@ after: [lpw-14]
 - **lpw-17.8:** WHEN the command is told to stop (SIGINT or SIGTERM), THE SYSTEM SHALL close the gate, stop the host it started and exit, leaving a world the next start opens.
 - DoD: lpw-17.1, 17.2, 17.3, 17.5, 17.7 and 17.8 green; a `just` recipe builds the package and a test runs the command from the built package, not from the sources; `just desktop-test` and `just desktop-e2e` green.
 
+Build note (lpw-17): The standalone command's restore removes a leftover data.failed before it
+copies (worlds.ts copyBeside, the shell's putBack order). After a restore cut between its two
+renames, data.failed is the only copy of the data being replaced; a second restore whose copy then
+fails (backup unreadable) has removed it. Needed: remove data.failed only once the copy is whole,
+which changes putBack's step order and the shell's tests that pin it.
+
+Build note (lpw-17): At the unseen password prompt a password typed or pasted before the prompt
+appears is echoed by the terminal (raw mode starts with the question) and then accepted. The prompt
+asks once, with no confirmation; --new-password replaces a mistyped one (docs/hosting.md).
+
+Build note (lpw-17): Not run for the standalone server: Windows and macOS (the package, signals, the
+detached host, the unseen prompt); a reverse proxy in front of the listener; a systemd unit
+(KillMode=mixed is advised in docs/hosting.md from reading); a friend's real client through the
+listener on the world module (no sign-in for a private world exists yet); a playtest.
+
+Build note (lpw-17): For lpw-48 (ACME): the command reads --cert and --key once at start, so a
+renewed certificate needs a restart; a world served under a host-given certificate is still told
+only its spki: name (nameByCertificate uses the world's own certificate), and no dns: or ip: name is
+written; givenCertificate (worldCert.ts) refuses, before anything starts, a pair Node's TLS 1.3
+context refuses and key kinds other than RSA, RSA-PSS, EC, Ed25519, Ed448, but not an EC curve TLS
+1.3 has no signature scheme for.
+
+Build note (lpw-17): createFriends.open records the access choice before the listener beyond
+loopback starts (the shell's order). A standalone start given --access that then fails at
+listenBeyond (the address and port taken by another program) has recorded the new choice;
+docs/hosting.md says so. An unusable certificate no longer reaches that point.
+
+Build note (lpw-17): 17.3 was measured with the world module at commit 52073b3b; later commits of
+the slice change the command's stop, restore, fault and prompt paths, not what runs while a world is
+served. Raw runs and scripts: $MEM/gates/lpw-17.night/ (run.mjs, night.sh, prep.sh, analyze.mjs,
+gen-docs.py, raw/E1..E3.json). The ledger CHECK recomputes the figure from the raw runs and compares
+it with the row in docs/local-play.md section 4.
+
+Build note (lpw-17): structure: desktop/electron/src/server.ts :: serve — the pre-checks and
+questions, the bounded opening with the shell's steps, the opening to friends, the close order, and
+the stop and abort promises, sharing about ten mutable variables in one closure of over 200 lines
+
+Build note (lpw-17): Residual R-lpw-17-NOTE5BA509 (restore removing a leftover data.failed before it
+copies) is closed inside lpw-17: with the port held and no state.json, restore renames data.failed
+back to data before copyBeside runs, so a second restore whose copy fails keeps the data
+(server.test.ts restore tests, 40 kill -9 restores in the second red-team round). The shell's
+putBack order is unchanged.
+
+Build note (lpw-17): The given-certificate rule serves only an RSA key or an EC key on P-256 or
+P-384: the second red-team round measured that Electron's Chromium cannot connect to P-521 or
+Ed25519 certificates and that an RSA-PSS key passes every check and serves no client. Ed448 against
+a client was not measured; it is refused with the rest. lpw-48 (ACME) has to request one of these
+kinds.
+
+Build note (lpw-17): No committed test runs the unseen password prompt on a real terminal: the unit
+tests drive it through a fake input and the e2e through pipes. The verifier ran it once through a
+pty by hand (echo off during the prompt and back on after, Ctrl-C exits 0, the password not shown).
+
+Build note (lpw-17): Note n4's last clause on key kinds (RSA-PSS, Ed25519 and Ed448 served; EC
+curves not checked) describes an earlier commit of the slice and is replaced by n9: at merge,
+givenCertificate serves an RSA key or an EC key on P-256 or P-384 and refuses every other kind and
+curve before anything starts. The rest of n4 stands (the pair is read once at start; a world under a
+host-given certificate is told only its spki: name).
+
 ### lpw-48 — the standalone server certifies its own domain name
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/e2e/acme.spec.ts, desktop/package.json, desktop/package-lock.json, justfile, docs/hosting.md, docs/DECISIONS.md
+touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/openToFriends.ts, desktop/electron/src/openToFriends.test.ts, desktop/electron/src/worldCert.ts, desktop/electron/src/worldCert.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/e2e/acme.spec.ts, desktop/e2e/server.spec.ts, desktop/package.json, desktop/package-lock.json, justfile, docs/hosting.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-17]
 
-- Split from `lpw-17` (supervisor, 2026-12-25): its criteria 17.4 and 17.6.
-- Contract: `acme.ts` obtains and renews a certificate over ACME (HTTP-01 on port 80, or TLS-ALPN-01 on 443); its tests run against Pebble, the ACME test server, never a public CA. A new npm dependency makes the slice serial (`package-lock.json`).
+- Split from `lpw-17` (supervisor, 2026-12-25): its criteria 17.4 and 17.6. Restated for the built command after `lpw-17` (monster-realm#1099) merged; a bare public IP address, which `docs/local-play.md` §3 fork (g) also gives this slice, is `lpw-49`'s.
+- Contract: `acme.ts` obtains and renews a certificate for one domain name over ACME (HTTP-01 on port 80, or TLS-ALPN-01 on 443); its tests run against Pebble, the ACME test server, never a public CA. A new npm dependency makes the slice serial (`package-lock.json`).
+- What `lpw-17` left it: the pair is read once at start, so the listener needs a way to take a new pair while it serves, with no connection dropped; the pair passes `givenCertificate`'s rule (RSA, or EC on P-256 or P-384); no option carries a secret.
+- Default, reversible: `decision-defaulted:lpw-48-key=the-worlds-own-key`. The order is made for the world's own key (`tls/key.pem`, P-256), so the invite's fingerprint and the `spki:` name hold through every renewal and a pinned friend's app still connects. The ACME account's key is a separate one, kept beside it for the user alone, and neither is in a backup or a log.
+- Default, reversible: `decision-defaulted:lpw-48-first-issue=refuse`. A start that has no usable certificate for the name and cannot obtain one is refused with the authority's reason and nothing listens beyond loopback but what answers the challenge; the host can start without the domain option meanwhile.
+- `set_world_names` replaces the world's whole set, and `<world>/tls/named` records only a fingerprint: telling the world a `dns:` name sends both names and changes what that record means (lpw-18's build note).
 
 - **lpw-48.1:** WHEN a host gives the standalone command a domain name, THE SYSTEM SHALL obtain a certificate for it over ACME, serve `wss:` and `https:` with it, and renew it before it expires without a restart.
 
 - **lpw-48.2:** WHEN certificate issuance or renewal fails, THE SYSTEM SHALL keep serving the last valid certificate, log the failure, and never fall back to plaintext beyond loopback.
-- DoD: lpw-48.1 and lpw-48.2 green; `just desktop-test` and `just desktop-e2e` green.
+
+- **lpw-48.3:** WHEN the command holds an unexpired certificate a certificate authority issued for the domain, THE SYSTEM SHALL tell the world its `dns:` name beside its `spki:` name, and WHEN the authority refuses a renewal or the certificate expires, THE SYSTEM SHALL remove the `dns:` name and keep the `spki:` one.
+
+- **lpw-48.4:** WHEN the command starts again while its certificate for the domain is not yet due for renewal, THE SYSTEM SHALL serve that certificate and place no order.
+- DoD: lpw-48.1 to lpw-48.4 green; `just desktop-test` and `just desktop-e2e` green for both shells; the Pebble tests fail, and are not skipped, where Pebble cannot run on Linux, and they pass in the hosted `desktop` job; `docs/hosting.md` says that the challenge's port must stay reachable and which servers a browser can bind.
+
+### lpw-49 — the standalone server certifies its public IP address
+
+type: feature · tier: hard · size: M
+touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/e2e/acme.spec.ts, justfile, docs/hosting.md, docs/local-play.md, docs/DECISIONS.md
+after: [lpw-48]
+
+- Split from `lpw-48` (supervisor, 2026-12-25). Design: `docs/local-play.md` §3 fork (g), G1. If no ACME code the command can use orders a certificate for an address, an address server stays shell-only and fork (g) is reopened: park with what was tried.
+- Restate `touches:` from what `lpw-48` built before launching. This slice also corrects `docs/local-play.md`'s statements that ACME is not built (that file was left out of `lpw-48` because open monster-realm#1088 edits it).
+
+- **lpw-49.1:** WHEN a host gives the standalone command its public IP address to certify, THE SYSTEM SHALL order a certificate with an `ip` identifier and the `shortlived` profile for the world's own key, serve it, renew it without a restart, and print the `https:` address for browser joiners beside the invite.
+
+- **lpw-49.2:** WHEN the command holds an unexpired certificate a certificate authority issued for the address, THE SYSTEM SHALL tell the world its `ip:` name as fork (g) spells it, and SHALL remove it when a renewal is refused or the certificate expires.
+
+- **lpw-49.3:** WHEN the address given is outside the globally reachable ranges, THE SYSTEM SHALL refuse it before any order is placed and write no `ip:` name.
+- DoD: lpw-49.1 to lpw-49.3 green against Pebble on each of the two challenge ports; `just desktop-test` and `just desktop-e2e` green.
 
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 
