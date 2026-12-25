@@ -284,7 +284,8 @@ in a note is a residual row (`--followup` files it), so the drain sees it.
 - **At merge:** `mr-gates residuals close` prints `NOTES-PENDING` when the merged slice has pending
   notes. `mr-gates notes fold --slice S` writes them as `Build note (S): …` at the end of the
   slice's section; the edit ships as the tick's doc-only spec PR. Fold refuses a spec with
-  uncommitted edits.
+  uncommitted edits. A `structure:` note is also sectioned or declined by the supervisor
+  (`structure.spec.md`, "Written by").
 - **A Build note found uncommitted in a spec file** (a run wrote into the checkout):
   `residuals close` prints `NOTES-STRAY <file>: mr-gates notes adopt --slice S before stashing it`.
   Adopt stores it (with `--followup …` or `--residual R-…` when it names a follow-up) before the

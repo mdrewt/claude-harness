@@ -16,8 +16,22 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   internal-design choice nobody has recorded (one `type: design` section, doc-only PR; the
   parked slice gains it in `after:`), by the supervisor at a milestone's close, from the section
   `mr-prune close` wrote for it (the bundle's `prune_close`; one section per close, appended in
-  the doc-only PR that deletes the milestone's spec), or by the operator. Never by a build run,
-  and never invented to fill the share. Structural findings are not residuals.
+  the doc-only PR that deletes the milestone's spec), by the supervisor when a slice merges,
+  from each `structure:` note that slice filed (next bullet), or by the operator. Never by a
+  build run, and never invented to fill the share. Structural findings are not residuals.
+- **A build's `structure:` note** (`build-loop-prompt.md` step 9) is answered when its slice
+  merges. The supervisor lists the slice's notes (`mr-gates notes list --slice <id> --json`),
+  reads each named function whole at `origin/master` and, in the doc-only PR that folds that
+  slice's notes (a slice with no section to fold into: a doc-only PR of that tick), writes one
+  restructure section, or one interface-change section (`type: refactor · tier: hard`) when the
+  reshape needs what a restructure may not change (`standards/spec-driven.md` §Refactor slices;
+  a `type: design` section in its `after:` only when that standard gives the choice a design
+  slice), or declines the note (a function an open section or a `docs/refactors/` plan row
+  already reshapes is declined with that section or row named). Each note gets one line in that
+  tick's handoff entry, `structure-note: <slice> :: <function> ->` then `st-<n>` or
+  `declined: <reason from the read>`, so an answered note can be told from a skipped one. A
+  `carried:` row in a move's PR that names a function its section does not is answered the same
+  way.
 - **Built** means the game repo's `origin/master` carries a subject naming `<slice id> —`,
   whatever its type, that no later revert undoes. A built section is deleted by the next
   doc-only PR that edits this file. Ids are never reused.
