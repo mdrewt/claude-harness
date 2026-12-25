@@ -34,7 +34,7 @@ measured medians" and "A target's kind gates telemetry and account sign-in".
 | LP4 Sign in once, then offline | lpw-1 (sign-in off), lpw-2 (identity across launches), lpw-15 (world binding)                                                                                   | `createAuthTokenGate` keeps the reconnect token in `sessionStorage` (`client/src/net/authToken.ts`); `ALLOWED_ISSUERS` in `server-module/src/accounts.rs` is the `.invalid` placeholder, so no account issuer exists                                                                                       |
 | LP5 Open to friends            | lpw-18 (transport: per-world certificate, TLS at the gate, pinned invites), lpw-14                                                                              | Nothing listens beyond what the host is started with; the host fetches any issuer a token names (`docs/local-play.md` §5)                                                                                                                                                                                  |
 | LP6 Private-server access      | lpw-7 (verifier spike), lpw-8 (access design), lpw-9 (access rule), lpw-15 (account check and allowlist)                                                        | The module has no access rule: `on_connect` opens a session for every connection and checks issuer and audience only for a token that carries a JWT                                                                                                                                                        |
-| LP7 Standalone server package  | lpw-17, lpw-48 (automatic certificates for a domain)                                                                                                             | Nothing packaged                                                                                                                                                                                                                                                                                           |
+| LP7 Standalone server package  | lpw-17, lpw-48 (automatic certificates for a domain), lpw-49 (for an address)                                                                                                             | Nothing packaged                                                                                                                                                                                                                                                                                           |
 | LP8 Unattended upgrade         | lpw-3 (protocol numbers, every publish path re-seeds as the owner), lpw-4 (the client refuses a server it cannot speak to), lpw-13 (the shell upgrades a world) | `init` runs only at database creation; `just publish` makes no `sync_content` call (`playtest-up`, `playtest-wipe` and `scripts/smoke-republish.sh` do); the client has no version check, only the `content-stale` hint a failed zone switch raises                                                        |
 | LP9 Alone is complete          | lpw-5 (content audit), lpw-6 (empty Challenges tab)                                                                                                             | No evolution path names a trade or PvP condition (`EvolutionPath` gates are level, essence, trust, quality time, nutrition). Players shows `social.players.none` (`leaderboardView.ts`), Trades `trade.status.none` (`tradeView.ts`), Rankings `leaderboard.empty`; only Challenges (`pvpView.ts`) is bare |
 
@@ -1527,21 +1527,57 @@ after: [lpw-17]
 - **lpw-48.4:** WHEN the command starts again while its certificate for the domain is not yet due for renewal, THE SYSTEM SHALL serve that certificate and place no order.
 - DoD: lpw-48.1 to lpw-48.4 green; `just desktop-test` and `just desktop-e2e` green for both shells; the Pebble tests fail, and are not skipped, where Pebble cannot run on Linux, and they pass in the hosted `desktop` job; `docs/hosting.md` says that the challenge's port must stay reachable and which servers a browser can bind.
 
+Build note (lpw-48): the ACME client is desktop/electron/src/acme.ts, written over node:crypto and node:https with no npm dependency (acme-client 5.4.0: last release 2024-07, pulls axios, node-forge and an X.509 stack). http-01 only, on --challenge-port (default 80). The certificate is for the world's own key; the account key, the kept chain and the record of asks are in <world>/tls/acme/. Spacing: an ask is recorded before its first request; after n failures min(24 h, 15 min * 2^(n-1)); a start with nothing to serve asks once in 15 min; after an issue min(1 h, life/3); an order has 120 s. docs/DECISIONS.md 'The standalone server certifies its domain over ACME with its own client, for the world's own key, and spaces its orders'.
+
+Build note (lpw-48), for lpw-49: acme.ts takes another identifier kind at Identifier (a type union), generalName (the subjectAltName arm; the switch fails to compile for a new kind), certificateRefusal (reads DNS names only: needs an IP arm), challengeAnswer (the Host rule: an unbracketed IPv6 literal is not handled) and server.ts domainAsked/certifierFor (a sibling path for an address). OrderRequest.profile and CertifyRequest.profile are passed through to newOrder; no command option sets one. docs/local-play.md still says ACME is not built (its lines are lpw-49's to correct).
+
+Build note (lpw-48): the Pebble end-to-end spec (desktop/e2e/acme.spec.ts) copies the pebble binary and its test certificates out of ghcr.io/letsencrypt/pebble:2.10.3 pinned by digest (docker create + docker cp) and runs it as a host process, because a container cannot reach a listener in WSL under Docker Desktop. It needs docker and a pull from ghcr.io, and fails where either is missing. Pebble's own localhost certificate in that image expires 2027-10-03: the pin must move before then. The spec skips, like server.spec.ts, on a non-Linux platform and on a computer with no address beyond loopback.
+
+Build note (lpw-48): Follow-up (lpw-48): the challenge answerer (acme.ts nodeListen, crowded) drops,
+when its 16 places are full, the oldest connection of the address holding the most. Fifteen or more
+addresses connecting at once, or one address behind a forwarder that connects under its own address
+(a port proxy, a reverse tunnel), can still push the authority's connection out; the order then
+fails as a refusal, the dns: name is withdrawn and the backoff grows to a day. docs/hosting.md 'What
+a public host is exposed to' states it. A per-order retry of the challenge, or tls-alpn-01 on the
+world's own listener, would narrow it.
+
+Build note (lpw-48): Follow-up (lpw-48): a clock ahead by just under two thirds of a certificate's
+life (59 to 60 days of 90) makes each new certificate fall due about an hour after it is issued, so
+the server orders about hourly with no warning until the authority's own duplicate-certificate limit
+turns the orders into failures, which back off to a day (red-team round 2, finding 3: 20 orders in
+24 h). The hold and warning for a certificate due when asked (acme.ts dueWhenAsked) could extend to
+one due within a tenth of its life.
+
+Build note (lpw-48): Follow-up (lpw-48): server.ts WORLD_NAME_MAX repeats the 256 of publish.ts
+WORLD_NAME (publish.ts was outside the slice's files): export one limit and use it in both.
+desktop/e2e/acme.spec.ts and desktop/e2e/server.spec.ts each carry their own helpers for starting
+the command, reading its output and waiting for its exit: a shared helper module under desktop/e2e
+would remove the copy.
+
+Build note (lpw-48): Follow-up (lpw-48), not built: tls-alpn-01; ACME renewal information (ARI); a
+public-suffix check of --domain; command options for an ACME profile or a contact address; honouring
+Retry-After on the first look at an order after finalize (acme.ts certificateFor asks at once, one
+extra request an order); polling an order for ready before finalize (an authority that lags fails
+that order, which is retried by the spacing).
+
 ### lpw-49 — the standalone server certifies its public IP address
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/e2e/acme.spec.ts, justfile, docs/hosting.md, docs/local-play.md, docs/DECISIONS.md
-after: [lpw-48]
+touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/e2e/acme.spec.ts, justfile, docs/hosting.md, docs/local-play.md, docs/DECISIONS.md
+after: [lpw-48, st-48]
 
-- Split from `lpw-48` (supervisor, 2026-12-25). Design: `docs/local-play.md` §3 fork (g), G1. If no ACME code the command can use orders a certificate for an address, an address server stays shell-only and fork (g) is reopened: park with what was tried.
-- Restate `touches:` from what `lpw-48` built before launching. This slice also corrects `docs/local-play.md`'s statements that ACME is not built (that file was left out of `lpw-48` because open monster-realm#1088 edits it).
+- Split from `lpw-48` (supervisor, 2026-12-25). Design: `docs/local-play.md` §3 fork (g), G1. Restated for what `lpw-48` (monster-realm#1100) built; `st-48` reshapes `serve` first.
+- `docs/local-play.md` is also edited by the open monster-realm#1088: launch this slice once #1088 has merged or closed. It corrects that file's statements that ACME is not built.
+- The client is our own `acme.ts`, so whether a library orders a certificate for an address no longer decides anything: `OrderRequest.profile` is passed through already, and lpw-48's second build note names the five places that take another identifier kind. `worldNameFor` (`client/src/net/worldTicket.ts`) already spells an `ip:` name, and `nameWorld` already takes further names.
+- Default, reversible: `decision-defaulted:lpw-49-challenge=http-01-only`. Fork (g) allows `http-01` on port 80 or `tls-alpn-01` on 443; `lpw-48` built the first alone and `docs/DECISIONS.md` says why. `tls-alpn-01` stays in R-lpw-48-NOTEEA420C.
+- The `shortlived` profile's certificate lives 160 hours, so the renewal and retry spacing `lpw-48` built is read against that life, and against the authority's limit of 5 certificates for one address in 7 days.
 
 - **lpw-49.1:** WHEN a host gives the standalone command its public IP address to certify, THE SYSTEM SHALL order a certificate with an `ip` identifier and the `shortlived` profile for the world's own key, serve it, renew it without a restart, and print the `https:` address for browser joiners beside the invite.
 
 - **lpw-49.2:** WHEN the command holds an unexpired certificate a certificate authority issued for the address, THE SYSTEM SHALL tell the world its `ip:` name as fork (g) spells it, and SHALL remove it when a renewal is refused or the certificate expires.
 
 - **lpw-49.3:** WHEN the address given is outside the globally reachable ranges, THE SYSTEM SHALL refuse it before any order is placed and write no `ip:` name.
-- DoD: lpw-49.1 to lpw-49.3 green against Pebble on each of the two challenge ports; `just desktop-test` and `just desktop-e2e` green.
+- DoD: lpw-49.1 to lpw-49.3 green against Pebble; `just desktop-test` and `just desktop-e2e` green for both shells.
 
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 
