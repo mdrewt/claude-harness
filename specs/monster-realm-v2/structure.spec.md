@@ -71,3 +71,39 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   question while this order holds.
 
 ## Slices
+
+### st-48 — standalone server: `serve` is an outline of its named parts
+
+type: refactor · tier: routine · size: S
+touches: desktop/electron/src/server.ts
+after: [lpw-48]
+
+A restructure of `serve` (`desktop/electron/src/server.ts`), from `lpw-17`'s structure note. In one
+closure of over 200 lines it does four separately nameable jobs over about ten shared mutable
+variables: it settles what the host asked for (the refusals that write nothing, the certificate, the
+two questions); it opens the world with the shell's steps, marking the step a stop waits for and the
+steps whose failure is their own; it opens the world to friends and prints the invite; and it ends
+the serving (the close order, the limit, `stop`, `abort`, `ended`). A reader who wants the close
+order has to read the questions, and the reverse. It waits for `lpw-48`, which changes the same
+function; whoever launches it re-reads `serve` first and restates this section if its parts moved.
+
+The shape it leaves: private functions in the same file, outside `serve`, each taking what it reads:
+one that settles the options and returns them checked, asking through the function it is given, or
+throws as today; one that wraps the shell's steps and reports the host's endpoint, the step in
+flight and a step's own failure; and one that opens to friends and returns what was printed. `serve`
+keeps the stop, limit and end state, whose bindings do not change owner, the order of the refusals
+its contract states, and the check after every await that a stop or the limit has not come.
+
+Pins: none reads the function's body as text, and no mutation exclusion names this file. Covering
+suites, green before it starts: `desktop/electron/src/server.test.ts` and
+`desktop/electron/src/serverCli.test.ts`, and under Node from the built package
+`desktop/e2e/server.spec.ts`. `just ci` runs none of them.
+
+- **ST48.1:** WHEN the desktop app is type-checked and linted and its whole unit suite runs
+  (`just desktop-test`) IT SHALL pass with no test file edited.
+- **ST48.2:** WHEN `just desktop-e2e electron e2e/server.spec.ts` runs IT SHALL pass with no test
+  file edited.
+
+Confirmed in the diff at merge, not by a criterion: each named part is a function in `server.ts`
+that `serve` calls; `serve`'s signature and the file's exports are as at the base; no other
+production file changes.
