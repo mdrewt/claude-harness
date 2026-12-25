@@ -20,7 +20,16 @@ Three slices, pairwise-disjoint `touches:`.
 type: feature · tier: hard · size: M
 category: data-integrity · severity: MED
 Residuals: R-weekly-review-2026-12-25-F1
-touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/e2e/worlds.spec.ts, docs/DECISIONS.md, docs/local-play.md
+touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/e2e/worlds.spec.ts, desktop/electron/src/openToFriends.test.ts, desktop/e2e/friends.spec.ts, docs/DECISIONS.md, docs/local-play.md
+
+- Supervisor (2026-12-25), after `lpw-18` (monster-realm#1094) and `lpw-14` (#1096) merged; the line
+  numbers below are 1cda05c5's, so find each place by symbol. `parseWorldState` also knows
+  `access`, `recordAccess`, `touchPlayed` and `admitPlayer` rewrite `state.json` from the parsed
+  state (each must keep the ordinal), the publish is `published` inside `worldSteps`, and a world is
+  also started by "Play and open to friends" (`openListed(id, true)`), which must meet the same
+  refusal. `openToFriends.test.ts` and `friends.spec.ts` are in `touches:` because they build
+  module records and world states; edit them only where the new field makes them fail to compile
+  or run.
 
 **F1 (data-integrity, MED).** EARS:
 - **wr261225-a.1:** WHEN a world is opened and its `state.json` records a data ordinal greater

@@ -72,55 +72,39 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-### st-46 — client platform: the bug bundle saves through the hand-off port
+### st-47 — host gate: `listenBeyond` is an outline of its named parts
 
-type: refactor · tier: hard · size: S
-touches: client/src/shell/bugReport.ts, client/src/shell/bugReport.test.ts, docs/refactors/client-platform.md, ARCHITECTURE.md
+type: refactor · tier: routine · size: S
+touches: desktop/electron/src/hostGate.ts
 after: []
 
-Sectioned from `lpw-44`'s build note "One client change, to section before lpw-11" (the plan
-`docs/refactors/desktop-shells.md` §8; rows D8 and F3 of `docs/refactors/client-platform.md`), an
-interface change: `downloadBugBundle` (`client/src/shell/bugReport.ts`) saves through `saveFile`
-(`client/src/platform/handoff.ts`) and loses its own Blob, object URL and anchor. It calls
-`saveFile({ name: bugBundleFilename(BUILD_INFO.sha, capturedAtMs), mimeType: 'application/json',
-text: json }, onBlocked)`, where `onBlocked` runs today's console fallback (`console.log('[bug-bundle]',
-…)` and `reportError('download-blocked', …)`). Serializing keeps a `try` of its own that runs the same
-fallback, since `saveFile` takes text. `saveFile` and `SavedFile` do not change. Why before lpw-11:
-both desktop shells refuse every download and take saves through the bridge's `saveFile` alone, and
-a refused download does not throw, so without this the F9 bug bundle saves nothing under either
-shell and says nothing.
+A restructure of `listenBeyond`, the function inside `startGate` (`desktop/electron/src/hostGate.ts`),
+from `lpw-14`'s structure note. It does four separately nameable jobs in one body: it checks the
+options and makes the TLS server; it counts connections by source, plain and upgraded, from accept
+to close; it keeps the two time limits (the handshake, then the first whole request head), handing
+a connection's count from the socket that connected to the socket that shook hands; and it opens
+and closes the listener. A reader who wants the cap rule has to read the timers, and the reverse.
 
-The one stated exception to behaviour preservation: finding F3's recorded fix. The anchor is removed
-and the object URL revoked when a step after the URL is made throws (today both are left behind);
-this is residual `R-st-21-NOTED582FF` (LOW), which closes with this slice. No other observable
-behaviour changes: one `application/json` file, the same name, one click, the same fallback text.
+The shape it leaves: private functions in the same file, outside `startGate`, each taking what it
+reads: one that checks the options and returns the server, the names and the page's real path, or
+throws as today; one that makes the connection counts (take a plain place, move a connection to
+the upgraded ones, release it once at its close); and one that sets the accept, handshake and head
+listeners and their timers on the server over those counts. `listenBeyond` keeps the
+two early refusals, the wrapped error that never holds the key, the call to `serve`, and the
+listener's opening and closing with `beyond`, `giveUp` and `stopping`, whose bindings do not change
+owner. The order in which listeners are registered on the server is as at the base. The door's
+body read, which the note also names, is in `serve` and is not this slice's.
 
-Pins: none in a source scan. Covering tests: `client/src/shell/bugReport.test.ts` (it captures the
-download at the globals: `URL.createObjectURL`/`revokeObjectURL`, the anchor, `Blob`, so its
-assertions hold through the move), `client/src/platform/handoff.test.ts`. One test is added for the
-exception.
+Pins: none reads the function's body as text, and no mutation exclusion names this file. Covering
+suites, green before it starts: `desktop/electron/src/hostGate.test.ts` (options, caps, timers,
+closing while opening), `desktop/electron/src/openToFriends.test.ts`, and under Electron
+`desktop/e2e/tls.spec.ts` and `desktop/e2e/friends.spec.ts`. `just ci` runs none of them.
 
-- **ST46.1:** WHEN the client is type-checked and linted and its full vitest suite runs IT SHALL
-  pass with every existing assertion unedited.
-- **ST46.2:** WHEN a step after the object URL is made throws during a bug bundle save, THE SYSTEM
-  SHALL remove the anchor, revoke the URL and run the console fallback (a new case in
-  `client/src/shell/bugReport.test.ts`, red at the slice's base).
+- **ST47.1:** WHEN the desktop app is type-checked and linted and its whole unit suite runs
+  (`just desktop-test`) IT SHALL pass with no test file edited.
+- **ST47.2:** WHEN `just desktop-e2e electron e2e/tls.spec.ts e2e/friends.spec.ts` runs IT SHALL
+  pass with no test file edited.
 
-Confirmed in the diff at merge, not by a criterion: `bugReport.ts` calls no `URL.createObjectURL`,
-`createElement('a')` or `Blob`; `handoff.ts` is unchanged; rows D8 and F3 and §1.5's sentence about
-the bug bundle in `client-platform.md` say it is done; `ARCHITECTURE.md`'s line that the bug bundle
-saves through its own blob download says it saves through `saveFile`.
-
-Build note (st-46): The section's sketch (serializing in a try of its own, saveFile called outside
-it) contradicts its own 'No other observable behaviour changes': saveFile releases in a finally, so
-with the sketch a throw from anchor.remove() or URL.revokeObjectURL after a good click escapes to
-the caller, where the base ran the console fallback (bugReport.ts base lines 54-69). Built: one try
-over serializeBugBundle and the saveFile call, with onBlocked still the fallback itself; a flag
-passes on a throw that arrives after the fallback started, so the fallback runs once. Evidence: the
-two release-throw tests in client/src/shell/bugReport.test.ts fail against the sketch and pass at
-base and at head.
-
-Build note (st-46): touches: omits docs/refactors/desktop-shells.md, the plan file the section was
-drawn from. Its section 8 (lines 392-403) lists the bug bundle save as a row to make and describes
-serializing as 'inside a try of its own'; at this slice's head the row is made and the try covers
-the saveFile call too. A refactor slice does not widen, so the plan file is unedited by st-46.
+Confirmed in the diff at merge, not by a criterion: each named part is a function in `hostGate.ts`
+that `listenBeyond` calls; `listenBeyond`'s signature and the file's exports are as at the base; no
+other production file changes.
