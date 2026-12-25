@@ -72,40 +72,6 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-### st-49 — game-core benches: the 1v1 `resolve_turn` bench and its budget go
-
-type: refactor · tier: routine · size: S
-touches: game-core/benches/hot_paths.rs, game-core/benches/budgets.rs, game-core/benches/budget_check_tests.rs, docs/refactors/combat-carried-rules.md
-after: []
-
-Line 2 of `docs/refactors/combat-carried-rules.md` ("Extractions, in order"), measured again at
-`ae517c9a`. No player can reach the 1v1 engine, so the `resolve_turn` budget guards nothing; line 4 of
-the plan cannot delete the function while the bench calls it.
-
-What goes: the `resolve_turn` bench in `hot_paths.rs` with the fixtures only it uses (the `battle`
-state, `variance`, `chart` with the type-chart load, `battle_monster`, and `foe_species` and
-`skill_id` if nothing else reads them; the compiler and clippy decide) and their imports; the
-`resolve_turn` row of `BUDGETS`; and its entry in `EXPECTED_IDS`, whose length becomes 7. The two
-doc comments and the assertion message that say "the 7 hot paths OBS-5 names" say what is left: six of them,
-and the tactical planner. No other budget, ceiling or bench changes, and nothing under `game-core/src`.
-
-Pins: `EXPECTED_IDS` is the hand-written list, and it shrinks with the table. The tester makes that
-edit. `every_ceiling_records_its_measured_provenance` reads `budgets.rs` as text and stays valid.
-The nightly `perf-budget` job runs the bench by the recipe and names no id.
-
-The slice deletes line 2 of the plan and the three rows of its "Gates and pins that name a removed
-function" that carry the number 2, and takes "2" out of the plan's **Order** paragraph.
-
-- **ST49.1:** WHEN `cargo nextest run -p game-core --test perf_budget_predicate` runs IT SHALL pass
-  with `EXPECTED_IDS` and `BUDGETS` naming the same 7 ids.
-- **ST49.2:** WHEN `just perf-budget` runs IT SHALL measure those 7 ids, each within its unchanged
-  ceiling.
-- **ST49.3:** WHEN the workspace is linted and its Rust suite runs (`just lint`, `just test`) IT SHALL
-  pass with no file under `game-core/src` edited.
-
-Confirmed in the diff at merge, not by a criterion: `resolve_turn` is in no file of
-`game-core/benches/`; every remaining `ceiling_ns` is as at the base; the plan's line 2 is gone.
-
 ### st-50 — game-core: 21 tests that execute no product function go
 
 type: refactor · tier: routine · size: S
