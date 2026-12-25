@@ -72,18 +72,25 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      one to `structure.spec.md` and list it in `after:`. That is the loop's decision to make,
      never an operator question; a choice that affects one small move is one line in that
      slice's section instead.
-   - A slice either moves code or changes an interface, never both. Mark each
-     `type: refactor · tier: routine` (a move) or `type: refactor · tier: hard` (an interface or
-     ownership change, or a move of code that writes state its old file keeps) beside `touches:`.
-   - For every slice that moves code, grep for the pins: tests that read the moved source as
-     text and assert on the moved lines (`readFileSync`, `include_str!`), `.cargo/mutants.toml`
-     entries naming a moved function, and e2e helpers. List each in `touches:` and name it in the
+   - A refactor slice moves code, changes an interface or restructures one function, never two
+     of these (`standards/spec-driven.md` §Refactor slices). Mark each
+     `type: refactor · tier: routine` (a move or a restructure of size S) or
+     `type: refactor · tier: hard` (an interface or ownership change, a move of code that writes
+     state its old file keeps, or size M or L) beside `touches:`. A move's section carries
+     `Carried whole:` (that standard); a restructure it names is sectioned in this PR (it does
+     not count toward the three-section limit below) with the `blocked:` line that standard
+     asks for, lifted when its `touches:` are re-measured after the move merges.
+   - For every slice that moves or restructures code, grep for the pins: tests that read the
+     moved or reshaped source as text and assert on its lines (`readFileSync`, `include_str!`),
+     `.cargo/mutants.toml` entries naming a moved or restructured function, or keyed by a line
+     of a restructured file, and e2e helpers. List each in `touches:` and name it in the
      spec with its disposition per `standards/testing-tdd.md` §Behavior-preserving changes:
      replace, re-point, or delete with its named survivor. A mutants entry is re-keyed in that
      slice without the file name (`:\\d+:<col>: replace … in <function>`).
    - A refactor slice's `touches:` names its source and destination files literally and test
      families as globs with a literal directory prefix (`client/src/main.*.test.ts`), never a
-     bare directory, which hides what the slice needs.
+     bare directory, which hides what the slice needs. A restructure's list is the narrower one
+     that standard gives.
    - Before a slice adds a test or e2e helper, grep for its name; if two definitions exist, the
      slice imports or extends the shared util (`client/test-util/`, `client/e2e/controls.ts`).
    - For each mechanism a slice introduces (an overlay, a reducer guard, a converter, an error
@@ -97,10 +104,10 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
      extends that module. This
      rule is about duplicated mechanisms; the one-file rule is about file ownership.
    - Structural work the read finds outside this milestone's scope goes to `structure.spec.md`:
-     at most three `type: refactor` sections in this same PR, each anchored on exported symbols
-     and naming the tests that already cover the moved behaviour. Never a residual row. When a plan
-     file under the game's `docs/refactors/` lists extractions not yet sectioned there, those
-     come first.
+     at most three `type: refactor` sections in this same PR, each anchored on symbols (exported
+     ones for a move) and naming the tests that already cover the moved or reshaped behaviour.
+     Never a residual row. When a plan file under the game's `docs/refactors/` lists extractions
+     not yet sectioned there, those come first.
    - Run `memory/projects/mr-prune census --spec <this spec> --mem memory/projects --ci --record
      <milestone id>` against the game repo's `origin/master`. Its rows are candidates, never
      reasons (`standards/testing-tdd.md` §Deleting a check). A `duplicates` row whose pair you
@@ -160,8 +167,9 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
   `bindings-drift` clean, the combined behavior satisfies the EARS end-to-end — not merely each
   slice green alone).
 - Every slice adding to a production file that two or more slices touch names its destination
-  module, or gives one line on why no seam exists yet; every slice that moves code is
-  `type: refactor` with its tier, pins and measured `touches:`.
+  module, or gives one line on why no seam exists yet; every slice that moves or restructures
+  code is `type: refactor` with its tier, pins and measured `touches:`, a move with its
+  `Carried whole:` line.
 - Every open residual `mr-residual-history related` lists for the milestone's paths is a criterion
   or a named deferral; every flow that spans two or more slices has a journey criterion.
 - Every new mechanism names the existing pattern it follows or why it diverges.

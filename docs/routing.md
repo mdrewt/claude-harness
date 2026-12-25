@@ -18,8 +18,8 @@ surface rule (schema, reducer, netcode or security surface = hard). The surface 
 lenses (`reducer-security-auditor`, `desync-guard`), the merge audit's `--tier hard` read, and the
 builder's mandatory plan review and lens-fix re-read; the wrapper still escalates a failing routine
 run's final attempt to Fable. Fixed by type, whatever the size: a `type: design` slice and an
-interface or ownership refactor are hard, a `type: docs` slice routine; a move refactor follows its
-size (`standards/spec-driven.md` §Refactor slices).
+interface or ownership refactor are hard, a `type: docs` slice routine; a move or restructure refactor
+follows its size (`standards/spec-driven.md` §Refactor slices).
 
 Spec authors state `size:` (S/M/L) on every slice and write `tier:` by this rule; the spec's
 `tier:` is what the launcher uses. The supervisor applies the rule itself only to a slice with no
@@ -45,7 +45,7 @@ price ratio between tiers; the fable price in `mr-budget-config.json` is an esti
   prefer `/effort`.
 - Policy (interactive sessions): default low/medium; **high** for features/reviews, security,
   gnarly debugging; **max / ultracode** for architecture, interface and ownership changes; loop builders: the routed effort and the effort A/B arm
-  (`mr-effort-ab`). A `type: refactor` move slice runs at the tier its spec states.
+  (`mr-effort-ab`). A `type: refactor` slice runs at the tier its spec states.
 - Builder main sessions: the launch passes the routed effort; only the wrapper applies the effort
   A/B arm, on fresh launches (`$MEM/mr-effort-ab`; DECISIONS "Builder effort is an A/B experiment
   with a pre-registered stop rule").

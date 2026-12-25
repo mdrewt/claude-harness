@@ -156,7 +156,7 @@ them (push the harness before spawning a harness slice).
   still decode it, or send the run back to raise the numbers; deviation text → that criterion is
   unmet, whatever its test says: it leaves as a DEFER residual, never merged as met. A
   `type: refactor` PR: audit `--tier hard`, read the test diff — no assertion edited, no mock
-  added, each `moved-tests:` survivor present at head; merge with
+  added, each `moved-tests:` survivor present at head, its confirm-at-merge line (if any) true (then re-measure and unblock its `Carried whole:` restructure); merge with
   `--subject 'refactor(<scope>): <slice> — … (#N)'` (`type: design`: audit `--doc-only`, read the
   plan vs the code, subject `docs(design): <slice> — …`; `type: docs`: audit `--doc-only`, read the
   reviewer's three answers against the diff, subject `docs(<scope>): <slice> — …`; an `rv-*` review is
