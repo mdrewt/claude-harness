@@ -34,7 +34,7 @@ measured medians" and "A target's kind gates telemetry and account sign-in".
 | LP4 Sign in once, then offline | lpw-1 (sign-in off), lpw-2 (identity across launches), lpw-15 (world binding)                                                                                   | `createAuthTokenGate` keeps the reconnect token in `sessionStorage` (`client/src/net/authToken.ts`); `ALLOWED_ISSUERS` in `server-module/src/accounts.rs` is the `.invalid` placeholder, so no account issuer exists                                                                                       |
 | LP5 Open to friends            | lpw-18 (transport: per-world certificate, TLS at the gate, pinned invites), lpw-14                                                                              | Nothing listens beyond what the host is started with; the host fetches any issuer a token names (`docs/local-play.md` §5)                                                                                                                                                                                  |
 | LP6 Private-server access      | lpw-7 (verifier spike), lpw-8 (access design), lpw-9 (access rule), lpw-15 (account check and allowlist)                                                        | The module has no access rule: `on_connect` opens a session for every connection and checks issuer and audience only for a token that carries a JWT                                                                                                                                                        |
-| LP7 Standalone server package  | lpw-17 (with automatic certificates for a domain)                                                                                                               | Nothing packaged                                                                                                                                                                                                                                                                                           |
+| LP7 Standalone server package  | lpw-17, lpw-48 (automatic certificates for a domain)                                                                                                             | Nothing packaged                                                                                                                                                                                                                                                                                           |
 | LP8 Unattended upgrade         | lpw-3 (protocol numbers, every publish path re-seeds as the owner), lpw-4 (the client refuses a server it cannot speak to), lpw-13 (the shell upgrades a world) | `init` runs only at database creation; `just publish` makes no `sync_content` call (`playtest-up`, `playtest-wipe` and `scripts/smoke-republish.sh` do); the client has no version check, only the `content-stale` hint a failed zone switch raises                                                        |
 | LP9 Alone is complete          | lpw-5 (content audit), lpw-6 (empty Challenges tab)                                                                                                             | No evolution path names a trade or PvP condition (`EvolutionPath` gates are level, essence, trust, quality time, nutrition). Players shows `social.players.none` (`leaderboardView.ts`), Trades `trade.status.none` (`tradeView.ts`), Rankings `leaderboard.empty`; only Challenges (`pvpView.ts`) is bare |
 
@@ -1421,24 +1421,44 @@ after: [lpw-14, lpw-15]
 
 ### lpw-17 — a standalone server package
 
-type: feature · tier: hard
-touches: desktop/src/serverCli.ts, desktop/src/serverCli.test.ts, desktop/src/acme.ts, desktop/src/acme.test.ts, desktop/e2e/acme.spec.ts, desktop/package.json, docs/hosting.md
+type: feature · tier: hard · size: M
+touches: desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/openToFriends.ts, desktop/electron/src/openToFriends.test.ts, desktop/electron/src/worldDoor.ts, desktop/electron/src/worldDoor.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/worldCert.ts, desktop/electron/src/worldCert.test.ts, desktop/electron/src/publish.ts, desktop/electron/src/publish.test.ts, desktop/electron/src/main.ts, desktop/electron/build.mjs, desktop/e2e/server.spec.ts, desktop/package.json, justfile, docs/hosting.md, docs/local-play.md, docs/PLAYTEST.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-14]
 
-- Residuals: R-lpg-0-ISSUERFETCH (standalone half), R-sr-4b-NOTE505D57 (the package's publish path).
-- Contract: a headless command built from the same `worlds.ts`, `publish.ts`, `host.ts` and `hostGate.ts` as the shell, distributed outside the Steam store; `docs/hosting.md` is the host's guide (install, access rule, backup without the owner token, upgrade, and the three ways to serve TLS: a domain name the command certifies itself, the host's own certificate or reverse proxy, or the world's self-signed certificate and its fingerprint). `acme.ts` obtains and renews a certificate over ACME (HTTP-01 on port 80, or TLS-ALPN-01 on 443); its tests run against Pebble, the ACME test server, never a public CA.
+- Residuals: R-lpg-0-ISSUERFETCH (standalone half).
+- Contract: a headless command built from the same `worlds.ts`, `publish.ts`, `host.ts`, `hostGate.ts`, `worldCert.ts` and `worldDoor.ts` as the shell, run by Node without Electron and distributed outside the Steam store; `docs/hosting.md` is the host's guide (install, access rule, backup without the owner token, upgrade, and how to serve TLS: the host's own certificate or a proxy in front, or the world's self-signed certificate and its fingerprint; a certificate the command obtains itself is lpw-48's).
+- The packaged module is the `world` build of `just release-module` (R-sr-4b-NOTE505D57's rule for publish paths), embedded by its hash as the shell's is; `open_join` is for tests only.
+- Supervisor (2026-12-25), restated for the built layout after `lpw-14` (monster-realm#1096) and `wr261225-a` (#1097) merged: the shell's modules are in `desktop/electron/src`, not `desktop/src`, and the command goes beside them, where `just desktop-test` and `build.mjs` already look. ACME left this slice for `lpw-48` (17.4 and 17.6 moved there; their ids are not reused here). `touches:` names every module the command reuses so that a contract that assumes a window can change; edit only those that need it.
+- What those modules assume and a headless host lacks: a friends window (`FriendsDeps.beside`), the world's own player joined first (`FriendsDeps.joined`; the `password` rule names that player), and Electron's `userData` for the world directories. A world served by the command has no player of its own; the owner token still never leaves the host's machine.
+- A world last played on a newer build is refused here too, ahead of any step that writes in its directory or stops a process (`newerRefusal`, wr261225-a.5).
+- Known at the gate and not this slice's unless it changes them: the page-file and owner-lookup limits, and the missing browser password prompt, in lpw-14's build notes. `docs/hosting.md` states what a public host is exposed to.
 
 - **lpw-17.1:** WHEN a host runs the standalone command to create, start or upgrade a world, THE SYSTEM SHALL do what the shell does for the same step, with the same gate and access rule.
 
 - **lpw-17.2:** WHEN a host backs up and restores a world as `docs/hosting.md` describes, THE SYSTEM SHALL restore every row (a test restores a backup into a fresh directory and compares).
 
 - **lpw-17.3:** WHEN the standalone host runs idle with nobody connected, measured by `docs/local-play.md` §7's method, THE SYSTEM SHALL stay within the friends-server idle budget (1.0 % of one thread, §6), and a number over budget is a failure unless a `docs/DECISIONS.md` entry raises it.
-- **lpw-17.4:** WHEN a host gives the standalone command a domain name, THE SYSTEM SHALL obtain a certificate for it over ACME, serve `wss:` and `https:` with it, and renew it before it expires without a restart.
 
-- **lpw-17.5:** WHEN a host gives a certificate and key path instead, THE SYSTEM SHALL serve those, and WHEN the host gives neither, THE SYSTEM SHALL serve the world's self-signed certificate (lpw-18) and print its fingerprint with the invite.
+- **lpw-17.5:** WHEN a host gives a certificate and key path, THE SYSTEM SHALL serve those, and WHEN the host gives neither, THE SYSTEM SHALL serve the world's self-signed certificate (lpw-18) and print its fingerprint with the invite; a certificate or key that cannot be used SHALL be refused with its reason, and nothing SHALL be served in plaintext beyond loopback.
 
-- **lpw-17.6:** WHEN certificate issuance or renewal fails, THE SYSTEM SHALL keep serving the last valid certificate, log the failure, and never fall back to plaintext beyond loopback.
-- DoD: lpw-17.1 to lpw-17.6 green; `just desktop-test` and `just desktop-e2e` green.
+- **lpw-17.7:** WHEN the command starts a world that has no access rule chosen, THE SYSTEM SHALL ask for `Open` or `Password` and listen beyond loopback only once one is given, and a password SHALL reach it by no command-line argument and appear in no log.
+
+- **lpw-17.8:** WHEN the command is told to stop (SIGINT or SIGTERM), THE SYSTEM SHALL close the gate, stop the host it started and exit, leaving a world the next start opens.
+- DoD: lpw-17.1, 17.2, 17.3, 17.5, 17.7 and 17.8 green; a `just` recipe builds the package and a test runs the command from the built package, not from the sources; `just desktop-test` and `just desktop-e2e` green.
+
+### lpw-48 — the standalone server certifies its own domain name
+
+type: feature · tier: hard · size: M
+touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/serverCli.ts, desktop/electron/src/serverCli.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/e2e/acme.spec.ts, desktop/package.json, desktop/package-lock.json, justfile, docs/hosting.md, docs/DECISIONS.md
+after: [lpw-17]
+
+- Split from `lpw-17` (supervisor, 2026-12-25): its criteria 17.4 and 17.6.
+- Contract: `acme.ts` obtains and renews a certificate over ACME (HTTP-01 on port 80, or TLS-ALPN-01 on 443); its tests run against Pebble, the ACME test server, never a public CA. A new npm dependency makes the slice serial (`package-lock.json`).
+
+- **lpw-48.1:** WHEN a host gives the standalone command a domain name, THE SYSTEM SHALL obtain a certificate for it over ACME, serve `wss:` and `https:` with it, and renew it before it expires without a restart.
+
+- **lpw-48.2:** WHEN certificate issuance or renewal fails, THE SYSTEM SHALL keep serving the last valid certificate, log the failure, and never fall back to plaintext beyond loopback.
+- DoD: lpw-48.1 and lpw-48.2 green; `just desktop-test` and `just desktop-e2e` green.
 
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 

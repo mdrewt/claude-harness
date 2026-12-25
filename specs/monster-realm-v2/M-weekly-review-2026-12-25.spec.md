@@ -91,6 +91,51 @@ already list a world carrying an unknown key as unreadable rather than downgrade
 Kill criterion: **SAFETY** — a.1's refusal leaves the world's files unchanged (any write in the
 refused path parks the slice).
 
+Build note (wr261225-a): Nothing checks that a release raised RELEASE_ORDINAL
+(desktop/electron/build.mjs:26). A release that keeps the last release's number is read as a rebuild
+of it (wr261225-a.4), so between those two releases the older build still publishes over a world the
+newer one played. A release gate needs the justfile or CI, outside this slice's touches: refuse to
+package a world build whose ordinal is not greater than every released ordinal while its module hash
+differs from theirs.
+
+Build note (wr261225-a): Two steps outside worlds.ts run before worldSteps' beforeHost refuses a
+world from a newer release: a world with no usable certificate gets one written under tls/
+(desktop/electron/src/worldCert.ts:196 from the plain button,
+desktop/electron/src/openToFriends.ts:86 from the friends panel), and a host a dead shell left
+running is stopped and host.json removed (desktop/electron/src/host.ts:563), which may let that host
+write under data/ as it stops. wr261225-a.1 names data/, the backup and state.json, which the shell
+itself leaves unchanged; moving the refusal ahead of both steps needs worldCert.ts, openToFriends.ts
+and host.ts.
+
+Build note (wr261225-a): An older build meets a state.json that a later release gave a new key or
+value as a world that cannot be read, not as one last played on a newer version: parseWorldState
+refuses the unknown key before the ordinal is looked at (desktop/electron/src/worlds.ts:128), and
+the list refuses to open an unreadable world before the opening's steps run
+(desktop/electron/src/bridgeHandlers.ts:333). The world is safe (nothing opens it) and Delete is
+still offered. Saying 'newer version' there needs bridgeHandlers.ts and the launcher's WorldSummary.
+
+Build note (wr261225-a): structure: desktop/electron/src/worlds.ts :: worldSteps — the refusal of a
+newer release's world, the restore of an unfinished upgrade, the copy before an upgrade, the
+creation and the upgrade publish with their records, and the reset of the friends rule
+
+Build note (wr261225-a): The kill criterion says 'any write in the refused path parks the slice';
+wr261225-a.1 names data/, the backup and state.json. The build reads the criterion as a.1's three,
+which worldSteps leaves untouched (unit tests compare the whole worlds and backups roots; the e2e
+compares the whole world directory). The certificate step and the stop of a leftover host run
+earlier, in files outside the touches.
+
+Build note (wr261225-a): A build whose own module record cannot be read (module.json missing,
+damaged or with no usable ordinal) has no ordinal to compare, so newerRefusal
+(desktop/electron/src/worlds.ts) answers nothing and the opening goes on as it did before
+wr261225-a.5: openWorld stops a host a dead shell left and removes host.json
+(desktop/electron/src/host.ts stopRecordedHost), withWorldCert and openRefusal make a missing
+certificate, and only then does worldSteps' beforeHost refuse with the module record's own words.
+That holds for every listed world of such a build, a newer release's among them. Such a build can
+open no listed world at all, so openListed and openRefusal could answer the module record's refusal
+before anything starts, as the create handler already does (main.ts, 'Checked before a directory is
+made'). Found by the a.5 red-team (INFO); not a.5's case, which needs a recorded ordinal greater
+than the build's.
+
 ### wr261225-b — the party cannot be rearranged during a battle (pulled)
 type: feature · tier: routine · size: S
 category: gameplay · severity: MED
