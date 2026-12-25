@@ -1043,10 +1043,98 @@ after: [lpw-12, lpw-4, lpw-9]
 - **lpw-13.6:** WHEN the player deletes a world after confirming, THE SYSTEM SHALL stop its host and remove its directory and its backup copy, and no other world's directory SHALL change.
 - DoD: lpw-13.1 to lpw-13.6 green; `just desktop-test` and `just desktop-e2e` green.
 
+Build note (lpw-13): R-lpw-12-NOTED9C1A2 is met in the Electron app: `chromiumRefusesPort`
+(`desktop/electron/src/worlds.ts`) holds Chromium's restricted ports, a new world's port is drawn
+until it is none of them, and `--mr-world` refuses a directory whose `world.json` names one. The
+gate's own `parseWorld` is unchanged (`hostGate.ts` is outside this slice's files): it still accepts
+any port from 1024 to 65535, and the two callers that open a world check the port before it.
+
+Build note (lpw-13): R-lpw-12-NOTEE015BA is measured: a host that creates a world under the app (the
+app publishes the module, calls `sync_content` and admits its player) peaked at 248.6, 257.1 and
+252.8 MiB in three runs on the section 7 profile (host on two threads, 2 GiB, no swap), median 252.8
+against the 330 MiB budget: within. Raw rows: `$MEM/gates/lpw-13.night/raw/C1.json` to `C3.json`;
+the record is docs/local-play.md section 4 and section 7. The module was the `open_join` build; the
+`world` build a packaged app embeds was not measured, and the two differ by one cargo feature.
+
+Build note (lpw-13): R-sr-4b-NOTE505D57 holds for the shell's publish path: `worldSteps` calls
+`sync_content` as the owner after the publish that creates a world and after the publish that
+upgrades one, and records the module hash only after that call answered. A refused `sync_content` on
+an upgrade leaves `upgrading` in `state.json`, so the next open puts the copy back.
+
+Build note (lpw-13): The contract's publish is one request; the built one differs in three ways. (1)
+An upgrade is two requests: `POST /v1/database/<db>/pre_publish` for the host's plan, then `PUT
+/v1/database/<db>?policy=BreakClients&token=<plan token>`. The host answers a bare `PUT` over
+existing data with a refusal when the change disconnects clients, and the plan request is where a
+change the host cannot make by itself is refused before anything is written. (2) `POST /v1/identity`
+runs once at creation for the owner token, as the contract says, and every later owner session
+presents that stored token; before it does, the host must prove it holds the world's key by issuing
+a fresh identity token that the world's public key verifies (docs/DECISIONS.md, 'The owner token
+goes only to a host that proved it holds the world's key'). (3) The plan token is printed by host
+2.16.1 with leading zeros dropped: 2 of 33 databases had 63 digits, and the app accepts 1 to 64 hex
+digits. No request carries a delete-data flag.
+
+Build note (lpw-13): lpw-13.5 as built: the upgrade's steps are copy (no host running), write
+`upgrading` (host up), publish, `sync_content`, write the new hash. A death at or after the
+`upgrading` write restores the copy on the next open, refuses that open with 'this build cannot open
+this world', and the open after it tries the upgrade again. A death after the copy and before the
+`upgrading` write changes nothing in the world: the data is still paired with its old module, so the
+next open copies again and upgrades, with no restore and no message. The criterion's 'between the
+copy and a finished upgrade' reads as covering that window too; nothing was written to the data
+inside it. The kill sweep is a unit test over a fake host (every file step and every request); the
+e2e writes the files a death leaves rather than killing a shell mid-upgrade.
+
+Build note (lpw-13): lpw-13.1's admission as built: the main process reads token-shaped values from
+the game page's own storage (keys that hold the world's database name), keeps only one the world's
+key signed, and as the owner calls `set_world_access(Open, [that identity])`. It always names the
+rule `Open`, because the app has no other rule yet. Once lpw-14 gives a world Password or Allowlist,
+this call would reset the rule at every open: lpw-14 must make it carry the rule in force. Admission
+also trusts any world-signed token in the page's storage, which is the page's own player today.
+
+Build note (lpw-13): What ran and what did not. The Electron e2e ran on Linux only: the Windows ACL
+(`icacls`), the absence of `O_NOFOLLOW` on Windows, and macOS never ran. `just desktop-build world`
+(the `world` artefact embedded in the app) was never executed; every run embedded the `open_join`
+build. The e2e's upgrade republishes the same wasm under a changed recorded hash, so an upgrade
+between two different real modules ran only in a probe. Durability across power loss is unverified:
+the tests simulate a process death, not a lost write. `main.ts` has no unit suite, so the order
+'stop the host, then remove' on delete is held by the e2e alone.
+
+Build note (lpw-13): On a `world` build the Electron app has no sign-in (acs-12), so its player can
+create, list, open, upgrade and delete a world, connect to it and read it, and every play reducer
+answers `ownership required`. The module's ownership rule is unchanged. `just desktop-build` with no
+module embeds none; that app lists and deletes its worlds and refuses to create or open one from the
+list. No recipe places the host binary at `desktop/electron/dist/host/`: the e2e links the installed
+one there, and a packaged app has none until a packaging slice ships it (lpw-12 recorded this).
+
+Build note (lpw-13): Left as they are, all needing the player's own user account: a
+`<userData>/world-backups` that is itself a link is followed; a world directory swapped for a link
+during a delete has `state.json` removed in the link's target; a `spacetime.pid` naming a process id
+since reused by another `spacetimedb-standalone` of the same user refuses the open and the delete
+with a message naming it; a recorded process the system cannot identify is treated as no host
+running, because refusing would lock every world whose stale record names a reused id. A program on
+the machine can take a world's port before the host does (the gate takes it first while the app
+runs; monster-realm#1090), and the host's proof carries no nonce: it is a token issued within five
+seconds on a pinned connection.
+
+Build note (lpw-13): Not built here: `set_world_names` at start (the names a world answers to come
+with lpw-18's certificate). Creating a world also opens it. A world's directory copied by hand to
+another name or machine is unsupported: its identifier, database name and backup are tied to the
+directory it was created in. The CI `desktop` job runs `just desktop-test` and `just desktop-e2e`
+for both shells (.github/workflows/ci.yml), so it now builds the `open_join` module there; the
+slice's brief said CI does not run the desktop e2e.
+
+Build note (lpw-13): docs/refactors/desktop-shells.md describes the launcher as the address form
+alone, and this slice's files do not include it: lines 29-30 and 187-197 (the launcher page calls
+one function, `openWorld`; 'the shell's process stores no world in this plan'), line 227 (the
+launcher bridge is `openWorld` alone) and line 287 ('One spec, `desktop/e2e/shell.spec.ts`'). Under
+Electron the launcher page also lists the app's worlds and calls `worlds.list`, `create`, `open` and
+`remove`, the app stores its worlds, and `desktop/e2e/host.spec.ts` and `worlds.spec.ts` run against
+Electron only. Two code comments (`desktop/electron/src/host.ts:6`, `hostGate.ts:6-7`) cite the
+gate's decision by the first half of its title.
+
 ### lpw-18 — the friends-server transport: a per-world certificate, TLS at the gate, pinned invites
 
 type: feature · tier: hard
-touches: desktop/src/worldCert.ts, desktop/src/worldCert.test.ts, desktop/src/tlsPin.ts, desktop/src/tlsPin.test.ts, desktop/src/hostGate.ts, desktop/src/hostGate.test.ts, desktop/src/worlds.ts, desktop/src/worlds.test.ts, desktop/src/launcher/addressForm.ts, desktop/src/launcher/addressForm.test.ts, desktop/src/main.ts, desktop/e2e/tls.spec.ts, client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/net/authToken.ts, client/src/net/authToken.test.ts
+touches: desktop/electron/src/worldCert.ts, desktop/electron/src/worldCert.test.ts, desktop/electron/src/tlsPin.ts, desktop/electron/src/tlsPin.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/publish.ts, desktop/electron/src/publish.test.ts, desktop/electron/src/main.ts, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/launcher/index.html, desktop/launcher/src/addressForm.ts, desktop/launcher/src/addressForm.test.ts, desktop/launcher/src/worldEntry.ts, desktop/launcher/src/worldEntry.test.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/main.ts, desktop/shell-core/src/**, desktop/shell-core/tests/**, desktop/shell-core/vectors/**, desktop/shell-core-wasm/src/lib.rs, desktop/tauri/src-tauri/src/**, desktop/tauri/src-tauri/tests/**, desktop/e2e/tls.spec.ts, desktop/e2e/host.spec.ts, desktop/e2e/worlds.spec.ts, desktop/e2e/shell.spec.ts, desktop/package.json, client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/net/authToken.ts, client/src/net/authToken.test.ts, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-13]
 
 - Decision: the operator's transport rule (monster-realm#821, 2026-11-16; game `docs/DECISIONS.md` "Private servers carry their own encryption…").
@@ -1065,7 +1153,20 @@ after: [lpw-13]
 - **lpw-18.6:** WHEN a pinned target's address changes and its certificate does not, THE CLIENT SHALL resume the identity stored for `(fingerprint, db)`.
 
 - **lpw-18.7:** WHEN a browser loads the client page from the gate over `https:`, THE SYSTEM SHALL serve the page and a shell document whose `uri` is the gate's own `wss:` origin, and the joiner SHALL play without any other origin.
-- **lpw-18.8:** WHEN the gate serves the page or any asset, THE SYSTEM SHALL send `Cache-Control: no-store` and a content security policy holding `worker-src 'none'`; in the e2e, `navigator.serviceWorker.register` rejects, `getRegistrations()` is empty and a reload after the gate stops loads nothing (lpw-35.6).
+- **lpw-18.8:** WHEN the gate serves the page or any asset, THE SYSTEM SHALL send `Cache-Control: no-store` and a content security policy holding `worker-src blob:` and no other worker source; in the e2e, `navigator.serviceWorker.register` rejects, `getRegistrations()` is empty and a reload after the gate stops loads nothing (lpw-35.6).
+- Supervisor (2026-12-25, `decision-defaulted:lpw-18-worker-src=blob-only`): lpw-18.8 said `worker-src
+  'none'`. lpw-44 measured that the unchanged client never connects under it (PixiJS's texture worker
+  is a `blob:` worker; R-lpw-44-NOTEE3A4E5), so it could not hold together with lpw-18.7. It now says
+  `worker-src blob:`, what the shells' game policy already sends. The property lpw-35.6 asks for is
+  unchanged and still tested: a service worker's script must be an `http(s)` address, which `blob:`
+  does not admit, so `register` rejects.
+- Supervisor (2026-12-25): `touches:` restated for the layout lpw-44, lpw-12 and lpw-13 built. The
+  shell document of a typed address and the game policy are written by `desktop/shell-core`, which the
+  Tauri app links too, so those files are in it: a shell that enforces no pin refuses a document or an
+  invite that carries a fingerprint, and never connects without the check.
+- Supervisor (2026-12-25): the module and the client already hold parts of the contract (lpw-23,
+  lpw-24): the client's `connection.fingerprint` field, 1 to 128 characters of `[A-Za-z0-9_-]`, and the
+  `spki:<fingerprint>/<db>` world name. The printed fingerprint fits that shape.
 - Operator ruling monster-realm#833: lpw-18.7's browser joiner plays on an enforcing build once lpw-19's design is built; until then only on a build that does not enforce ownership.
 - DoD: lpw-18.1 to lpw-18.8 green; `just desktop-test`, `just desktop-e2e` and `just ci` green.
 
