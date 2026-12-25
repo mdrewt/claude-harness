@@ -123,6 +123,10 @@ Each default stands unless the operator overrules it:
   changes only on the owner's call.
 - `decision-defaulted:world-address=fixed-loopback-port-per-world` — each world gets a loopback port
   when it is created and keeps it, so its reconnect key never changes (consumed by lpw-12).
+- `decision:bundled-host-address=fixed-internal-port-with-alternatives` (operator, 2026-12-25,
+  monster-realm#1090, supersedes the random address per open lpw-12 built): the bundled host listens
+  on `127.0.0.1` at an internal port kept with the world, as lpw-12's contract words it, and on
+  another port when a different program already holds that one (consumed by lpw-50).
 - `decision:bundled-host-module-http=enabled` (operator, monster-realm#874, supersedes the lpw-12
   default `disabled`) — the host the shell starts leaves module HTTP on, so a world's own procedures
   redeem tickets and re-check handles at the account service (lpw-35's design B). Its config sets
@@ -956,8 +960,8 @@ shell document is {connection: {uri: "ws://127.0.0.1:<port>/", db, kind: "local"
 Build note (lpw-12): The contract's --listen-addr 127.0.0.1:<internal port> is built as a loopback
 address drawn at random from 127.0.0.0/8 (127.0.0.1 on macOS, which routes no other) with a port the
 system chose, both new at every open and written nowhere, so a page in the player's browser cannot
-name the host's own listener. Whether that is enough against a page that scans is the open question
-of monster-realm#1090. The child is confirmed by comparing GET /v1/identity/public-key on that
+name the host's own listener. The operator ruled for the fixed internal port instead
+(monster-realm#1090, 2026-12-25): lpw-50 replaces this address. The child is confirmed by comparing GET /v1/identity/public-key on that
 address with the world's keys/id_ecdsa.pub.
 
 Build note (lpw-12): Measuring lpw-12.8 with the whole shell inside the capture namespace found that
@@ -1587,6 +1591,31 @@ and the certifier's keep uncalled. lpw-49 adds the test: hold certifier.stop and
 the serving, release the listener, and expect a StopRefusal with no line said. `serve` now settles
 its options in `settledOptions`, wraps the shell's steps in `reportedSteps` and opens to friends in
 `openedToFriends`; an address option is refused in the first.
+
+### lpw-50 — the bundled host listens on the world's fixed internal port, with alternatives
+
+type: feature · tier: routine · size: S
+touches: desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/e2e/host.spec.ts, desktop/e2e/worlds.spec.ts, desktop/e2e/server.spec.ts, desktop/e2e/friends.spec.ts, desktop/e2e/acme.spec.ts, docs/DECISIONS.md, ARCHITECTURE.md
+after: [lpw-12, lpw-13, lpw-48]
+
+- Decision: `decision:bundled-host-address=fixed-internal-port-with-alternatives` (monster-realm#1090: "The fixed internal port, as the contract words it. With alternatives if the port is already being used by another program."). It replaces lpw-12's build note on the host's address and the internal-port half of lpw-12.6. The world's own port, where the gate listens, is not part of the ruling: it stays fixed and a taken one still refuses the opening, because the page's reconnect token is keyed on it.
+- Contract: the host starts with `--listen-addr 127.0.0.1:<internal port>` on every system; the draw from 127.0.0.0/8 goes. The internal port is recorded in the world's directory when the world is created. A world made before this slice has none: its first open chooses one and records it, and changes nothing else in the world.
+- The order in `openWorld` matters: `freeEndpoint` runs before `stopRecordedHost` today, so a host a killed shell left behind would hold the world's own internal port and look like another program. The port is judged taken only after that host is stopped. The gate still takes the world's port before anything else is touched.
+- A port found free can be taken before the host binds it. A host that exits because it could not bind is the taken case (lpw-50.2), with a bounded number of tries. The world's-key check before the page opens, and the owner token's proof (`docs/DECISIONS.md` "The owner token goes only to a host that proved it holds the world's key"), are unchanged and matter more with a fixed port: a program that answers there is never sent the page or the owner token.
+- Default, reversible: `decision-defaulted:lpw-50-alternative=this-open-only`. An alternative serves the open that needed it and is not recorded; the next open tries the world's fixed port first.
+- Default, reversible: `decision-defaulted:lpw-50-port-choice=ports-browsers-refuse-first`. The fixed port, and each alternative, is chosen first from the ports of 1024 and above that browsers refuse to connect a page to (`CHROMIUM_RESTRICTED` in `worlds.ts` holds Chromium's list), and from any free port only when all of those are taken. The host answers every origin, so this is what may keep a page out of a port it can guess; Node's `http` and `net`, which the gate and `publish.ts` use, have no such list. Two worlds may share a fixed port: the second one open takes an alternative. If the measurement of lpw-50.4 shows a browser connects anyway, keep the choice and record the result.
+- What the ruling accepts, for `docs/DECISIONS.md` "The host gate is the only door to a bundled host" (rewrite its Decision, Why and Not-defended text, and remove the open question): a web page that finds the internal port reaches the host without the gate, except where the browser refuses the port.
+
+- **lpw-50.1:** WHEN a world is opened and its internal port is free, THE SYSTEM SHALL start the host on `127.0.0.1` at that port, the same one at every open.
+
+- **lpw-50.2:** WHEN another program holds the world's internal port, before the opening or between the check and the host's bind, THE SYSTEM SHALL start the host on another free port and open the world, and SHALL leave that program and the world's recorded port as they were.
+
+- **lpw-50.3:** WHEN a world made before this slice is opened, THE SYSTEM SHALL choose and record an internal port for it and open it with its data, database name and own port unchanged.
+
+- **lpw-50.4:** WHEN a page of another origin in Chromium (the e2e's browser) requests the host's internal port over `fetch` and over a WebSocket while a listed port was free, THE SYSTEM SHALL have the host on a port that browser refuses; the e2e asserts that both fail and that the same requests from Node are answered.
+
+- **lpw-50.5:** WHEN a killed shell left the world's host running, THE SYSTEM SHALL stop it by its record and start the new host on the world's fixed internal port, not on an alternative.
+- DoD: lpw-50.1 to lpw-50.5 green through the shell, and 50.1 to 50.3 through the standalone command, whose backup and restore still give a world that opens; `just desktop-test` and `just desktop-e2e` green for both shells; `docs/DECISIONS.md` rewritten as above. `docs/local-play.md` is not edited (open monster-realm#1088 edits it).
 
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 
