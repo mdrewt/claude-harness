@@ -1,0 +1,134 @@
+# M-weekly-review-2026-12-25 — weekly defect hunt follow-ups
+
+Status: authored by the weekly review, pinned @ 1cda05c505a3d3f093818e4bb6e9325f861ef781
+(2026-12-25); elaborate via `milestone-loop-prompt.md` when reached if gates ceremony is
+still needed.
+Depends on: nothing queued. `wr261225-a` touches `desktop/electron/src/worlds.ts`, which open PR
+monster-realm#1094 (`lpw-18`) also edits: launch it after that PR merges or closes (`mr-touches`
+serialises it). `wr261225-c`'s client files may be re-pointed by `mr-touches` where open PR
+monster-realm#1088 (`wr261204-z`) or a later `st-*` extraction moves the cited code.
+
+Problem/intent: the 2026-12-25 review found one defect the loop missed — the Electron shell
+treats any different module as an upgrade, so an older build silently publishes its older module
+and content over a world a newer build last played, and the next real upgrade overwrites the only
+copy of the newer data (two lenses found it independently; a verifier confirmed it). It also
+re-verified two MED gameplay residuals worth building now: party edits during a battle dodge the
+whiteout, and a cross-zone whiteout drops the lost battle's result with no word to the player.
+Three slices, pairwise-disjoint `touches:`.
+
+### wr261225-a — a world last played on a newer build is refused, not downgraded
+type: feature · tier: hard · size: M
+category: data-integrity · severity: MED
+Residuals: R-weekly-review-2026-12-25-F1
+touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/e2e/worlds.spec.ts, docs/DECISIONS.md, docs/local-play.md
+
+**F1 (data-integrity, MED).** EARS:
+- **wr261225-a.1:** WHEN a world is opened and its `state.json` records a data ordinal greater
+  than the running build's, THE SHELL SHALL refuse to open it with `CANNOT_OPEN` and a message that
+  the world was last played on a newer version of the game, before any copy, publish or content
+  sync, leaving `data/`, the backup and `state.json` byte-for-byte unchanged.
+- **wr261225-a.2:** WHEN the build writes `module.json`, THE BUILD SHALL record, beside `sha256`, an
+  ordinal that rises with every release, including a release that changes only reducer logic or
+  only content (CONTENT_VERSION alone does not order a logic-only release); and WHEN a world's
+  module is recorded (create, and the end of an upgrade), THE SHELL SHALL record that ordinal in
+  `state.json` in the same atomic write.
+- **wr261225-a.3:** WHEN `state.json` carries no ordinal (a world from a build before this slice),
+  THE SHELL SHALL treat it as older than any build that records one, so today's upgrade path is
+  kept for it.
+- **wr261225-a.4:** WHEN the ordinals are equal and the hashes differ, THE SHELL SHALL keep today's
+  behaviour (it is a rebuild of the same release, not a downgrade).
+
+Evidence @ 1cda05c5: `desktop/electron/src/worlds.ts:47-58` (`WorldState` is `name`, `module`,
+`lastPlayed`, `upgrading?`, `player?` — no ordering value; `parseWorldState` at `:116-118` refuses
+any other key); `desktop/electron/build.mjs:103-104` writes only `sha256` and `profile` into
+`module.json`; `worlds.ts:680` `if (state.module !== embedded.sha256) await copy();` with `copy()`
+dropping the previous backup at `:654-655` (`await files.removeTree(backup); await
+files.rename(partial, backup);`); `:685` `if (state.module === embedded.sha256) return;` then
+`:709-712` mark `upgrading`, `upgradeDatabase`, `syncContent`, record the module. `publish.ts:293-322`
+asks `pre_publish` and requires `AutoMigrate`, comparing no versions; `server-module/src/content.rs:39`
+re-seeds on any `content_version != CONTENT_VERSION` (equality, not order), rewriting species, skill,
+item, shop, type-chart and evolution rows and re-deriving every monster's stats with `current_hp`
+clamped (`content.rs:282-329`); `server-module/src/module_info.rs:15-35` overwrites the protocol
+numbers whenever they differ. The client protocol check (`client/src/net/protocolCheck.ts`, DECISIONS
+"protocol numbers") runs after publish and sync and matches the older pair. DECISIONS "A world's
+upgrade is undone from a copy, by one file's say" (`docs/DECISIONS.md:2816-2843`) keys on a record that
+"differs" and does not address a downgrade.
+
+Impact: a player who opens their world on an older install (a rollback, a beta-branch switch, a
+second install on the same app data) gets old rules and content with no notice; returning to the
+newer build then replaces the one backup with the downgraded data. Limits (verifier): a schema the
+host cannot auto-migrate back is refused and restored; a host-version bump refuses earlier (but
+`copy()` has already replaced the backup by then — a.1's refusal before `copy()` also fixes that).
+
+Fix: the builder picks the ordinal's source (a release sequence constant the release process bumps,
+or a pair with CONTENT_VERSION) and records the choice by amending the DECISIONS entry above in
+place; `parseWorldState` accepts the key as optional. Test sketch (`worlds.test.ts`): state at
+module B with ordinal N+1, embedded module A with ordinal N; `beforeHost` refuses, no `session` /
+`upgradeDatabase` call, files unchanged. Land it before the first distributed build: older builds
+already list a world carrying an unknown key as unreadable rather than downgrade it.
+
+Kill criterion: **SAFETY** — a.1's refusal leaves the world's files unchanged (any write in the
+refused path parks the slice).
+
+### wr261225-b — the party cannot be rearranged during a battle (pulled)
+type: feature · tier: routine · size: S
+category: gameplay · severity: MED
+Absorbs residuals: R-wr261204-k-NOTE9A78A4
+touches: server-module/src/monster_mgmt.rs, server-module/src/monster_mgmt_tests.rs
+
+**R-wr261204-k-NOTE9A78A4 (gameplay, MED, age 19.8d).** EARS:
+- **wr261225-b.1:** WHEN `set_party_slot` is called by a player in an ongoing battle (wild or PvP,
+  either role), THE SYSTEM SHALL refuse with `Err` through `log_reject` and write nothing.
+
+Re-verified @ 1cda05c5: `server-module/src/monster_mgmt.rs:89-129` runs `require_admitted`,
+`require_not_deleting`, `require_owner`, `reject_if_monster_in_trade` and
+`game_core::check_party_slot`, then `m.party_slot = slot;` (`:128`) — no battle check. The battle
+snapshots its roster (`tactics.rs:2015` `party_monster_ids: party_ids.clone()`; deploy checks the
+snapshot at `tactics.rs:2497`), but the whiteout reads the live party (`raising.rs:478-487`,
+`lead_party_ids(...)` then "any `current_hp > 0`"), so slotting a healthy boxed monster mid-battle,
+or boxing the whole party, dodges the whiteout. No DECISIONS entry permits party edits in battle.
+
+Fix: after the ownership check, `if guards::is_in_ongoing_battle(ctx, me)` (`guards.rs:700`, both
+roles, wild and PvP; already used by raising, economy, npc and pvp) refuse via `log_reject`. Do not
+use `accounts::in_battle_or_trade` — `set_party_slot` deliberately allows session trades
+(comment at `monster_mgmt.rs:100-104`). Host tests beside the existing `set_party_slot` cases
+(`monster_mgmt_tests.rs:502-569`): refused in a wild battle and in a PvP battle, row unchanged;
+accepted again after the battle ends.
+
+Kill criterion: **SAFETY** — b.1 (a refused call writes nothing).
+
+### wr261225-c — a cross-zone whiteout keeps the lost battle's result and tells the player (pulled)
+type: feature · tier: hard · size: M
+category: gameplay · severity: MED
+Absorbs residuals: R-wr261204-k-NOTE516E09
+touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/ui/battleModel.ts, client/src/ui/battleModel.test.ts, client/src/tactics/results.ts, client/src/tactics/results.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, server-module/src/raising.rs, server-module/src/raising_tests.rs
+
+**R-wr261204-k-NOTE516E09 (gameplay, MED, age 19.8d).** EARS:
+- **wr261225-c.1:** WHEN a lost battle's whiteout relocates the player to another zone, THE CLIENT
+  SHALL keep that battle's results panel (and any result still held for playback) on screen until
+  the player dismisses it, exactly as a same-zone whiteout does.
+- **wr261225-c.2:** WHEN the server has whited the player out, THE CLIENT SHALL say so on the
+  results panel ("You whited out — your party was healed at <place>", en and fr catalogs), and
+  SHALL NOT say it after a loss that did not white the player out.
+
+Re-verified @ 1cda05c5: the server whites out last in the finishing path (`tactics.rs:991-996` →
+`raising.rs:497-498` `request_relocation`, applied by the zone tick in a later batch).
+`client/src/shell/movement.ts:748` `commitZoneSwitch` → `resetPredictionState()` → `:675`
+`resetBattleFrame()`; `client/src/shell/battleFrame.ts:216-218` sets `dismissedBattleId = null;
+battleSynced = false;`; on the next `refreshBattle`, `client/src/ui/battleModel.ts:102-105` hides a
+row "already terminal at first sight" (`if (latest.outcome !== 'Ongoing') { return { action: { kind:
+'hide' } …`), and `battleFrame.ts:312-313` runs `hideAllBattleViews()`. No non-test client TS names
+whiteout; the only cue is the generic zone-entered toast (`movement.ts` ~`:771`). DECISIONS "A
+fainted party whites out…" (`docs/DECISIONS.md:1396`) covers the server only.
+
+Fix: (1) clear `dismissedBattleId`/`battleSynced` on reconnect only, not on a zone switch
+(`main.ts` reconnect call ~`:917`; update `battleFrame.test.ts:668-700`, which pins today's reset).
+(2) c.2 needs a truthful signal: the server heals in the finishing transaction and the trigger is
+party state, not the outcome, so "defeat ⇒ whited out" is only a heuristic. The builder chooses how
+the client learns it (an existing row's field, or an additive column / event from
+`white_out_if_fainted` — new columns at the end with `#[default]`, `just gen`, publish-over-data
+proof); that choice is internal design, recorded in DECISIONS. If it needs a schema change, add the
+schema files and bindings to `touches:` at elaboration.
+
+Kill criterion: **SAFETY** — c.1 (a cross-zone whiteout's results panel is still shown after the
+zone switch, proved by a client test and an e2e).
