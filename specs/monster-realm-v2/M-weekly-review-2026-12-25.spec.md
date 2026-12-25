@@ -19,8 +19,8 @@ Three slices, pairwise-disjoint `touches:`.
 ### wr261225-a — a world last played on a newer build is refused, not downgraded
 type: feature · tier: hard · size: M
 category: data-integrity · severity: MED
-Residuals: R-weekly-review-2026-12-25-F1
-touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/e2e/worlds.spec.ts, desktop/electron/src/openToFriends.test.ts, desktop/e2e/friends.spec.ts, docs/DECISIONS.md, docs/local-play.md
+Residuals: R-weekly-review-2026-12-25-F1, R-wr261225-a-NOTE4E34CF
+touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/build.mjs, desktop/launcher/src/worldList.ts, desktop/launcher/src/worldList.test.ts, desktop/e2e/worlds.spec.ts, desktop/electron/src/main.ts, desktop/electron/src/openToFriends.ts, desktop/electron/src/openToFriends.test.ts, desktop/e2e/friends.spec.ts, docs/DECISIONS.md, docs/local-play.md
 
 - Supervisor (2026-12-25), after `lpw-18` (monster-realm#1094) and `lpw-14` (#1096) merged; the line
   numbers below are 1cda05c5's, so find each place by symbol. `parseWorldState` also knows
@@ -29,7 +29,14 @@ touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, de
   also started by "Play and open to friends" (`openListed(id, true)`), which must meet the same
   refusal. `openToFriends.test.ts` and `friends.spec.ts` are in `touches:` because they build
   module records and world states; edit them only where the new field makes them fail to compile
-  or run.
+  or run, or for a.5.
+- Supervisor (2026-12-25), after the first build parked on the kill criterion (monster-realm#1097,
+  a.1 to a.4 built and green): the kill criterion stands as written, over the world's whole
+  directory, and a.5 states it as a criterion. Two steps of an opening write before `worldSteps`
+  refuses: the certificate (`withWorldCert`, and `openRefusal` from the friends panel) and the stop
+  of a host a dead shell left (`openWorld`, which removes `host.json`). `main.ts` and
+  `openToFriends.ts` joined `touches:` for it. Neither is in open PR monster-realm#1088: `mr-touches`
+  refused them only because it reads that PR's file list in part.
 
 **F1 (data-integrity, MED).** EARS:
 - **wr261225-a.1:** WHEN a world is opened and its `state.json` records a data ordinal greater
@@ -46,6 +53,11 @@ touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, de
   kept for it.
 - **wr261225-a.4:** WHEN the ordinals are equal and the hashes differ, THE SHELL SHALL keep today's
   behaviour (it is a rebuild of the same release, not a downgrade).
+- **wr261225-a.5:** WHEN a world whose recorded ordinal is greater than the running build's is
+  opened, from the plain button or from "Play and open to friends", THE SHELL SHALL refuse it before
+  any step that writes in the world's directory or stops a process, so that a world with no usable
+  certificate gains none and a `host.json` a dead shell left stays, with the host it names still
+  running.
 
 Evidence @ 1cda05c5: `desktop/electron/src/worlds.ts:47-58` (`WorldState` is `name`, `module`,
 `lastPlayed`, `upgrading?`, `player?` — no ordering value; `parseWorldState` at `:116-118` refuses
