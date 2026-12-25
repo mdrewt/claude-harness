@@ -1289,6 +1289,48 @@ after: [lpw-18, lpw-9, lpw-23]
   stays an open residual, and no criterion here asks for it.
 - DoD: lpw-14.1 to lpw-14.10 green; the milestone's one e2e flow (create, play, quit, reopen, open to a friend, the friend joins, close) green in `desktop/e2e/friends.spec.ts`.
 
+Build note (lpw-14): A browser that loads the client page from a world opened to friends under
+Password is never asked for the password: the page connects and the module refuses it. The shell's
+own joiner asks (addressForm). The door answers a cross-origin or preflighted request 404 and sends
+no CORS headers, and client/src was outside lpw-14's touches. Needed: a prompt in the client when a
+private world's door answers 401 password-required, posting to /v1/door same-origin with the page's
+reconnect token, and storing a token the door gives.
+
+Build note (lpw-14): The app offers Open and Password only. The door relays a ticket once through
+check_account_for (lpw-14.7: unit tests at the door, at publish.checkAccountFor and at doorOwner;
+the real host's answer to the call was probed at plan time), but the shell has no source of tickets
+and no Allowlist setting, so no end-to-end run relays one. Needed: the Allowlist choice in
+worldSettings, a ticket from the joiner's signed-in shell, and an e2e that relays it through a real
+host.
+
+Build note (lpw-14): Closing a world to friends ends every connection that came through the open
+listener, but nothing closes one identity's connections when its admission is withdrawn, and
+changing the password removes nobody the module already admitted. docs/local-play.md section 3 lists
+this as not built.
+
+Build note (lpw-14): Red-team, lpw-14: (1) a page-file answer beyond loopback has an idle limit (30
+s per 64 KiB) and no whole-answer limit, so four addresses reading slowly can hold all 64 plain
+places, which also keeps knocks at the door out; (2) the door's owner lookups have no rate limit: a
+holder of more than 256 valid world tokens can cycle the admitted cache and keep the four owner-call
+places busy, and a friend's right password then gets 503 busy after its attempt was counted, five of
+which lock that friend out for ten minutes. Both need someone on the reachable network.
+
+Build note (lpw-14): A world closed to friends by closing its friends window cannot be opened to
+them again until it is started again: the launcher that stays beside a world is that start's friends
+window, and a launcher opened later is refused (NO_FRIENDS_WINDOW). The knock's hidden window
+(mr://app/door in the pinned partition) is a BrowserWindow the e2e driver's window filters can see
+while a knock is in flight. The door is asked only for an entry that carries a fingerprint. A host
+behind a router has no way to name a public address in the invite: lanAddresses lists the computer's
+own IPv4 addresses.
+
+Build note (lpw-14): structure: desktop/electron/src/hostGate.ts :: listenBeyond — the listener's
+option checks, the connection counts and their release, the handshake and head timers, the door body
+read, and the listener's lifecycle
+
+Build note (lpw-14): The desktop-e2e recipe pastes its arguments into a shell script: a -g pattern
+holding a space is split and one holding parentheses is a syntax error, so a title pattern must use
+dots (-g 'whose.friends.window').
+
 ### lpw-19 — a browser binds a friends server it reached by address (design)
 
 type: design · tier: hard
