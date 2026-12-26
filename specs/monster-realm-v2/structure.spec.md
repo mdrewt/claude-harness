@@ -79,59 +79,16 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   - No `game-core` test pins the weather chip order (side A first, side B not chipped once the
     battle has ended) or the countdown clearing at 0: hand mutants of both survive before and after
     `st-51`. The tactical weather wave's first test asserts the plan's values for them itself.
+- **Carried from `st-57` (its section and notes; monster-realm#1119)**, for lines 6 to 8 of `test-pins.md`:
+  - The plan's counts are those of `485e8bca`, so a slice finds each site by what it asserts. A count
+    of the same fact that a later slice added and no row names takes the disposition of the row like
+    it, listed in the PR.
+  - For a protected fact, a survivor counts only once it has been seen red on the assertion its row
+    names. Where it stays green, the PR names the test that does go red; where none does, the
+    assertion stays. `st-56` and `st-57` each measured rows whose named survivor stayed green, because
+    both sides of its equality follow the same registry. In `st-57` what went red was the overlay
+    ids' hand-written roster and the hand-written tables.
+  - "Catalog keys" and "The locale registry" have no slice line and no duplicate left. They go with
+    the file when the last line does.
 
 ## Slices
-
-### st-57 — client tests: the frame ids have one owner
-
-type: refactor · tier: hard · size: M
-touches: client/src/ui/contextStack.test.ts, client/src/ui/screens/index.test.ts, client/src/input/router.test.ts, client/src/main.dispatch.test.ts, docs/refactors/test-pins.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: []
-
-Line 5 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. The frame ids are the
-overlay ids plus the Social frame, and three files write them out again or count them. The test whose
-title opens "CTL2-1-POLICY: SCREEN_POLICY is total over the frame ids" becomes the owner; `PLAYER_IDS` and
-the router's `PLAYER_FRAMES` derive; the slice takes every row of "Frame ids" and its title changes, and
-the paragraph below that table (`FRAME_IDS` reads `SOCIAL_FRAME`). `st-56` (monster-realm#1116) gave the
-overlay ids the owner these rows name as a survivor: the test whose title opens "UIF16B.7 OVERLAY_IDS is
-the exact roster" in `ui/overlayRegistry.test.ts`.
-The accelerator rows of `router.test.ts` belong to line 7 of the plan and stay.
-
-The hand-written tables stay hand-written (the plan's rule 3): the kind of each player frame, the
-safe and unsafe lists, the battle rule and the reconnect tables. The plan's counts are those of
-`485e8bca`; each site is found by what it asserts. A count of the same fact that a later slice added and
-no row names takes the disposition of the row like it, listed in the PR.
-
-Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
-ledgers of open slices for a title before it changes one, as the plan's last paragraph says. Survivors:
-each row names its own. The fact is protected (gameplay and accessibility), so the tester re-creates the
-section's defects on a scratch copy and the PR shows each named survivor red; someone other than the
-tester adjudicates. `st-56` measured two rows of its own whose named survivor did not see the defect (an
-equality that read the same registry on both sides). So a survivor counts here only once it has been
-seen red on the assertion the row names; where it stays green, the PR names the test that does go red,
-and where none does the assertion stays.
-
-From `st-55`'s notes (monster-realm#1113), three texts it could not edit:
-
-- `docs/DECISIONS.md`, "Each client registry has one test that states its members", last line ("Each
-  fact and its owning test: `docs/refactors/test-pins.md`"): the plan drops a fact once its slice is
-  built, so it no longer names every owner. The line says instead that the plan lists the facts whose
-  duplicates are still to go.
-- Two comments state a stale count of the command kinds and lose it: the one in
-  `client/src/main.dispatch.test.ts` that says "35 in all", and the one on the `reportProblem` row of
-  the safe list in "CTL6C-3-REFUSAL-TABLE" (`contextStack.test.ts`). `main.dispatch.test.ts` changes
-  in that comment only.
-
-The slice deletes line 5 of the plan and the section it took, and brings what is left of the plan in
-line.
-
-- **ST57.1:** WHEN the three files run (`npx vitest run src/ui/contextStack.test.ts
-  src/ui/screens/index.test.ts src/input/router.test.ts` in `client/`) IT SHALL pass with every row of
-  the plan's section applied.
-- **ST57.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
-  recipes of `just ci`) IT SHALL pass with no test file edited but those three and the one comment in
-  `main.dispatch.test.ts`.
-
-Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
-assertion has its row and its survivor at the head; no value in a hand-written table changes; the
-plan's line 5 is gone.
