@@ -15,64 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-175 — the encounter and slot exports answer the same natively and in wasm (rv-20261226t1139z cluster 2; from wr261204-m NOTE4A8C54)
-`touches: sim-harness/src/bin/parity_vectors.rs, evals/prediction-parity.eval.mjs, evals/js-path-parity.eval.mjs`
-`after:` — · source: wr261204-m · residual: R-wr261204-m-NOTE4A8C54
-`category: netcode-determinism · severity: MED`
-
-type: feature · tier: routine · size: S
-closes: R-wr261204-m-NOTE4A8C54, R-wr261204-u-NOTE996510
-
-Measured at `dc66a3ea`:
-
-- Six wasm exports carry server rules into the client. `predicted_stop`, `stop_owed` and
-  `encounter_horizon` say where a wild battle stops the player's own walk
-  (`client-wasm/src/lib.rs:368`, `client-wasm/src/lib.rs:389`, `client-wasm/src/lib.rs:423`).
-  `stop_bound` limits a remote's drawn step (`client-wasm/src/lib.rs:406`). `next_slot` and
-  `next_held_slot` estimate how far ahead the server would date a send
-  (`client-wasm/src/lib.rs:266`, `client-wasm/src/lib.rs:280`). If one disagreed with the native
-  rule, the client would walk past a battle, stop where there is none, or send too early.
-- `prediction-parity` compares `predict_tick` and `apply_move_dated` native against wasm
-  (`evals/prediction-parity.eval.mjs:112`, `evals/prediction-parity.eval.mjs:142`), and
-  `movement-parity` compares `predict_move`. No eval or test compares these six. The generator,
-  `parity_vectors`, has two cases: the seeds and the dated walk
-  (`sim-harness/src/bin/parity_vectors.rs:103-106`). The crate's own tests of these exports run
-  natively, so they do not see the wasm boundary.
-- The rules live in game-core, which the generator already depends on
-  (`game_core::predicted_stop`, `game_core::taming::rules::stop_owed` and `stop_bound`). The exports
-  feed them the embedded zone maps and encounter tables (`client-wasm/src/lib.rs:42-45`,
-  `client-wasm/src/lib.rs:287-292`), which the generator can load the same way.
-- **Tried on a nodejs build:** every export answers from JS. Three facts for the cases: `now_ms` and
-  the slot answers are `BigInt`, and a plain number throws; a missing hint can be `undefined` or
-  `null`, and both give no stop; a missing answer is `undefined`. In zone 0 from (1,2) facing East,
-  on a walk of steps East at lead level 5, `{left: 1, grace: 0}` stops on the first step and
-  `{left: 100, grace: 2}` on the second. `{left: 0, grace: 0}` on (2,2) is a battle still owed. Native
-  and wasm agreed on every case tried.
-- For the refusal case, use a slot that ends soon after `now_ms`: a previous slot at 1,400 with `now_ms`
-  1,010 is refused, and one at 5,000 is not, because a slot that ends too far ahead is ignored.
-- The marshaled-path eval has seven cases and none steps onto shallow water
-  (`evals/js-path-parity.eval.mjs:30-38`), which is walkable (`game-core/src/types.rs:265`). In zone 0
-  a step East from (3,12) lands on it at (4,12); both paths agree today. The comparison only holds the
-  two paths against each other, so the case also needs its end tile written down.
-- Comments in the content files still say shallow water blocks
-  (`game-core/content/zone_maps/000-core.ron:4-6`). They are out of date (R-wr261204-u-NOTE1D701F);
-  this slice leaves them, because any change to a content file needs a new content version.
-- Both evals first prove that their comparison can fail; the new cases go through it.
-- R-wr261204-x-NOTE740EC5 asks for a `next_slot` parity case too, so C2.1 includes both slot
-  exports. The row stays open for its last part, client text for refusals: "moving" reaches the player
-  as the server's raw word (`client/src/ui/statusModel.ts:49`, `server-module/src/guards.rs:340`).
-
-EARS:
-- **C2.1** WHEN `just eval` runs, THE SYSTEM SHALL compare the native answer with the wasm answer of
-  each of the six exports above on a fixed list of cases, and fail when one differs. The list holds,
-  at least: a slot with no move before, one queued behind the last, a late held step, and a refusal as
-  too early; a stop on the first input, a stop on a later one, no stop, no hint, and a zone the
-  content does not hold; a battle owed and not owed; a stop bound on the row's own tile, one on the
-  next tile, and none.
-- **C2.2** WHEN `just eval` runs, THE SYSTEM SHALL compare the marshaled and the flat move on a step
-  onto shallow water, and fail unless both end on that tile.
-Tests: the two evals are the tests; the generator has no other reader. Lenses: `desync-guard`.
-
 ### rb-174 — a player in a battle cannot open or complete a trade (rv-20261226t1139z cluster 1; from wr261204-j NOTE8D5F7E)
 `touches: server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, ARCHITECTURE.md, docs/DECISIONS.md`
 `after:` [rb-171] · source: wr261204-j · residual: R-wr261204-j-NOTE8D5F7E
@@ -175,6 +117,8 @@ Measured at `0dd7ec3c`:
   (`server-module/src/guards.rs:337`), by CodeGraph callers and `git grep` alike. `standing_for_reach`
   gates only the caller's own reach (`economy.rs:139`, `npc.rs:401,533`, `raising.rs:315`). The fix
   should leave it alone: a new predicate for other players' actions, not a change to `is_moving`.
+- `ARCHITECTURE.md` is in the slice, so complete its list of `client-wasm` exports too: it has never named
+  `predicted_stop`, `stop_owed`, `stop_bound` and `encounter_horizon` (rb-175's note n1; read at `f6d678b5`).
 - Design text to amend with it: `ARCHITECTURE.md:434-436` (in the slice). The supervisor amends the
   harness texts: `movement-design.md` §4 rule 13 (moving before range, blind to the move's kind) and
   the built criterion wr261204-x.16 (`harness:specs/monster-realm-v2/M-weekly-review-2026-12-04.spec.md:1284`).
