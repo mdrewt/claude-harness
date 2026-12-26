@@ -115,52 +115,16 @@ row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again 
 Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
 no body of a function that stays changes, and the plan's line 3 is gone.
 
-### st-53 — client tests: the catalog's keys have one owner
-
-type: refactor · tier: routine · size: S
-touches: client/src/ui/i18n/catalog.test.ts, client/src/ui/i18n/resolver.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: []
-
-Line 1 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. A slice that
-adds one string changes the catalog's key count at a dozen sites of `catalog.test.ts`, beside the roster
-that already fixes it. The roster test (its title opens "m24s3/21r-b/21r-b2 CAT-01") becomes the one owner; every other
-assertion of the fact takes the disposition its row states. The slice takes the rows of these two files
-in "Catalog keys", "The accessible-name keys", "Help entries" and "Pins that read source text", and
-the title changes of those sections' owners and of the locale registry's owner.
-
-The plan's counts are those of `485e8bca` (543 keys); at `21dca6dd` the sites say 587. The
-dispositions hold, the numbers do not: each site is found by what it asserts. A count of the same
-fact that a later slice added and no row names takes the disposition of the row like it, listed in
-the PR.
-
-Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
-ledgers of open slices for a title before it changes one, as the plan's last paragraph says.
-Survivors: each row names its own. For the deleted assertions of protected behaviour (accessibility,
-i18n parity) the tester re-creates the section's defect on a scratch copy and the PR shows the named
-survivor red; someone other than the tester adjudicates.
-
-The slice deletes line 1 of the plan and the rows it took, and brings what is left of the plan in line.
-
-- **ST53.1:** WHEN the two files run (`npx vitest run src/ui/i18n/catalog.test.ts
-  src/ui/i18n/resolver.test.ts` in `client/`) IT SHALL pass with every row of the plan for them applied.
-- **ST53.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
-  recipes of `just ci`) IT SHALL pass with no other test file edited.
-
-Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
-assertion has its row and its survivor at the head; no assertion or title in the two files states the
-catalog's total; the plan's line 1 is gone.
-
 ### st-54 — client tests: the catalog scan drops its hand lists, and the locale registry has one owner
 
 type: refactor · tier: routine · size: S
-touches: client/src/ui/i18n/catalogParity.test.ts, client/src/ui/i18n/catalogShape.test.ts, docs/refactors/client-shell.md, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: [st-53]
+touches: client/src/ui/i18n/catalogParity.test.ts, client/src/ui/i18n/catalogShape.test.ts, client/src/ui/i18n/catalog.test.ts, client/src/ui/i18n/messageIds.ts, docs/refactors/client-shell.md, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: []
 
 Line 2 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Every slice that
 moves a string's caller edits the lists in `catalogParity.test.ts` that restate what its own scan
-measured. The slice takes the rows of these two files in "Pins that read source text", "The
-accessible-name keys" and "The locale registry". After `st-53`, which edits the same plan file and
-gives the locale registry's owner its title.
+measured. The slice takes the rows of `catalogParity.test.ts` and `catalogShape.test.ts` in "Pins
+that read source text", "The accessible-name keys" and "The locale registry".
 
 One list is replaced before it goes. The list of the files that import the resolver is the only check
 that the walk reaches every directory, so the test whose title opens "m24s7 PARITY-02: fixtures" first gains
@@ -170,16 +134,43 @@ walk that does not descend.
 `docs/refactors/client-shell.md`, "Tests and docs that follow the code": the slice rewrites the rows that
 edit these lists, since nothing follows the code there once they are gone.
 
-Pins and survivors: as `st-53`; the defect for the key lists is a scan that resolves no aliased import.
+From `st-53`'s notes:
+
+- `catalogShape.test.ts` › "m24s6 SHAPE-06: I18N-33" misses `oneOther(` called through a namespace
+  import inside a template's `${...}`, because `maskOutLiteralText` blanks the code there with the text.
+  The mask keeps that code, nested templates included, and still blanks the template's text. The test
+  titled "m24s6 SHAPE-06: fixtures" gains the case, watched red on the old mask, and one where the
+  word stands only in a template's text, which passes.
+- `catalog.test.ts` › "m24s1 SHAPE-06" now tests only `checkOneOtherUsage`, a helper of its own file. Both
+  go, with what only they use. Survivor: "m24s6 SHAPE-06: fixtures", which holds the same two cases
+  (`ru` fails, `en` passes). No plan row names this one; the PR lists it. Nothing else in that file changes,
+  except a comment this makes false.
+- Two comments are corrected: the one on the `stripComments` import of `catalogShape.test.ts`, which
+  points at an import `catalog.test.ts` no longer has, and the one above `'journal.title'` in
+  `messageIds.ts`, which names `resolver.test.ts` for the plain `chrome.*` roster that
+  `catalog.test.ts` pins. `messageIds.ts` changes in that comment only.
+- The floor of 17 `a11y.*` keys in "m24s6 SHAPE-04: a11y.* keys stay out of tf()" stays: it keeps the
+  brace check from running on nothing, and an added key does not edit it.
+
+Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
+ledgers of open slices for a title before it changes one, as the plan's last paragraph says.
+Survivors: each row names its own. For the deleted assertions of protected behaviour (accessibility,
+i18n parity) the tester re-creates the section's defect on a scratch copy and the PR shows the named
+survivor red; someone other than the tester adjudicates. The defect for the key lists is a scan that
+resolves no aliased import.
 
 The slice deletes line 2 of the plan and the rows it took.
 
-- **ST54.1:** WHEN the two files run (`npx vitest run src/ui/i18n/catalogParity.test.ts
-  src/ui/i18n/catalogShape.test.ts` in `client/`) IT SHALL pass, and the fixture tree's nested file is
-  found by the walk the scan uses.
+- **ST54.1:** WHEN the three files run (`npx vitest run src/ui/i18n/catalogParity.test.ts
+  src/ui/i18n/catalogShape.test.ts src/ui/i18n/catalog.test.ts` in `client/`) IT SHALL pass, and the
+  fixture tree's nested file is found by the walk the scan uses.
 - **ST54.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
   recipes of `just ci`) IT SHALL pass with no other test file edited.
+- **ST54.3:** WHEN the source of a catalog whose locale has more plural categories than `one` and `other`
+  calls `oneOther(` inside a template's `${...}` through a namespace import THE SYSTEM SHALL fail the
+  `oneOther` check (`npx vitest run src/ui/i18n/catalogShape.test.ts -t "SHAPE-06"` in `client/`).
 
-Confirmed in the diff at merge, not by a criterion: no production file changes; the scans for
+Confirmed in the diff at merge, not by a criterion: no production file changes but the one comment in
+`messageIds.ts`; the scans for
 dynamic, undefined and dead keys and the parse of the unions are as at the base; each deleted
 assertion has its row and its survivor at the head; the plan's line 2 is gone.
