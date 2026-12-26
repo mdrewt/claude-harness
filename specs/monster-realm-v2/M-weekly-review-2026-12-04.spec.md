@@ -1719,8 +1719,13 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
 - **wr261204-y2.3:** WHEN a change event's `from` is ahead of the known tile along `prev_dir`, THE
   SYSTEM SHALL make the moves up to `from` known, dated back from `from_slot_ms` by `STEP_MS` per
   step and `TURN_MS` per turn, confirm an implied tile on that path and withdraw one beyond `from`
-  before drawing the change, and place the character when `from` is two or more tiles from the drawn
-  position (unit tests).
+  before drawing the change, and draw those moves at their dates (unit tests). Amended 2026-12-26
+  (`rb-173`, monster-realm#1110): the event itself places the character only when `from` is behind the
+  known tile or off the line of `prev_dir`, or when the remote has left and `from` is two or more tiles
+  from the drawn position. Otherwise it is placed only once it is two or more tiles behind a tile whose
+  slot is over, after a withdrawal under way has ended. The moves left after a placing are scheduled
+  from the placing frame, and while no move is under way the distance is measured from where the
+  finished moves end.
 
 - **wr261204-y2.4:** WHEN a stop event arrives, THE SYSTEM SHALL draw to its tile and stand, AND a
   stop that arrives after the implied step began, or a row with `held` false and no stop, SHALL

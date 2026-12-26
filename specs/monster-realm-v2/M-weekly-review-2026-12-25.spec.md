@@ -14,7 +14,7 @@ and content over a world a newer build last played, and the next real upgrade ov
 copy of the newer data (two lenses found it independently; a verifier confirmed it). It also
 re-verified two MED gameplay residuals worth building now: party edits during a battle dodge the
 whiteout, and a cross-zone whiteout drops the lost battle's result with no word to the player.
-Three slices, pairwise-disjoint `touches:`.
+Four slices; `-c` and `-d` share files, so `-d` follows `-c`.
 
 ### wr261225-a — a world last played on a newer build is refused, not downgraded
 type: feature · tier: hard · size: M
@@ -166,38 +166,71 @@ Kill criterion: **SAFETY** — b.1 (a refused call writes nothing).
 Build note (wr261225-b): A monster received through a trade session can enter the party during the
 receiver's battle and dodge the whiteout (R-wr261225-b-NOTE658E57).
 
-### wr261225-c — a cross-zone whiteout keeps the lost battle's result and tells the player (pulled)
-type: feature · tier: hard · size: M
+### wr261225-c — a cross-zone whiteout keeps the lost battle's result on screen (pulled)
+type: feature · tier: hard · size: S
 category: gameplay · severity: MED
-Absorbs residuals: R-wr261204-k-NOTE516E09
-touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/ui/battleModel.ts, client/src/ui/battleModel.test.ts, client/src/tactics/results.ts, client/src/tactics/results.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, server-module/src/raising.rs, server-module/src/raising_tests.rs
+Part of R-wr261204-k-NOTE516E09; `wr261225-d` closes it.
+touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/shell/movement.ts, client/src/shell/movement.test.ts, client/src/main.ts, client/src/main.battle-reseed.test.ts, client/src/main.dispatch.test.ts, client/e2e/whiteout-zone.spec.ts, ARCHITECTURE.md
+after: []
 
-**R-wr261204-k-NOTE516E09 (gameplay, MED, age 19.8d).** EARS:
+Split 2026-12-26: this slice is c.1, which is client code only. Telling the player about the whiteout
+(c.2) needs a schema change and is `wr261225-d`.
+
+**R-wr261204-k-NOTE516E09 (gameplay, MED).** EARS:
 - **wr261225-c.1:** WHEN a lost battle's whiteout relocates the player to another zone, THE CLIENT
   SHALL keep that battle's results panel (and any result still held for playback) on screen until
   the player dismisses it, exactly as a same-zone whiteout does.
-- **wr261225-c.2:** WHEN the server has whited the player out, THE CLIENT SHALL say so on the
-  results panel ("You whited out — your party was healed at <place>", en and fr catalogs), and
-  SHALL NOT say it after a loss that did not white the player out.
+- **wr261225-c.3:** WHEN the player has dismissed a battle's result and then changes zone, THE CLIENT
+  SHALL NOT show that result again, AND WHEN the connection is replaced, THE CLIENT SHALL still treat a
+  battle already finished at first sight as dismissed, as today.
 
-Re-verified @ 1cda05c5: the server whites out last in the finishing path (`tactics.rs:991-996` →
-`raising.rs:497-498` `request_relocation`, applied by the zone tick in a later batch).
-`client/src/shell/movement.ts:748` `commitZoneSwitch` → `resetPredictionState()` → `:675`
-`resetBattleFrame()`; `client/src/shell/battleFrame.ts:216-218` sets `dismissedBattleId = null;
-battleSynced = false;`; on the next `refreshBattle`, `client/src/ui/battleModel.ts:102-105` hides a
-row "already terminal at first sight" (`if (latest.outcome !== 'Ongoing') { return { action: { kind:
-'hide' } …`), and `battleFrame.ts:312-313` runs `hideAllBattleViews()`. No non-test client TS names
-whiteout; the only cue is the generic zone-entered toast (`movement.ts` ~`:771`). DECISIONS "A
-fainted party whites out…" (`docs/DECISIONS.md:1396`) covers the server only.
+Read again at `2c3dc866`:
 
-Fix: (1) clear `dismissedBattleId`/`battleSynced` on reconnect only, not on a zone switch
-(`main.ts` reconnect call ~`:917`; update `battleFrame.test.ts:668-700`, which pins today's reset).
-(2) c.2 needs a truthful signal: the server heals in the finishing transaction and the trigger is
-party state, not the outcome, so "defeat ⇒ whited out" is only a heuristic. The builder chooses how
-the client learns it (an existing row's field, or an additive column / event from
-`white_out_if_fainted` — new columns at the end with `#[default]`, `just gen`, publish-over-data
-proof); that choice is internal design, recorded in DECISIONS. If it needs a schema change, add the
-schema files and bindings to `touches:` at elaboration.
+- The server whites out last in the finishing path (`white_out_if_fainted`, `server-module/src/raising.rs`,
+  through `request_relocation`), and the zone tick applies it in a later batch.
+- `commitZoneSwitch` (`client/src/shell/movement.ts`) calls `resetPredictionState`, which calls
+  `resetBattleFrame` (`client/src/shell/battleFrame.ts`). That clears `dismissedBattleId` and
+  `battleSynced`, so the next `refreshBattle` meets a finished battle at "first sight", and
+  `decideBattleOverlay` (`client/src/ui/battleModel.ts`) dismisses it.
+- `resetBattleFrame` also resets and hides the tactical shell and clears `resultsAwaitDrain`. A
+  result that waits for the playback is lost there, so keeping the two latches alone is not enough:
+  the playback under way keeps its shell and its log across a zone switch.
+- `resetPredictionState` has two callers: `commitZoneSwitch`, and `onReconnect` in `client/src/main.ts`. The
+  battle state is dropped on the reconnect only.
+- The only healer is in zone 0 (`game-core/content/heal_locations/000-core.ron`) and zone 1 has wild
+  encounters (`game-core/content/encounters/000-core.ron`), so a lost wild battle in zone 1 is the case.
+
+Tests: `battleFrame.test.ts`'s tests of `resetBattleFrame` pin what a reconnect drops, and they stay as
+the reconnect's. `ARCHITECTURE.md` says `resetPredictionState` calls `resetBattleFrame` "on a reconnect and
+on a zone switch": corrected with the code.
 
 Kill criterion: **SAFETY** — c.1 (a cross-zone whiteout's results panel is still shown after the
 zone switch, proved by a client test and an e2e).
+
+### wr261225-d — the results panel says when the party whited out (pulled)
+type: feature · tier: hard · size: M
+category: gameplay · severity: MED
+Absorbs residuals: R-wr261204-k-NOTE516E09
+touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/tactics/results.ts, client/src/tactics/results.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/src/net/store.ts, client/src/module_bindings/index.ts, client/src/module_bindings/types.ts, server-module/src/schema.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, evals/baselines/table-schemas.json, docs/DECISIONS.md, ARCHITECTURE.md
+after: [wr261225-c]
+
+Serial: it changes the schema, so it launches with nothing else in flight.
+
+- **wr261225-d.1:** WHEN the server has whited the player out, THE CLIENT SHALL say so on the
+  results panel ("You whited out — your party was healed at <place>", en and fr catalogs), and
+  SHALL NOT say it after a loss that did not white the player out.
+
+Read at `2c3dc866`: a truthful signal needs a schema change. The server heals in the finishing
+transaction and the trigger is the party's state, not the outcome, so "defeat means whited out" is only a
+guess. The whiteout is recorded in the private `move_intent.pending_relocation` and a log line. One
+inside a zone publishes no event, and one onto the tile the player already stands on changes nothing
+the client can see. DECISIONS "A fainted party whites out: a free heal, and a relocation only the tick
+applies" covers the server only.
+
+The builder chooses how the client learns it (an additive column, or an event, written by
+`white_out_if_fainted`: new columns at the end with `#[default]`, `just gen`, the publish-over-data
+proof). That choice is internal design, recorded in DECISIONS. The touches above are the likely
+set; the plan phase widens them to the table it picks. The signal is readable by the player it
+concerns and by nobody else, unless the row it sits on is already public.
+
+Kill criterion: **SAFETY** — d.1 (no whiteout line after a loss with a conscious party member).

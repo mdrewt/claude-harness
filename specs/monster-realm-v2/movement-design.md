@@ -458,8 +458,19 @@ owed-inputs list.
      the step that reached `from` starts at `from_slot_ms − STEP_MS`. They are drawn by the
      schedule rule.
   2. An implied tile on that path is confirmed. An implied tile beyond `from` is withdrawn.
-  3. Only then is the change drawn, from `from`. A `from` two or more tiles from the drawn
-     position places the character instead of sliding it.
+  3. Only then is the change drawn, from `from`.
+  4. Placing (amended 2026-12-26, `rb-173`, monster-realm#1110). A `from` behind the known tile or
+     off the line of `prev_dir` places the character at once. Otherwise the moves up to `from` wait for
+     their dates like a row's: the character is placed only once it is two or more tiles behind a
+     tile whose slot is over, after a withdrawal under way has ended, and the moves left are scheduled
+     from the placing frame. The distance is measured to the last tile that is due, from where the
+     finished moves end while no move is under way. A character that has left keeps the older rule:
+     a `from` two or more tiles from the drawn position places it at once.
+     Known limits: a walk out and back whose events arrive in one burst is drawn out and then placed
+     back; a `StopWarp` that arrives before the other zone's row walks the character to the door, one
+     that arrives after it places the character there. The figures behind the rule are an offline
+     replay's, and in it recoils on the uneven links rise from 0.28 to 0.37 (60 Hz) and from 0.00 to
+     0.19 (30 Hz) a 100 events; no rig night has run on it (the game repo's `docs/remote-timeline.md`).
 - **A stop.** Draw to the stop tile at its time, then stand. A stop that arrives after the implied
   step began withdraws it.
 - **Held expiry** (`held` false with no stop event): withdraw the implied tile.
