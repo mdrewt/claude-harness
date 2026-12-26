@@ -115,45 +115,6 @@ row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again 
 Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
 no body of a function that stays changes, and the plan's line 3 is gone.
 
-### st-52 — game-core: the four tactics tests hold their expected values as literals
-
-type: refactor · tier: routine · size: S
-touches: game-core/src/tactics/resolve_tests.rs, game-core/src/tactics/queue_tests.rs, game-core/src/tactics/upkeep_tests.rs, docs/refactors/combat-carried-rules.md, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: []
-
-Line 1 of `docs/refactors/combat-carried-rules.md`: a test change, made by the tester, that removes
-nothing. Four tactics tests take their expected value from a 1v1 function that lines 4 and 5 delete.
-Each gains the literal the plan's section "What the four tactics tests compare against" states, beside
-the 1v1 comparison it keeps, so one commit proves the two equal:
-
-- `the_status_gate_agrees_with_the_carried_resolver_bt2_5` compares the tactics result with its own
-  `want` column as well as with `carried`.
-- `an_applied_status_is_the_carried_m14_status_bt2_5` gains the five-row table of kind and status.
-- `status_blocks_turn_matches_the_carried_pre_turn_rule_bt3_5` gains the count of blocking rolls per
-  status, a count and not a restated comparison.
-- `status_tick_damage_is_the_carried_dot_for_every_max_hp_bt2_7` gains the Poison and Burn amounts at
-  the 13 listed `max_hp` values, the two sums, and `None` for the other three statuses.
-
-A literal that disagrees with the 1v1 function is a finding: the slice parks with it and never
-changes the number to fit.
-
-Pins: none reads these tests as text. The names stay.
-
-The slice deletes line 1 of the plan with the HTML comment that splits the list, and takes "1" out of
-its **Order** paragraph; "What the four tactics tests compare against" stays for lines 4 and 5, reworded
-where it says line 1 is still to come. From `st-50`'s note, `docs/refactors/tactics-content.md` says "lines
-3 to 8" of this plan where line 8 is gone: it says "lines 3 to 7".
-
-- **ST52.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with the
-  same test names as at the slice's base.
-- **ST52.2:** WHEN `just lint` runs IT SHALL pass with no `allow` attribute added.
-
-Confirmed in the diff at merge, not by a criterion: no assertion is removed or edited, only added;
-no production file changes; the PR lists every `cargo mutants` mutant of `status_of`
-(`tactics/resolve.rs`), `status_blocks_turn` (`tactics/queue.rs`) and `status_tick_damage`
-(`tactics/upkeep.rs`) as caught by the changed test with its 1v1 comparison switched off for that
-run; the plan's line 1 is gone.
-
 ### st-53 — client tests: the catalog's keys have one owner
 
 type: refactor · tier: routine · size: S
