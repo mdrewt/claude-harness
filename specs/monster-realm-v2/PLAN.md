@@ -120,14 +120,15 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    at the press, from every source.
 6. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
    row a pt3 milestone absorbs is marked in its spec.
-7. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 8
+7. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 7
    `sws-` slices) — what M-local-play's Electron app still lacks under Steam, against App ID 480
    until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
-   Input reaches the virtual buttons with one press counted once, the launcher takes the pad, and
-   Steam's on-screen keyboard types in the game's and the launcher's text fields (there is no box
-   search field). sws-1 and sws-2 measure on the operator's Windows host first (sws-2 needs a pad
-   connected; each parks `blocked:operator-steam-machine` if it cannot); sws-3, sws-4 and sws-5 wait
-   on neither. The Steam sign-in moved to M-account-service (acs-12).
+   Input reaches the virtual buttons with one press counted once (sws-2 measures it and sections a
+   fix if it fails), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
+   and the launcher's text fields (there is no box search field). sws-1 and sws-2 measure on the
+   operator's Windows host first (sws-2 needs a pad connected; each parks
+   `blocked:operator-steam-machine` if it cannot); sws-4 and sws-5 wait on neither. The Steam
+   sign-in moved to M-account-service (acs-12).
 8. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
    ahead of this position; when no earlier item has a launchable slice, its slices launch in

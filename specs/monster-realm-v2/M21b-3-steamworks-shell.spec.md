@@ -6,8 +6,8 @@ M-local-play's Electron app (built), rb-176 (`residuals.spec.md`, in flight: it 
 files) · **Doctrine:** `standards/testing-tdd.md`. **Anchors are symbols and files, never line
 numbers.**
 
-Slice ids use the `sws-` prefix. Everything here runs under App ID 480 (Spacewar), Valve's
-development app, until the game's own app exists (M-account-service acs-11).
+Slice ids use the `sws-` prefix (sws-3 is not used). Everything here runs under App ID 480
+(Spacewar), Valve's development app, until the game's own app exists (M-account-service acs-11).
 
 > **Ways to play (`game-design.md` §14):** the browser client is the same bundle. Every Steam
 > capability reaches the client through a host port whose default is the browser's behaviour, so a
@@ -64,28 +64,28 @@ through `navigator.getGamepads`, and the player's pad table maps it to the virtu
 own remapping sits in front of the table.
 
 **If App ID 480 cannot load an action set of ours, the player loses nothing:** no action set is
-used. That is the expected case. The binding cannot name an action file, 480's configuration is
-Spacewar's, and Valve's development route is a file in Steam's own `controller_config` directory,
-which no player has.
+used. That is the expected case, though unmeasured: the binding cannot name an action file, 480's
+configuration is Spacewar's, and Valve's development route is a file in Steam's own
+`controller_config` directory, which no player has. No slice tries it: the first deferral below
+holds it.
 
-**One press never arrives twice**, in two parts:
+**One press must never count twice**, in two parts:
 
-- _Two pads, one press._ sws-3 drops a pad's press of a control that another pad pressed a moment
-  before. It needs no vendor id and no Steam signal, so it holds in a browser too, and a button
-  stuck down on one device never blocks the same button on another.
-- _Two routes, one press._ The client reads pads from one place. If sws-2 finds the browser path
-  unusable, a bridge read **replaces** `navigator.getGamepads` in `inputState.ts`'s `getPads` for
-  as long as the shell offers it, and the launcher's own source does the same; the two are never
-  merged.
+- _Two pads, one press._ Today each pad's press counts. sws-2 measures whether Steam shows the
+  page two pads for one press. If it does, the table's second row builds the fix, and this milestone
+  stays open until that slice has merged.
+- _Two routes, one press._ The client reads pads from one place. If a bridge read is ever built
+  (the table's fourth row), it replaces `navigator.getGamepads` in both the game's `getPads` and the
+  launcher's; the two are never merged.
 
 sws-2 measures the route and decides by this table. The start from the Steam library with Steam
 Input on decides; the other starts are recorded beside it. sws-2 writes the section of any slice
 the table asks for as a spec note, and the supervisor sections it.
 
-| What sws-2 finds under Steam, with sws-3's rule applied | Outcome |
+| What sws-2 finds under Steam | Outcome |
 | --- | --- |
 | One press gives one press | The browser path is Steam Input's route. Nothing more is built |
-| The same control arrives twice, further apart than sws-3's window | The window is set from the measured gap, up to 200 ms; beyond that, the next row |
+| The same control arrives from two pads | One slice in `gamepadSource.ts`: a pad's press of a control that another pad pressed within the window is an echo. It emits nothing, owes no release and is never itself echoed; `capture()` and `rebind()` follow the same rule, and a control held longer than the window blocks no other pad. The window is set from the largest measured gap, up to 200 ms; beyond that, the next row. The slice rewrites the first three "two pads" tests ([gp-1.14]) |
 | A press arrives twice as different controls (a raw pad with another button order), or as a pad press and a key | One slice that drops the duplicate by what the record shows tells them apart |
 | The page sees no pad while Steam Input is on | One slice for the bridge read, over the action API, once a binding that reads controllers soundly is chosen; until it merges the player turns Steam Input off for the game, and `docs/local-play.md` §2 says so |
 | The emulated pad is missing only because 480's own configuration is a native one | Nothing is built against 480; the check is repeated on the game's own app id (named deferrals) |
@@ -125,7 +125,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 
 | Proved by | Covers |
 | --- | --- |
-| Unit tests | sws-3, sws-4, the launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it |
+| Unit tests | sws-4, the launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (sws-6.6 reads the real answer once) |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
 | The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2, sws-6.6 and sws-7.7 |
 
@@ -147,6 +147,7 @@ no other milestone waits on it but the closed beta.
 | An action set of the game's own (per-action rebinding in Steam, Steam's glyphs), an official controller configuration, and the pad check repeated on the game's own app id | Follow-up row `R-m21b3-spec-NOTE3AE36C` | Each needs the game's own app (acs-11) and a page of the Steamworks site only the operator can edit |
 | The overlay, the pad and the keyboard on Linux, the Steam Deck and macOS | The same row | No such machine is available; `docs/local-play.md` §2 lists them as unmeasured |
 | Answering the shell's native windows with a pad: the box that asks before a world is deleted, the save dialog, and the box that says why a world closed or did not open | Follow-up row `R-m21b3-spec-NOTEB02A8E` | They are the operating system's windows, and moving them into the pages is work of its own. sws-5.3 keeps the pad from opening the first |
+| The pad's keycaps staying up while Steam's keyboard types | None, by design | Its key presses look like any keyboard's, so the hint bar shows key names until the next pad press puts it right |
 | Glyphs per pad vendor | `R-close-M-gamepad-PADGLYPHS` (open) | Presentation only; Steam's emulated pad is an Xbox pad, whose glyphs are the ones shown |
 | An on-screen keyboard where Steam offers none (a browser) | None, by design | PLAN §9 asks for Steam's keyboard. A browser player on a pad keeps today's behaviour |
 | Lobbies, P2P, achievements | M-steam-features | PLAN §9 |
@@ -155,14 +156,14 @@ no other milestone waits on it but the closed beta.
 
 On `master` once the last slice has merged: `just ci`, `just desktop-test`, `just desktop-e2e
 electron` and `just desktop-e2e tauri` are green; the bindings are unchanged (no slice touches the
-module); sws-6's and sws-7's e2e journeys pass in one run; and `docs/local-play.md` §2 holds a row
-for each live criterion.
+module); the e2e journeys of sws-5 to sws-8 pass in one run; `docs/local-play.md` §2 holds a row
+for each live criterion; and any slice sws-2's table asked for has merged.
 
 ## Risks and decisions
 
 - `decision-defaulted:sws-steam-input-route=browser-gamepad-path`. Reversed by sws-2's table.
-- `decision-defaulted:sws-two-pads=one-press-within-100-ms`. Two people pressing the same button
-  on two pads within a tenth of a second are one press. The game has one player per client.
+- `decision-defaulted:sws-two-pads=each-pad-counts-until-measured`. Reversed by the second row of
+  sws-2's table.
 - `decision-defaulted:sws-unfocused-window=pad-ignored`, in the desktop shell only. The launcher
   can stand beside a game window, and one press would otherwise act in both. A browser tab is
   unchanged.
@@ -184,13 +185,13 @@ for each live criterion.
   for both capabilities; neither verb hands the page a Steam object, and the page sends four
   numbers at most.
 - **Structure pass.** Read whole: `shell/input.ts`'s `pollPad`, `gamepadSource.ts`,
-  `inputState.ts`, `steam.ts`, `shellHost.ts`, `gamePreload.ts`, `addressForm.ts`. Five earlier slices each added a
+  `inputState.ts`, `steam.ts`, `shellHost.ts`, `gamePreload.ts`. Five earlier slices each added a
   body to `pollPad` (gp-2, gp-4, gp-5, rb-138, rb-140) and sws-5 adds another, so sws-4
   restructures it first. `desktop/electron/src/main.ts` and `client/src/main.ts` receive wiring
   only. No `structure.spec.md` section is needed.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
-  into a pinned friends server) concerns `bindingStore.ts`, which no slice touches. `R-lpw-14-QUITFLAKE`
-  (MED) and `R-wr261225-a-NOTE8A4EC2` (MED) concern a friends-server test and the release ordinal.
+  into a pinned friends server) concerns `bindingStore.ts`, which no slice touches.
+  `R-lpw-14-QUITFLAKE` (MED) and `R-wr261225-a-NOTE8A4EC2` (MED) concern a friends-server test and the release ordinal.
   All three stay with the residual review. The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
 
@@ -199,7 +200,7 @@ for each live criterion.
 ### sws-1 — how the Electron app learns that the overlay opened, and what Steam's keyboard does to the page (design)
 
 type: design · tier: hard · size: M
-touches: docs/local-play.md, docs/DECISIONS.md, docs/refactors/client-platform.md
+touches: docs/local-play.md, docs/DECISIONS.md
 after: [rb-176]
 
 - Needs the operator's Windows host ("The host"), and no pad.
@@ -211,20 +212,21 @@ after: [rb-176]
 - Probe two, the floating keyboard over the game's own page with a text field focused: whether it
   draws without a pad, without Big Picture and in a start outside Steam; the events the page gets
   for a letter, an accented letter, Backspace and Enter (`code` included, which the input router
-  reads); whether Enter closes it; whether it takes the focus from the page or the window; when its promise
-  settles, and whether it always does; what a dismissal does after a declined call; which pixels
-  its rectangle means at 100% and 150% scaling; and whether the overlay's signal fires for it.
+  reads); whether Enter closes it; whether it takes the focus from the page or the window; when
+  its promise settles, and whether it always does; what a dismissal does after a declined call;
+  which pixels its rectangle means at 100% and 150% scaling; and whether the overlay's signal
+  fires for it.
 - A new or patched dependency is this slice's to choose and never to add: it touches documents
   only. The choice names what builds the native code for Windows and Linux in CI, who updates it,
   and what the Steam fake must stand in for afterwards.
 - It ends with one spec note that restates `touches:` for sws-6 and sws-7 under the chosen
   mechanism, says what the Steam fake drives to stand in for the overlay's state, and changes
-  sws-7's contract where a measured fact asks for it. If the keyboard does not draw or does not type into the
-  page, the note says so, sws-7 and sws-8 are retired by the supervisor, and the PLAN line drops
-  the keyboard with the finding as its reason.
+  sws-7's contract where a measured fact asks for it. If the keyboard does not draw or does not
+  type into the page, the note says so, the supervisor retires sws-7 and sws-8, and the PLAN line
+  drops the keyboard with the finding as its reason.
 
 - **sws-1.1:** WHEN the probes have run on the Windows host, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each candidate tried, whether it reported the overlay opening and closing, and for the floating keyboard each fact probe two names, with versions, method and what stayed unmeasured.
-- **sws-1.2:** WHEN the record is complete, THE SYSTEM SHALL name in `docs/DECISIONS.md` the one mechanism that tells the app the overlay's state, chosen by a judge over at least two alternatives, with what it rules out, amend the entry "The desktop shell is Electron" if the binding it names is replaced, and add both verbs to `docs/refactors/client-platform.md` §1.4.
+- **sws-1.2:** WHEN the record is complete, THE SYSTEM SHALL name in `docs/DECISIONS.md` the one mechanism that tells the app the overlay's state, chosen by a judge over at least two alternatives, with what it rules out, and amend the entry "The desktop shell is Electron" if the binding it names is replaced.
 - DoD: sws-1.1 and sws-1.2, checked by reading; the spec notes; `just ci` green.
 
 ### sws-2 — what a pad looks like to the page under Steam (design)
@@ -234,43 +236,15 @@ touches: docs/local-play.md, docs/DECISIONS.md, docs/refactors/client-platform.m
 after: [rb-176]
 
 - The decision rule is fixed above, before the measurement, so no judge scores alternatives here.
-- Needs the operator's Windows host with a physical pad connected ("The host"). A pad connected to
-  Windows is enough; the run looks for one first and parks if there is none.
-- Each start is one of: outside Steam with Steam running; from the Steam library with Steam Input
-  on for the game; the same with it off. The two library starts need a library entry, which is the
-  operator's step.
-- The action-set question is answered as far as it can be without writing into Steam's directories:
-  the script holds a `game_actions_480.vdf` of our virtual buttons and says where the operator puts
-  it and how to remove it. Left undone, it is recorded as unmeasured and holds nothing, because the
-  route uses no action set.
-- The presses are judged against sws-3's rule whether or not sws-3 has merged.
+- Needs the operator's Windows host with a physical pad connected ("The host").
+- Three starts: outside Steam with Steam running, which the run makes itself; and from the Steam
+  library with Steam Input on for the game, and with it off. A library entry is the operator's
+  step, so the run records what it can and then parks for those two unless the entry is there.
+- One press cannot set a window, so every kind of press is made ten times, slow ones included.
 
-- **sws-2.1:** WHEN the probe has run, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each kind of start, every pad `navigator.getGamepads()` lists (its `id`, `mapping` and count), and which pad edges, key events and mouse events one press of A, one D-pad press and one stick push gave the page, with the time between any two that belong to one press, and whether a new page sees the pad before its first press.
-- **sws-2.2:** WHEN the probe has run, THE SYSTEM SHALL state in the same place whether a pad press reaches the page while the overlay is open and while Steam's keyboard is up, and whether an action set of ours loaded under App ID 480 and changed what the page sees, or that this stayed unmeasured.
-- **sws-2.3:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
-- DoD: sws-2.1 to sws-2.3, checked by reading; `just ci` green.
-
-### sws-3 — one press is one press, however many pads report it
-
-type: feature · tier: routine · size: S
-touches: client/src/input/gamepadSource.ts, client/src/input/gamepadSource.test.ts, client/e2e/pad.ts, client/e2e/pad-menu-flow.spec.ts, ARCHITECTURE.md
-after: []
-
-- Contract: `GamepadSource`'s methods keep their signatures; its options gain `now?: () => number`,
-  by default `performance.now`. A **control** is a button index or a left-stick direction. A pad's
-  press of a control is an **echo** when another pad's press of the same control was taken at most
-  100 ms before; an echo owes nothing, as a captured press does today, and is itself never taken
-  for a press that others echo. Each pad's own presses are untouched, and so is a control another
-  pad has held for longer.
-- The first three "two pads" tests of `gamepadSource.test.ts` ([gp-1.14]) assert a press per pad.
-  That is the behaviour this slice changes, so the tester rewrites them; the disconnect and
-  balanced-edges tests keep their meaning.
-
-- **sws-3.1:** WHEN a second connected pad presses a control at most 100 ms after another pad's press of it, whether or not the two overlap, THE SYSTEM SHALL emit one press and one release, and run an accelerator bound to that control once.
-- **sws-3.2:** WHEN one pad has held a control for longer than 100 ms and another pad presses it, THE SYSTEM SHALL emit the second pad's press as its own.
-- **sws-3.3:** WHEN `capture()` takes a press and a second pad echoes it, THE SYSTEM SHALL neither capture nor emit the echo, `rebind()` in between included.
-- **sws-3.4:** WHEN two mocked pads, the second repeating the first one frame later, play the pad menu flow in the browser e2e, THE SYSTEM SHALL end each step where one pad ends it.
-- DoD: sws-3.1 to sws-3.4 green; `just ci` green.
+- **sws-2.1:** WHEN the probe has run, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each kind of start: every pad `navigator.getGamepads()` lists (its `id`, `mapping` and count); the pad edges, key events and mouse events that ten presses of A, ten D-pad presses and ten stick pushes gave the page, with the pad each edge came from and the largest gap between two edges of one press; and whether a new page sees the pad before its first press.
+- **sws-2.2:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
+- DoD: sws-2.1 and sws-2.2, checked by reading; `just ci` green.
 
 ### sws-4 — `pollPad` is a dispatch over named parts
 
@@ -300,7 +274,7 @@ signature and every export stay. sws-5 then adds its question as the dispatch's 
 
 type: feature · tier: hard · size: M
 touches: desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/input/padGate.ts, client/src/input/padGate.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md
-after: [sws-3, sws-4]
+after: [sws-4]
 
 - Contract: `padKeys.ts` drives the launcher from the client's own `GamepadSource`, imported as
   `worldEntry.ts` imports the resolver, with the default pad table (the launcher is another origin
@@ -318,7 +292,7 @@ after: [sws-3, sws-4]
 - **sws-5.3:** WHEN the player presses and releases A on a world's Delete button, THE SYSTEM SHALL open no native box and show a line that deleting a world needs a mouse or a keyboard.
 - **sws-5.4:** WHILE a window of the desktop shell, the launcher or the game, does not have the focus, THE SYSTEM SHALL act on no pad press in it; the game SHALL let go of every held input as its window loses the focus; and a button held as a window gains the focus SHALL act only once released and pressed again.
 - **sws-5.5:** WHEN the client runs in a browser, THE SYSTEM SHALL read the pad as it does today whether or not the page has the focus.
-- **sws-5.6:** WHEN the Electron e2e, with a mocked pad and no key press, picks a world in the launcher's list and presses A, THE SYSTEM SHALL open that world with no button acting in it, and then open the main menu on Start; and in the Tauri e2e, which lists no worlds, the pad SHALL walk the address form and press Join.
+- **sws-5.6:** WHEN the Electron e2e, with a mocked pad and no key press, picks a world in the launcher's list and presses A, THE SYSTEM SHALL open that world with no button acting in it, and then open the main menu on Start.
 - DoD: sws-5.1 to sws-5.6 green; `just ci` and `just desktop-test` green, and `just desktop-e2e`
   for both apps.
 
@@ -340,14 +314,14 @@ blocked: its touches are restated for the mechanism sws-1 chose (by the supervis
 - **sws-6.3:** IF the bridge has no `overlayOpen`, or it throws or answers anything but `true`, THEN THE SYSTEM SHALL play as if the overlay were closed.
 - **sws-6.4:** WHEN the page gets a key press or a pointer press while the last state it was told is open, THE SYSTEM SHALL take the overlay as closed until it is next told that it opened.
 - **sws-6.5:** WHEN a window opens while the overlay is already open, THE SYSTEM SHALL answer `overlayOpen()` with `true` from that page's first frame.
-- **sws-6.6:** WHEN the app runs on the operator's Windows host as app 480 and Shift+Tab opens the overlay with the right arrow held, THE SYSTEM SHALL stop the character, recorded in `docs/local-play.md` §2 with a start in which the overlay is opened, closed and opened again, and one in which the launcher stands in front of the game and only it takes a press.
+- **sws-6.6:** WHEN the app runs on the operator's Windows host as app 480 and Shift+Tab opens the overlay with the right arrow held, THE SYSTEM SHALL stop the character, recorded in `docs/local-play.md` §2 with a start in which the overlay is opened, closed and opened again, and with what `document.hasFocus()` answers in each window while the launcher stands in front of the game.
 - DoD: sws-6.1 to sws-6.6 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
   green.
 
 ### sws-7 — a pad types a name in the game with Steam's on-screen keyboard
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, client/src/main.input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
 after: [sws-1, sws-5, sws-6, rb-176]
 blocked: sws-1 may replace the binding or change this contract (its spec note is folded here by the supervisor, in the doc-only PR that follows sws-1's merge; that PR deletes this line). If sws-1 stays parked, this slice waits with it.
 
@@ -357,12 +331,11 @@ blocked: sws-1 may replace the binding or change this contract (its spec note is
   `shell/input.ts` knows that, and `lastSource` does not, because a pointer press leaves it alone.
   Its pending request is one more reason of the game's gate. `ProfileView` calls it through an
   optional callback for A on Name, which presses nothing today, and `BoxView` as the nickname row
-  opens. In `client/src/main.ts` the `keydown` listener asks `padTyping` before it notes the
-  keyboard as the last device.
+  opens. `client/src/main.ts` passes the callbacks.
 - Typed text reaches the field as ordinary key presses, so Enter commits as it does now.
 
 - **sws-7.1:** WHEN the player presses A with the pad on Profile's Name field, or opens the nickname row with it, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, and WHEN a key or the pointer opened the row or pressed the field, SHALL not ask.
-- **sws-7.2:** WHILE a request is pending, THE SYSTEM SHALL act on no pad press in the page and keep showing the pad's keycaps although key presses arrive.
+- **sws-7.2:** WHILE a request is pending, THE SYSTEM SHALL act on no pad press in the page.
 - **sws-7.3:** WHEN the shell answers, or the field loses the focus while its window keeps it, THE SYSTEM SHALL give the pad back to the page.
 - **sws-7.4:** WHEN a page asks with anything but four finite numbers from 0 to 100000, from a frame that is not its window's main frame, or while an earlier request is pending, THE SYSTEM SHALL answer `unavailable` without calling Steam.
 - **sws-7.5:** IF Steam is not running, declines or throws, or the page runs in a browser, THEN THE SYSTEM SHALL leave the field, its text and the pad as they were.
@@ -384,6 +357,6 @@ after: [sws-7]
 
 - **sws-8.1:** WHEN the player presses and releases A on an editable text field of the launcher, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, and act on no pad press until the shell answers or the field loses the focus while its window keeps it.
 - **sws-8.2:** WHEN the field is a password, THE SYSTEM SHALL pass the shell its rectangle and nothing else, and write no text of any field to a log.
-- **sws-8.3:** WHEN the Electron e2e, with a mocked pad, the Steam fake typing and no world yet, names a world in the launcher and creates it, THE SYSTEM SHALL open it, open Profile on the pad and save the name typed there, with no key pressed but the fake's.
+- **sws-8.3:** WHEN the Electron e2e, with a mocked pad, the Steam fake typing and no world yet, names a world in the launcher and creates it, THE SYSTEM SHALL open that world and the main menu on Start, with no key pressed but the fake's.
 - DoD: sws-8.1 to sws-8.3 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
   green.
