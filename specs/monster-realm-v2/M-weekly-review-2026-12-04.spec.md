@@ -3154,6 +3154,65 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204
   two test files the builder found holding `move_queue`/`moveQueue` (`server-module/src/world_binding_tests.rs`,
   `client/src/shell/movement.encounterSim.test.ts`). Options 2 (the columns stay, unused, until a later
   consolidation) and 3 (a separate consolidation slice) were declined.
+- Amended 2026-12-24 (decision monster-realm#1089, operator, of the z.4 night
+  `20261224T180135-993d6f14` on PR monster-realm#1088's head `993d6f14`, paired by `--against` with
+  the 80 ms night `20261222T203802-f58cec62`): "The overnight test hasn't finished and is still running.
+  However, you should use the data that it has gathered so far instead of waiting for it to finish.
+  Use your best judgement to extrapolate results and determine next steps. You may make changes to
+  the bounds if you determine that it is best." z.4 is read on the night as far as it had walked,
+  and its bound is changed as follows. The changes are the builder's judgement under that answer,
+  made with the night's figures in view; the reading and every figure are in the game repo's
+  `docs/remote-timeline.md`, "The deletion's night".
+  (1) **A bound the 80 ms night is over is held to that night.** z.4 is met when no comparison of
+  y9.8's family is worse than the 80 ms night (y14.2's rule), and each bound z.4 names is met as its
+  criterion states it or, where the 80 ms night is over it too, is no higher than that night's:
+  over the bound's row, by pool of links and frame rate, a share or a count has a paired 95 %
+  interval that reaches zero or below, and a time either has such an interval or differs by under
+  5 ms at the mean (y14.2's allowance on the first pixel; the lane calibration's tolerance). A door
+  or encounter kind has eight walks a cell and is read over every cell walked. Reason: y2.8's and
+  y2.12's
+  figures were set for a 20 ms buffer. Rulings monster-realm#1068 and #1078 shipped 80 ms, whose
+  night is over y2.8 in every bounded press cell and misses B6 in eight cells, and z.4 was not
+  amended then: as written it stops the deletion for misses the tree has without it.
+  (2) **Ruling M11's allowance is replaced by (1).** "y2.12 in z.4 is held as y2.12 states except
+  the press at 60 Hz on the even links … held to no more than y9's confirmation night records": the
+  80 ms night is itself over the confirmation night's figure there (4 % against 2 % on the local
+  link).
+  (3) **Where B6 is held to the 80 ms night it is read by row over the even links, not by cell.** A
+  press cell is 50 walks of two straight moves, so its 2 % is two moves; five of the eight cells
+  the 80 ms night misses are cells the confirmation night met.
+  (4) **A row the night had not walked when it was read** is read from the 80 ms night's walks of it
+  and from the dry run on the same head (`dry-20261224T122251-993d6f14`), and the record names it as
+  not walked. The night stopped at 23:05 UTC with 26 of its 94 cell groups not walked (ten of the
+  door rows', the encounter rows' twelve and the crowd's four): the builder committed the record in
+  the worktree the night ran from, and the runner ends a run whose checkout moves. The operator did
+  not ask for the stop. The night resumes at its first unfinished cell from a checkout at `993d6f14`
+  on a quiet machine (`just net-experiment night --run-dir <dir>`), on the operator's word. Resumed
+  and ended, it is scored whole by the runner; the scripts kept with the gate files
+  (`$MEM/gates/wr261204-z.night/z4-run.sh`, `z4.mjs`, `z4-section.mjs`, `z4-check.mjs`) read that
+  record the same way, and a bound they then read as missed is raised to the operator as a
+  decision, before or after the merge.
+  (5) **x2.2, x2.4 and y.5 are not rows of the one-build runner** that ruling M11 made z.4's rerun
+  (the own first pixel of a tap, the send-pipeline probe, the bot's download). The record names
+  them as not measured on this build; they are not read as held.
+  Unchanged: what each criterion measures, the kill criterion (z.3 or z.4 read as missed: the slice
+  does not merge) and the DoD's mechanism count (the PR reads 38 against "36 or fewer", for whoever
+  merges).
+  **The reading** (game repo commits `07b812bb` and `035b9652` on PR monster-realm#1088; the night at
+  23:00 UTC,
+  66 of 94 cell groups ended, 8,116 walks counted): no bound z.4 names is read as missed in the
+  rows walked. No comparison of the family is worse (least Holm-adjusted p 0.2256). Met as stated:
+  y2.9, y2.10, y2.11 on every cell; x2.5, x2.9, x2.10, x2.12, y2.15 on the cells walked. Held to
+  the 80 ms night: x2.3, y2.8, y2.12. Not walked (the encounter rows and the crowd): y2.16, l.8,
+  m.4, m.6. Not the runner's: x2.2, x2.4, y.5, and y2.13, which z.3's e2e run asserts.
+  **The open risk** is m.6's own pause, over 300 ms on three encounter kinds in every night. The
+  door kinds walked (2 of 12 cells) pause 9.5 ms and 9.4 ms longer than the 80 ms night's on
+  `door:after6` and `door:turn`, 16 pairs each, intervals wholly above zero; no criterion bounds
+  the pause there. A like difference on the encounter kinds reads as m.6 missed under (1).
+  **Load beside the night:** the lpw-13 build session ran installs, a wasm build, type checks, a
+  linter and unit tests from 18:11:56 to 18:19:30 and 18:21:25 to 18:24:40 UTC. 391 walks are
+  inside those windows; the record gives every comparison a bound is read on with them left out,
+  and no reading changes.
 - Schema: `character.move_queue` and `move_intent.queue` deleted — a declared schema consolidation
   (ships with a wipe of every database; decision #1086); the reducers `set_move` and
   `clear_queue` deleted — always-serial; a wire-contract break (raise `PROTOCOL_VERSION` and the
