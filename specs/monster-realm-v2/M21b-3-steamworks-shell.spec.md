@@ -2,9 +2,8 @@
 
 **Status:** authored 2026-12-26 against game `master` `20a5f8dc`; the slices are the `### sws-`
 sections under "Slices" · **Project:** monster-realm (`desktop/`, `client/src/`) · **Depends on:**
-M-local-play's Electron app (built), rb-176 (`residuals.spec.md`, in flight: it holds the bridge
-files) · **Doctrine:** `standards/testing-tdd.md`. **Anchors are symbols and files, never line
-numbers.**
+M-local-play's Electron app (built), rb-176 (built, monster-realm#1127) · **Doctrine:**
+`standards/testing-tdd.md`. **Anchors are symbols and files, never line numbers.**
 
 Slice ids use the `sws-` prefix (sws-3 is not used). Everything here runs under App ID 480
 (Spacewar), Valve's development app, until the game's own app exists (M-account-service acs-11).
@@ -286,7 +285,7 @@ after: [sws-4]
 ### sws-6 — the overlay opening lets go of everything held
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, docs/refactors/client-platform.md, docs/refactors/desktop-shells.md, docs/local-play.md, ARCHITECTURE.md
 after: [sws-1, sws-5, rb-176]
 blocked: its touches are restated for the mechanism sws-1 chose (by the supervisor, from sws-1's spec note, in the doc-only PR that follows sws-1's merge; that PR deletes this line). If sws-1 stays parked, this slice waits with it.
 
@@ -295,6 +294,10 @@ blocked: its touches are restated for the mechanism sws-1 chose (by the supervis
   (`windows.ts`), and every change after that as a message. The preload answers `overlayOpen()`
   from the newest. `platform/overlay.ts` answers `false` where there is no verb. The game's gate and
   the launcher's each gain it as a reason, so the release and the pause are the ones sws-5 built.
+- From rb-176's notes: no test imports `desktop/electron/src/main.ts`, so a handler's wiring there
+  (its caller check included) is checked by the e2e or by reading. And
+  `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
+  only: add `accountToken`, `worldTicket` and this slice's verb there.
 
 - **sws-6.1:** WHEN Steam's overlay opens while the player holds a direction on the keyboard or the pad, THE SYSTEM SHALL let go of every held input within two animation frames of `overlayOpen()` turning true, so the character stops, shown in the desktop e2e with the Steam fake.
 - **sws-6.2:** WHILE the overlay is open, THE SYSTEM SHALL act on no pad press in the game or the launcher, and WHEN it closes, act on a button or key still held only once it is released and pressed again.
