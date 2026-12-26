@@ -1,0 +1,80 @@
+{
+  "reviewed_at": "2026-12-26T01:00:10Z",
+  "verdicts": {
+    "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+    "R-close-M-test-pruning-X7": "STILL-REAL",
+    "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+    "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+    "R-gp-2-NOTE025DE2": "STILL-REAL",
+    "R-lpw-43-NOTE741038": "STILL-REAL",
+    "R-lpw-37-NOTEA129E8": "STILL-REAL",
+    "R-st-26-NOTE55ECFA": "STILL-REAL",
+    "R-wr261204-y1-wr261204-y1.7": "STILL-REAL",
+    "R-st-41-NOTE0230FB": "STILL-REAL",
+    "R-wr261204-y2-NOTE817281": "STILL-REAL",
+    "R-ci-fix-20261212T1111-NOTE6C5E29": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.10": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.11": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.12": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.14": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.15": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.16": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.17": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.19": "FIXED",
+    "R-wr261204-y2-wr261204-y2.20": "FIXED",
+    "R-wr261204-y2-wr261204-y2.8": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.9": "STILL-REAL",
+    "R-wr261204-y3-NOTE02A979": "STILL-REAL",
+    "R-wr261204-y3-wr261204-y3.2": "STILL-REAL",
+    "R-wr261204-y3-wr261204-y3.3": "STILL-REAL",
+    "R-wr261204-y3-wr261204-y3.4": "FIXED",
+    "R-wr261204-l-NOTE19F7F0": "STILL-REAL",
+    "R-wr261204-l-NOTE778FF8": "STILL-REAL",
+    "R-wr261204-l-wr261204-l.8": "FIXED",
+    "R-wr261204-m-NOTE024EAC": "STILL-REAL",
+    "R-wr261204-m-NOTE4A8C54": "STILL-REAL",
+    "R-weekly-review-2026-12-12-VERIFIER-E2E-ISO": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.4": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.6": "STILL-REAL",
+    "R-st-42-NOTE7CA8CC": "STILL-REAL",
+    "R-st-43-NOTE679F8E": "STILL-REAL",
+    "R-st-43-NOTEABBA96": "STILL-REAL",
+    "R-wr261204-y4-wr261204-y4.4": "OBSOLETE",
+    "R-rv-20261213t1116z-NOTE858A53": "FIXED",
+    "R-wr261204-z-NOTEE024D9": "STILL-REAL",
+    "R-wr261204-z-NOTEE46138": "STILL-REAL",
+    "R-wr261204-z-NOTEC97B26": "STILL-REAL",
+    "R-lpw-13-NOTEC1AAAC": "STILL-REAL",
+    "R-lpw-18-NOTE7B708E": "STILL-REAL",
+    "R-lpw-18-NOTEA9B9E4": "STILL-REAL",
+    "R-wr261225-a-NOTEAA7BD0": "STILL-REAL",
+    "R-lpw-17-TORNFIRSTKEY": "STILL-REAL",
+    "R-st-52-NOTE879FFC": "STILL-REAL",
+    "R-lpw-50-NOTE0B43F0": "STILL-REAL",
+    "R-lpw-50-NOTE8E932C": "STILL-REAL",
+    "R-ci-fix-20261113T2045-HINTSTRIP-COVERS-CURSOR": "STILL-REAL",
+    "R-st-5-NOTED22706": "STILL-REAL"
+  },
+  "clusters": [
+    {
+      "id": 1,
+      "title": "a world whose first start was cut short opens on the next start",
+      "rows": [
+        "R-lpw-17-TORNFIRSTKEY"
+      ],
+      "severity": "MED",
+      "proposed_slice_tier": "routine",
+      "rationale": "A stop during the first key write leaves half a key pair, which the host refuses on every later start; clearing the unfinished creation's keys with its data fixes both shells in one function."
+    },
+    {
+      "id": 2,
+      "title": "an event places a remote only when the steps up to it are due",
+      "rows": [
+        "R-wr261204-y2-NOTE817281"
+      ],
+      "severity": "MED",
+      "proposed_slice_tier": "hard",
+      "rationale": "On uneven links a remote is put ahead of its timeline and then stands; replaying a recorded night without the distance check removes all 36 stands over 450 ms from 880 walks."
+    }
+  ]
+}
