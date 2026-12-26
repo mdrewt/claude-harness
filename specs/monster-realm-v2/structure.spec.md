@@ -82,62 +82,25 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-### st-55 — client tests: the command kinds and their battle policy have one owner
-
-type: refactor · tier: routine · size: S
-touches: client/src/ui/battlePolicy.test.ts, client/src/ui/contextStack.test.ts, client/src/tactics/strings.ts, client/src/tactics/strings.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: []
-
-Line 3 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Every slice that
-adds a command moves its counts (safe, refused, total) in both test files. The slice takes the rows and
-the title changes of the plan's section "Command kinds and their battle policy", and no other row of
-`contextStack.test.ts`: the rows of "Frame ids" are `st-57`'s.
-
-The plan's counts are those of `485e8bca`; each site is found by what it asserts. A count of the same
-fact that a later slice added and no row names takes the disposition of the row like it, listed in
-the PR.
-
-From `st-54`'s note, two comments name a list of resolver importers that no test holds any more: the
-first line of `client/src/tactics/strings.ts` ("PARITY-02 roster") and the first comment of
-"BT10-6-SCAN-LIVE" in `client/src/tactics/strings.test.ts` ("PARITY-02's roster is exact"). Both are
-corrected: "BT10-6-SCAN-LIVE" itself holds the one importer. The two files change in those comments
-only; their mentions of PARITY-02's dynamic-key scan are true and stay.
-
-Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
-ledgers of open slices for a title before it changes one, as the plan's last paragraph says.
-Survivors: each row names its own. The fact is protected (gameplay: which commands a battle refuses),
-so the tester re-creates the section's two defects on a scratch copy and the PR shows each named
-survivor red; someone other than the tester adjudicates.
-
-The slice deletes line 3 of the plan and the section it took, and brings what is left of the plan in
-line (its cost table and its last paragraphs name these sites).
-
-- **ST55.1:** WHEN the three test files run (`npx vitest run src/ui/battlePolicy.test.ts
-  src/ui/contextStack.test.ts src/tactics/strings.test.ts` in `client/`) IT SHALL pass with every row
-  of the plan's section applied.
-- **ST55.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
-  recipes of `just ci`) IT SHALL pass with no other test file edited.
-
-Confirmed in the diff at merge, not by a criterion: no production file changes but the one comment in
-`tactics/strings.ts`; each deleted assertion has its row and its survivor at the head; the two hand
-lists of "CTL6C-3-REFUSAL-TABLE" are unedited; the plan's line 3 is gone.
-
 ### st-56 — client tests: the overlay ids have one owner
 
 type: refactor · tier: hard · size: M
 touches: client/src/ui/overlayRegistry.test.ts, client/src/ui/overlayA11y.test.ts, client/src/ui/overlayA11yWiring.test.ts, client/src/ui/a11yCopy.test.ts, client/src/ui/announcements.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: [st-55]
+after: []
 
 Line 4 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. A slice that adds
 one screen changes the overlay count at about 36 sites in these five files. The roster test (its title
 opens "UIF16B.7 OVERLAY_IDS is the exact") becomes the one owner; every other assertion of the fact takes
 the disposition its row states. The slice takes the rows and the title changes of "Overlay ids", and the
-`ui/a11yCopy.test.ts` row of "The accessible-name keys". After `st-55`, which edits the same plan file.
+`ui/a11yCopy.test.ts` row of "The accessible-name keys".
 
 The rows of "Pins that read source text" and the per-member tables the plan's rule 3 keeps are not
-edited. Counts and later-added sites: as `st-55`.
+edited. The plan's counts are those of `485e8bca`; each site is found by what it asserts. A count of the
+same fact that a later slice added and no row names takes the disposition of the row like it, listed in
+the PR.
 
-Pins: as `st-55`. Survivors: each row names its own. The fact is protected (accessibility), so the tester
+Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
+ledgers of open slices for a title before it changes one, as the plan's last paragraph says. Survivors: each row names its own. The fact is protected (accessibility), so the tester
 re-creates the defects of both sections on a scratch copy and the PR shows each named survivor red;
 someone other than the tester adjudicates.
 
@@ -156,23 +119,33 @@ number of overlays; the tier lists are unedited; the plan's line 4 is gone.
 ### st-57 — client tests: the frame ids have one owner
 
 type: refactor · tier: hard · size: M
-touches: client/src/ui/contextStack.test.ts, client/src/ui/screens/index.test.ts, client/src/input/router.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: [st-55, st-56]
+touches: client/src/ui/contextStack.test.ts, client/src/ui/screens/index.test.ts, client/src/input/router.test.ts, client/src/main.dispatch.test.ts, docs/refactors/test-pins.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [st-56]
 
 Line 5 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. The frame ids are the
 overlay ids plus the Social frame, and three files write them out again or count them. The test whose
 title opens "CTL2-1-POLICY: SCREEN_POLICY is total over the frame ids" becomes the owner; `PLAYER_IDS` and
 the router's `PLAYER_FRAMES` derive; the slice takes every row of "Frame ids" and its title changes, and
-the paragraph below that table (`FRAME_IDS` reads `SOCIAL_FRAME`). After `st-55`, which edits
-`contextStack.test.ts`, and `st-56`, which gives the overlay ids the owner these rows name as a survivor.
+the paragraph below that table (`FRAME_IDS` reads `SOCIAL_FRAME`). After `st-56`, which gives the overlay ids the owner these rows name as a survivor.
 The accelerator rows of `router.test.ts` belong to line 7 of the plan and stay.
 
 The hand-written tables stay hand-written (the plan's rule 3): the kind of each player frame, the
-safe and unsafe lists, the battle rule and the reconnect tables. Counts and later-added sites: as `st-55`.
+safe and unsafe lists, the battle rule and the reconnect tables. Counts and later-added sites: as `st-56`.
 
-Pins: as `st-55`. Survivors: each row names its own. The fact is protected (gameplay and accessibility),
+Pins: as `st-56`. Survivors: each row names its own. The fact is protected (gameplay and accessibility),
 so the tester re-creates the section's defects on a scratch copy and the PR shows each named survivor
 red; someone other than the tester adjudicates.
+
+From `st-55`'s notes (monster-realm#1113), three texts it could not edit:
+
+- `docs/DECISIONS.md`, "Each client registry has one test that states its members", last line ("Each
+  fact and its owning test: `docs/refactors/test-pins.md`"): the plan drops a fact once its slice is
+  built, so it no longer names every owner. The line says instead that the plan lists the facts whose
+  duplicates are still to go.
+- Two comments state a stale count of the command kinds and lose it: the one in
+  `client/src/main.dispatch.test.ts` that says "35 in all", and the one on the `reportProblem` row of
+  the safe list in "CTL6C-3-REFUSAL-TABLE" (`contextStack.test.ts`). `main.dispatch.test.ts` changes
+  in that comment only.
 
 The slice deletes line 5 of the plan and the section it took, and brings what is left of the plan in
 line.
@@ -181,7 +154,8 @@ line.
   src/ui/screens/index.test.ts src/input/router.test.ts` in `client/`) IT SHALL pass with every row of
   the plan's section applied.
 - **ST57.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
-  recipes of `just ci`) IT SHALL pass with no other test file edited.
+  recipes of `just ci`) IT SHALL pass with no test file edited but those three and the one comment in
+  `main.dispatch.test.ts`.
 
 Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
 assertion has its row and its survivor at the head; no value in a hand-written table changes; the
