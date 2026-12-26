@@ -1409,11 +1409,19 @@ after: [lpw-9, lpw-7, acs-3, acs-6, acs-7]
 
 ### lpw-16 — a world's player may turn telemetry on
 
-type: feature · tier: hard
-touches: client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/shell/config.ts, client/src/observability/config.ts, client/src/observability/config.test.ts, client/src/main.ts, client/src/main.targetKindGate.test.ts, README.md, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/worldEntry.ts, desktop/launcher/src/worldEntry.test.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts
+type: feature · tier: hard · size: M
+touches: client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/shell/config.ts, client/src/observability/config.ts, client/src/observability/config.test.ts, client/src/main.ts, client/src/main.targetKindGate.test.ts, README.md, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/worldEntry.ts, desktop/launcher/src/worldEntry.test.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts, desktop/launcher/src/main.ts, desktop/electron/src/main.ts, desktop/electron/src/channels.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/appProtocol.test.ts, desktop/electron/build.mjs, desktop/shell-core/src/lib.rs, desktop/shell-core/tests/vectors.rs, desktop/shell-core/tests/properties.rs, desktop/shell-core/vectors/policy.json, desktop/shell-core-wasm/src/lib.rs, desktop/shell-core-wasm/src/lib_tests.rs, desktop/e2e/worlds.spec.ts, ops/observability/Caddyfile, ops/observability/.env.example, ops/observability/docker-compose.yml, ops/observability/alloy/config.alloy, ops/observability/validate.mjs, ops/observability/README.md, justfile, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-14, lpw-15]
 
 - Touches restated 2026-12-26 at `2c3dc866`: the desktop code moved to `desktop/electron/src` and `desktop/launcher/src`, and `host.ts` writes the `local` document's `connection`.
+- Restated again 2026-12-26 at `622043be`, from the code. The toggle needs a launcher call of its own: `bridge.ts`, `channels.ts`, `launcherPreload.ts`, the handler in the shell's `main.ts`, and the launcher's `main.ts`, which mounts the settings panel. Two things stop an opted-in world's telemetry after the client has started it, and 16.4 and 16.5 are new for them:
+  - The game page's policy (`content_security_policy` in `desktop/shell-core/src/lib.rs`) names only the page's own origin and the world's server in `connect-src`, so the page may not post to the endpoint.
+  - The ingest (`ops/observability/Caddyfile`) answers one origin, `MR_OTLP_ALLOWED_ORIGIN`; the desktop page's origin is `mr://app`.
+- The endpoint stays a build value, `VITE_MR_OTLP_ENDPOINT`, which the client's build already reads. The shell's build takes the same value, so that the page and its policy cannot name different endpoints; how it reaches the policy is the builder's choice. The shell core checks it as strictly as it checks the world's origin: such text must not end a directive or widen a source.
+- Only a shell that hosts worlds has the setting, so the Tauri app and the standalone server's page (`hostGate.ts`, kind `private`) keep the policy they have. A caller of `content_security_policy` that passes no endpoint gets today's text, byte for byte.
+- The document and the policy are fixed for a window's life, so a changed setting takes effect the next time the world is opened; the panel says so.
+- `docs/DECISIONS.md` "A target's kind gates telemetry and account sign-in" says a `local` target never sends telemetry. The entry is rewritten in place for the player's opt-in; `private` stays off, and account sign-in is unchanged.
+- From `ci-fix-20261226T0655` (monster-realm#1115), for whoever edits the desktop specs: before it opens a pinned world the Electron shell loads `mr://app/door` in a hidden window, so a page matched by the prefix `mr://app/` may be that one and not the game's. `worlds.spec.ts` matches by that prefix and is safe only while it opens worlds with no pin.
 
 - Decision: `decision-defaulted:world-telemetry=off-until-opted-in`.
 - Contract: the shell document gains an optional `connection.telemetry: 'on'`, accepted only with kind `local`; kind `local` itself is accepted only for a loopback `uri` host. `shell/config.ts` exports the resolved flag and `main.ts` passes it to `resolveTelemetryConfig`, which enables telemetry for `local` only when it is set. The shell writes it from the world's stored setting; `README.md`'s shell-document paragraph names the field.
@@ -1423,7 +1431,11 @@ after: [lpw-14, lpw-15]
 - **lpw-16.2:** WHEN a document of any other kind carries `telemetry`, or a `local` document names a `uri` whose host is not loopback, THE CLIENT SHALL refuse the document at start-up with the resolver's error.
 
 - **lpw-16.3:** WHEN a world is created, THE SYSTEM SHALL store telemetry off for it, and only the player's toggle in that world's settings SHALL change it, leaving every other world's setting as it was.
-- DoD: lpw-16.1 to lpw-16.3 green; `just ci` and `just desktop-test` green.
+
+- **lpw-16.4:** WHEN the shell opens a world whose telemetry is on and the build names an endpoint, THE SYSTEM SHALL serve the game page with a policy whose `connect-src` also names that endpoint's origin and is otherwise unchanged, and for every other world the policy SHALL name no telemetry origin.
+
+- **lpw-16.5:** WHEN a page at `mr://app` or at the configured origin asks the ingest, THE SYSTEM SHALL answer with that page's own origin allowed, and a page at any other origin SHALL be given no allowance.
+- DoD: lpw-16.1 to lpw-16.5 green; a desktop end-to-end test opens an opted-in world against a loopback receiver and sees the page's export request arrive, and sees none from a world left off; `just ci`, `just desktop-test` and `just desktop-e2e electron` green. The deployed ingest changes only when the operator deploys it; the PR says so.
 
 ### lpw-17 — a standalone server package
 
