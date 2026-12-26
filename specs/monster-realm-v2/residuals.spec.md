@@ -103,30 +103,32 @@ before and after with the replay tool, and record both in `docs/remote-timeline.
 type: feature · tier: routine · size: S
 closes: R-lpw-17-TORNFIRSTKEY
 
-Measured at `7187ded3`:
+Measured at `7187ded3`; line numbers restated at lpw-50's head `faca1477` (monster-realm#1105):
 
 - The host makes its key pair in the world's `keys/` directory on its first start
-  (`desktop/electron/src/host.ts:103-104`). If it is stopped between the two files, it finds half a
+  (`desktop/electron/src/host.ts:167-168`). If it is stopped between the two files, it finds half a
   pair on the next start and refuses: "Unable to read private key for JWT token signing". No later
   start repairs it, so the player's new world never opens.
-- Seen on master CI run 51867979569, attempt 1, in the test at `desktop/e2e/server.spec.ts:1420`;
+- Seen on master CI run 51867979569, attempt 1, in the test at `desktop/e2e/server.spec.ts:1480`;
   attempt 2 passed. The test is right: do not retry or loosen it.
 - `beforeHost` already treats a world with no recorded module as an unfinished creation and removes
-  its `data/`, but not its `keys/` (`desktop/electron/src/worlds.ts:988-991`).
+  its `data/`, but not its `keys/` (`desktop/electron/src/worlds.ts:959-961`).
 - The owner token is the first thing kept that those keys signed. It is written only after the host
-  has answered (`desktop/electron/src/worlds.ts:936-942`), so while there is no module and no owner
+  has answered (`desktop/electron/src/worlds.ts:909-914`), so while there is no module and no owner
   token, nothing depends on the keys and removing them loses nothing. The TLS certificate and the
   invites use a key of their own, and a backup refuses a world that never started.
 - With an owner token on file the keys must stay. A test already pins that: "removes the data of an
-  unfinished creation before the host starts" (`desktop/electron/src/worlds.test.ts:1141-1149`).
+  unfinished creation before the host starts" (`desktop/electron/src/worlds.test.ts:1169-1178`).
   Decide it by whether the token file exists, not with `readOwnerToken`, which throws on a file it
-  cannot use (`desktop/electron/src/worlds.ts:483-488`): an unusable token must keep the keys too.
-- The doc comment above `worldSteps` says what is removed (`desktop/electron/src/worlds.ts:845`) and
+  cannot use (`desktop/electron/src/worlds.ts:455-460`): an unusable token must keep the keys too.
+- The doc comment above `worldSteps` says what is removed (`desktop/electron/src/worlds.ts:819`) and
   changes with it.
 - `worldSteps` has two callers, the Electron app (`desktop/electron/src/main.ts:707`) and the
   standalone server (`desktop/electron/src/server.ts:603`), by CodeGraph and `git grep` alike. The
   one change covers both.
-- `after: [lpw-50]`: its branch edits all three files and reads `keys/id_ecdsa` in `host.ts`.
+- lpw-50 (merged) signs a nonce with `keys/id_ecdsa` before the gate forwards anything
+  (`desktop/electron/src/host.ts` `holdsKeys`): a key file it cannot use refuses the opening with a
+  message of its own. The keys are still made by the host, so this slice's place is `beforeHost`.
 
 EARS:
 - **C1.1** WHEN a world with no recorded module and no owner token is opened, THE SYSTEM SHALL remove
