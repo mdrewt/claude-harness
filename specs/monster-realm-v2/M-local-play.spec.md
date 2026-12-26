@@ -1603,7 +1603,7 @@ after: [lpw-12, lpw-13, lpw-48]
 - The order in `openWorld` matters: `freeEndpoint` runs before `stopRecordedHost` today, so a host a killed shell left behind would hold the world's own internal port and look like another program. The port is judged taken only after that host is stopped. The gate still takes the world's port before anything else is touched.
 - A port found free can be taken before the host binds it. A host that exits because it could not bind is the taken case (lpw-50.2), with a bounded number of tries. The world's-key check before the page opens, and the owner token's proof (`docs/DECISIONS.md` "The owner token goes only to a host that proved it holds the world's key"), are unchanged and matter more with a fixed port: a program that answers there is never sent the page or the owner token.
 - Default, reversible: `decision-defaulted:lpw-50-alternative=this-open-only`. An alternative serves the open that needed it and is not recorded; the next open tries the world's fixed port first.
-- Default, reversible: `decision-defaulted:lpw-50-port-choice=ports-browsers-refuse-first`. The fixed port, and each alternative, is chosen first from the ports of 1024 and above that browsers refuse to connect a page to (`CHROMIUM_RESTRICTED` in `worlds.ts` holds Chromium's list), and from any free port only when all of those are taken. The host answers every origin, so this is what may keep a page out of a port it can guess; Node's `http` and `net`, which the gate and `publish.ts` use, have no such list. Two worlds may share a fixed port: the second one open takes an alternative. If the measurement of lpw-50.4 shows a browser connects anyway, keep the choice and record the result.
+- Default, reversible: `decision-defaulted:lpw-50-port-choice=ports-browsers-refuse-first`. The fixed port, and each alternative, is chosen first from the ports of 1024 and above that browsers refuse to connect a page to (as built: `INTERNAL_PORTS` in `host.ts`, 17 ports; Chromium 156 connects a page to 4190 and 6679, so they are left out), and from any free port only when all of those are taken. The host answers every origin, so this is what may keep a page out of a port it can guess; Node's `http` and `net`, which the gate and `publish.ts` use, have no such list. Two worlds may share a fixed port: the second one open takes an alternative. If the measurement of lpw-50.4 shows a browser connects anyway, keep the choice and record the result.
 - What the ruling accepts, for `docs/DECISIONS.md` "The host gate is the only door to a bundled host" (rewrite its Decision, Why and Not-defended text, and remove the open question): a web page that finds the internal port reaches the host without the gate, except where the browser refuses the port.
 
 - **lpw-50.1:** WHEN a world is opened and its internal port is free, THE SYSTEM SHALL start the host on `127.0.0.1` at that port, the same one at every open.
@@ -1616,6 +1616,44 @@ after: [lpw-12, lpw-13, lpw-48]
 
 - **lpw-50.5:** WHEN a killed shell left the world's host running, THE SYSTEM SHALL stop it by its record and start the new host on the world's fixed internal port, not on an alternative.
 - DoD: lpw-50.1 to lpw-50.5 green through the shell, and 50.1 to 50.3 through the standalone command, whose backup and restore still give a world that opens; `just desktop-test` and `just desktop-e2e` green for both shells; `docs/DECISIONS.md` rewritten as above. `docs/local-play.md` is not edited (open monster-realm#1088 edits it).
+
+Build note (lpw-50): world.json is {db, port, internalPort}; a two-key file is read and gets its
+internalPort at the first open that reaches the host's start (after beforeHost), not at one refused
+earlier. An older build refuses the three-key file (its parseWorld takes exactly db and port), so
+its world list shows such a world as unreadable. The host's port is chosen by host.ts
+freeInternalPort from CHROMIUM_RESTRICTED (moved there from worlds.ts), 19 ports, tried from a
+random one on. At most 4 children an opening.
+
+Build note (lpw-50): openWorld asks more than the public-key check the section calls unchanged.
+Measured on spacetimedb-standalone 2.16.1: a child that finds its port taken lives 50 to 75 ms, in
+which the program holding it can answer ping and the (public) key, and an owner session's proof in
+publish.ts passed with a replayed token in 8 of 8 trials (iat is rounded to the nearest second and
+five seconds of age are allowed). So whoever listens must also sign a new nonce: the shell signs a
+token for a random subject with keys/id_ecdsa and hands it to POST /v1/identity/websocket-token,
+whose answer must be a host-minted token for that subject. publish.ts is unchanged. The gate's host
+is a function (hostGate.ts GateOptions.host) that gives undefined until that proof and after the
+child's exit: 502, nothing connected.
+
+Build note (lpw-50): lpw-50.4 measured: Electron's Chromium refuses both fetch (no-cors) and a
+WebSocket to the host's listed port from a page of another origin; the same page reaches an unlisted
+port, and Node is answered on the listed one. Other browsers were not run.
+
+Build note (lpw-50): The owner session's own proof (publish.ts openOwnerSession) accepts a token up
+to five seconds old. With a fixed internal port, a program that kept a token the host just minted
+and takes the port at the moment the host dies under an open world could answer an owner session
+that opens before the shell sees the exit, and be sent the owner token. Needed: sign a new nonce
+there too, as host.ts holdsKeys does.
+
+Build note (lpw-50): docs/hosting.md, table under 'What a world's directory holds': the world.json
+row says the database name and the port; it now also holds the port of the host. mr-touches refused
+the file while monster-realm#1088 is open.
+
+Build note (lpw-50): Corrects n1 and the spec's lpw-50-port-choice text: the host's port is chosen
+from INTERNAL_PORTS (host.ts), 17 ports, not from all of CHROMIUM_RESTRICTED. Chromium 156 (Electron
+45.8.2) connects a page to 4190 and 6679, measured by fetch and WebSocket; the first hosted CI run
+of the PR found it. Those two stay in CHROMIUM_RESTRICTED for a world's own port. The lpw-50.4 e2e
+now tries every free listed port, so an Electron upgrade that connects to another one fails it.
+INTERNAL_PORTS and CHROMIUM_RESTRICTED live in host.ts, not worlds.ts.
 
 ### lpw-21 — the allowlist is seeded when switched on and always lists the host
 
