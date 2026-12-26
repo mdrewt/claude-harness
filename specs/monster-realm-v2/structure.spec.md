@@ -115,62 +115,107 @@ row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again 
 Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
 no body of a function that stays changes, and the plan's line 3 is gone.
 
-### st-54 — client tests: the catalog scan drops its hand lists, and the locale registry has one owner
+### st-55 — client tests: the command kinds and their battle policy have one owner
 
 type: refactor · tier: routine · size: S
-touches: client/src/ui/i18n/catalogParity.test.ts, client/src/ui/i18n/catalogShape.test.ts, client/src/ui/i18n/catalog.test.ts, client/src/ui/i18n/messageIds.ts, docs/refactors/client-shell.md, docs/refactors/test-pins.md, ARCHITECTURE.md
+touches: client/src/ui/battlePolicy.test.ts, client/src/ui/contextStack.test.ts, client/src/tactics/strings.ts, client/src/tactics/strings.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
 after: []
 
-Line 2 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Every slice that
-moves a string's caller edits the lists in `catalogParity.test.ts` that restate what its own scan
-measured. The slice takes the rows of `catalogParity.test.ts` and `catalogShape.test.ts` in "Pins
-that read source text", "The accessible-name keys" and "The locale registry".
+Line 3 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Every slice that
+adds a command moves its counts (safe, refused, total) in both test files. The slice takes the rows and
+the title changes of the plan's section "Command kinds and their battle policy", and no other row of
+`contextStack.test.ts`: the rows of "Frame ids" are `st-57`'s.
 
-One list is replaced before it goes. The list of the files that import the resolver is the only check
-that the walk reaches every directory, so the test whose title opens "m24s7 PARITY-02: fixtures" first gains
-a fixture tree with a file two directories down, run through the same walk, and is watched red on a
-walk that does not descend.
+The plan's counts are those of `485e8bca`; each site is found by what it asserts. A count of the same
+fact that a later slice added and no row names takes the disposition of the row like it, listed in
+the PR.
 
-`docs/refactors/client-shell.md`, "Tests and docs that follow the code": the slice rewrites the rows that
-edit these lists, since nothing follows the code there once they are gone.
-
-From `st-53`'s notes:
-
-- `catalogShape.test.ts` › "m24s6 SHAPE-06: I18N-33" misses `oneOther(` called through a namespace
-  import inside a template's `${...}`, because `maskOutLiteralText` blanks the code there with the text.
-  The mask keeps that code, nested templates included, and still blanks the template's text. The test
-  titled "m24s6 SHAPE-06: fixtures" gains the case, watched red on the old mask, and one where the
-  word stands only in a template's text, which passes.
-- `catalog.test.ts` › "m24s1 SHAPE-06" now tests only `checkOneOtherUsage`, a helper of its own file. Both
-  go, with what only they use. Survivor: "m24s6 SHAPE-06: fixtures", which holds the same two cases
-  (`ru` fails, `en` passes). No plan row names this one; the PR lists it. Nothing else in that file changes,
-  except a comment this makes false.
-- Two comments are corrected: the one on the `stripComments` import of `catalogShape.test.ts`, which
-  points at an import `catalog.test.ts` no longer has, and the one above `'journal.title'` in
-  `messageIds.ts`, which names `resolver.test.ts` for the plain `chrome.*` roster that
-  `catalog.test.ts` pins. `messageIds.ts` changes in that comment only.
-- The floor of 17 `a11y.*` keys in "m24s6 SHAPE-04: a11y.* keys stay out of tf()" stays: it keeps the
-  brace check from running on nothing, and an added key does not edit it.
+From `st-54`'s note, two comments name a list of resolver importers that no test holds any more: the
+first line of `client/src/tactics/strings.ts` ("PARITY-02 roster") and the first comment of
+"BT10-6-SCAN-LIVE" in `client/src/tactics/strings.test.ts` ("PARITY-02's roster is exact"). Both are
+corrected: "BT10-6-SCAN-LIVE" itself holds the one importer. The two files change in those comments
+only; their mentions of PARITY-02's dynamic-key scan are true and stay.
 
 Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
 ledgers of open slices for a title before it changes one, as the plan's last paragraph says.
-Survivors: each row names its own. For the deleted assertions of protected behaviour (accessibility,
-i18n parity) the tester re-creates the section's defect on a scratch copy and the PR shows the named
-survivor red; someone other than the tester adjudicates. The defect for the key lists is a scan that
-resolves no aliased import.
+Survivors: each row names its own. The fact is protected (gameplay: which commands a battle refuses),
+so the tester re-creates the section's two defects on a scratch copy and the PR shows each named
+survivor red; someone other than the tester adjudicates.
 
-The slice deletes line 2 of the plan and the rows it took.
+The slice deletes line 3 of the plan and the section it took, and brings what is left of the plan in
+line (its cost table and its last paragraphs name these sites).
 
-- **ST54.1:** WHEN the three files run (`npx vitest run src/ui/i18n/catalogParity.test.ts
-  src/ui/i18n/catalogShape.test.ts src/ui/i18n/catalog.test.ts` in `client/`) IT SHALL pass, and the
-  fixture tree's nested file is found by the walk the scan uses.
-- **ST54.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
+- **ST55.1:** WHEN the three test files run (`npx vitest run src/ui/battlePolicy.test.ts
+  src/ui/contextStack.test.ts src/tactics/strings.test.ts` in `client/`) IT SHALL pass with every row
+  of the plan's section applied.
+- **ST55.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
   recipes of `just ci`) IT SHALL pass with no other test file edited.
-- **ST54.3:** WHEN the source of a catalog whose locale has more plural categories than `one` and `other`
-  calls `oneOther(` inside a template's `${...}` through a namespace import THE SYSTEM SHALL fail the
-  `oneOther` check (`npx vitest run src/ui/i18n/catalogShape.test.ts -t "SHAPE-06"` in `client/`).
 
 Confirmed in the diff at merge, not by a criterion: no production file changes but the one comment in
-`messageIds.ts`; the scans for
-dynamic, undefined and dead keys and the parse of the unions are as at the base; each deleted
-assertion has its row and its survivor at the head; the plan's line 2 is gone.
+`tactics/strings.ts`; each deleted assertion has its row and its survivor at the head; the two hand
+lists of "CTL6C-3-REFUSAL-TABLE" are unedited; the plan's line 3 is gone.
+
+### st-56 — client tests: the overlay ids have one owner
+
+type: refactor · tier: hard · size: M
+touches: client/src/ui/overlayRegistry.test.ts, client/src/ui/overlayA11y.test.ts, client/src/ui/overlayA11yWiring.test.ts, client/src/ui/a11yCopy.test.ts, client/src/ui/announcements.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: [st-55]
+
+Line 4 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. A slice that adds
+one screen changes the overlay count at about 36 sites in these five files. The roster test (its title
+opens "UIF16B.7 OVERLAY_IDS is the exact") becomes the one owner; every other assertion of the fact takes
+the disposition its row states. The slice takes the rows and the title changes of "Overlay ids", and the
+`ui/a11yCopy.test.ts` row of "The accessible-name keys". After `st-55`, which edits the same plan file.
+
+The rows of "Pins that read source text" and the per-member tables the plan's rule 3 keeps are not
+edited. Counts and later-added sites: as `st-55`.
+
+Pins: as `st-55`. Survivors: each row names its own. The fact is protected (accessibility), so the tester
+re-creates the defects of both sections on a scratch copy and the PR shows each named survivor red;
+someone other than the tester adjudicates.
+
+The slice deletes line 4 of the plan and the rows it took, and brings what is left of the plan in line.
+
+- **ST56.1:** WHEN the five files run (`npx vitest run src/ui/overlayRegistry.test.ts
+  src/ui/overlayA11y.test.ts src/ui/overlayA11yWiring.test.ts src/ui/a11yCopy.test.ts
+  src/ui/announcements.test.ts` in `client/`) IT SHALL pass with every row of the plan for them applied.
+- **ST56.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
+  recipes of `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
+assertion has its row and its survivor at the head; no assertion or title in the five files states the
+number of overlays; the tier lists are unedited; the plan's line 4 is gone.
+
+### st-57 — client tests: the frame ids have one owner
+
+type: refactor · tier: hard · size: M
+touches: client/src/ui/contextStack.test.ts, client/src/ui/screens/index.test.ts, client/src/input/router.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: [st-55, st-56]
+
+Line 5 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. The frame ids are the
+overlay ids plus the Social frame, and three files write them out again or count them. The test whose
+title opens "CTL2-1-POLICY: SCREEN_POLICY is total over the frame ids" becomes the owner; `PLAYER_IDS` and
+the router's `PLAYER_FRAMES` derive; the slice takes every row of "Frame ids" and its title changes, and
+the paragraph below that table (`FRAME_IDS` reads `SOCIAL_FRAME`). After `st-55`, which edits
+`contextStack.test.ts`, and `st-56`, which gives the overlay ids the owner these rows name as a survivor.
+The accelerator rows of `router.test.ts` belong to line 7 of the plan and stay.
+
+The hand-written tables stay hand-written (the plan's rule 3): the kind of each player frame, the
+safe and unsafe lists, the battle rule and the reconnect tables. Counts and later-added sites: as `st-55`.
+
+Pins: as `st-55`. Survivors: each row names its own. The fact is protected (gameplay and accessibility),
+so the tester re-creates the section's defects on a scratch copy and the PR shows each named survivor
+red; someone other than the tester adjudicates.
+
+The slice deletes line 5 of the plan and the section it took, and brings what is left of the plan in
+line.
+
+- **ST57.1:** WHEN the three files run (`npx vitest run src/ui/contextStack.test.ts
+  src/ui/screens/index.test.ts src/input/router.test.ts` in `client/`) IT SHALL pass with every row of
+  the plan's section applied.
+- **ST57.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
+  recipes of `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
+assertion has its row and its survivor at the head; no value in a hand-written table changes; the
+plan's line 5 is gone.
