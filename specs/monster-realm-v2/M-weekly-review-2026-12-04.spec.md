@@ -3464,6 +3464,10 @@ after: []
     100 ms or more breaks the consecutive-tick check with every server arrival on time.
   - The 2-CPU load of `rb-167`'s R0 (`r0-red-2cpu.log` header: "load copies: 2; cpus: 30,31", 12 of 20
     failed at the 100 ms release delay) was not re-run at 80 ms.
+  - Added 2026-12-26: monster-realm#1108's run 51887668994, attempt 1, failed with `SETUP:` on a diff
+    that cannot reach this test. All three setups missed two ticks at tile 4 (gaps 617, 600 and 583 ms),
+    and tile 4's `heldStepArrivals` were 216, 221 and 202 ms; attempt 2 passed. np1.1 would repeat each
+    of those setups, so this failure stays possible after this slice (R-wr261225-b-NPA9SETUPS).
   - `ARCHITECTURE.md:2570` and the header comment of `scripts/e2e-shard-union.mjs` (`:18-22`) say "one
     `::warning` annotation naming each failed setup"; the script emits one per test
     (`scripts/e2e-shard-union.mjs:189-191`).

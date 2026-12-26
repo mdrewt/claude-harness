@@ -163,6 +163,9 @@ accepted again after the battle ends.
 
 Kill criterion: **SAFETY** — b.1 (a refused call writes nothing).
 
+Build note (wr261225-b): A monster received through a trade session can enter the party during the
+receiver's battle and dodge the whiteout (R-wr261225-b-NOTE658E57).
+
 ### wr261225-c — a cross-zone whiteout keeps the lost battle's result and tells the player (pulled)
 type: feature · tier: hard · size: M
 category: gameplay · severity: MED
