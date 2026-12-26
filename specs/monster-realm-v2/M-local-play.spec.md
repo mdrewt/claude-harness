@@ -1594,6 +1594,45 @@ the serving, release the listener, and expect a StopRefusal with no line said. `
 its options in `settledOptions`, wraps the shell's steps in `reportedSteps` and opens to friends in
 `openedToFriends`; an address option is refused in the first.
 
+Build note (lpw-49): Follow-up (lpw-49): a public IPv6 address is refused by --public-address before
+any order. The gate's listener takes only names hostGate.ts isAuthority accepts, which is shell-core
+world_origin, and that refuses a bracketed IPv6 host by design (it writes a content security
+policy); the listener binds IPv4 only (hostGate.ts securedServer, openToFriends.ts lanAddresses).
+Serving an IPv6 address needs those three, then acme.ts takes a 16-byte iPAddress and a bracketed
+Host.
+
+Build note (lpw-49): the option is --public-address <ipv4> (ServeOptions.publicAddress). acme.ts addressRefusal accepts one spelling (four decimal numbers, no leading zero) and refuses every block of the IANA IPv4 special-purpose registry, 224.0.0.0/4 and 240.0.0.0/4; it runs in server.ts certifyAsked (settledOptions) and again at the top of acme.ts order. The order names the shortlived profile (certifierFor). A certificate for an address that lives over 7 days, begins more than 7 days ahead or has unreadable dates is not served (ADDRESS_LIFE_MAX_MS). The failure wait is capped at a twentieth of the held certificate's life for both kinds (RETRY_LIFE_SHARE; unchanged for a life of 20 days or more). The line printed is 'browser: https://<address>[:<port>]/'. docs/DECISIONS.md 'The standalone server certifies a public IPv4 address, in one spelling, and no other kind of address'.
+
+Build note (lpw-49): the e2e runs Pebble with PEBBLE_VA_ALWAYS_VALID=1 for an address: Pebble dials the address it validates and no address addressRefusal accepts reaches a test computer. So Pebble's http-01 request to an address is not exercised end to end (the Host rule is challengeAnswer's unchanged one, unit-tested with an address), and the refused renewal is scripted: a fake authority on Pebble's port answers 403 rejectedIdentifier. The shortlived profile is proven by the served certificate's life (Pebble configured with default 90 days and shortlived 160 hours or seconds).
+
+Build note (lpw-49): Follow-up (lpw-49), both kinds of certificate: acme.ts spends an issuance where
+a kept certificate could serve. (1) started(): a certificate the authority issued that cannot be
+written to tls/acme/cert.pem refuses the start, and each start 15 minutes later orders again (plan
+red-team: 8 certificates in 2 h under a restart loop, against Let's Encrypt's 5 for one name or
+address in 7 days). (2) asksOf(): a start with another address, domain or authority discards the
+kept certificate and its record, so alternating options orders at every start. docs/hosting.md and
+the DECISIONS entry say both. A mark in state.json for 'issued, not kept', and kept files per
+authority and identifier, would close them.
+
+Build note (lpw-49): Follow-up (lpw-49), both kinds of name: server.ts serve warns and goes on when
+the world could not be told its names at a start (named(...).catch). A start with neither --domain
+nor --public-address after a run that listed a dns: or ip: name then opens to friends with that name
+still listed and no certificate behind it, until a later start tells the world. Refusing the start
+when tls/named held a further name and the telling failed would close it.
+
+Build note (lpw-49): Follow-up (lpw-49), the domain arm of acme.ts certificateRefusal, unchanged by
+this slice: dnsNamesOf splits Node's subjectAltName text on ', ' without heeding its quoting, so one
+dNSName whose text holds ', DNS:<domain>' would count as the domain (the address arm uses
+X509Certificate.checkIP); and a leaf whose dates Node cannot read is neither expired nor ever due
+(the address arm refuses it). Both need an authority that issues such a certificate.
+
+Build note (lpw-49): Follow-up (lpw-49), the clock that runs ahead, read for a 160-hour certificate:
+with the clock ahead by c under 106 h 40 min the server orders every (106 h 40 min - c), never under
+1 h, with no warning, so it passes 5 certificates in 7 days from about 3 days ahead; from 4.4 to 6.7
+days ahead it waits half of what is left of the life (warned); at 6.7 days or more each certificate
+reads as expired when issued and the failure waits apply. A clock more than 53 h 20 min behind
+renews after the real expiry. docs/hosting.md and the DECISIONS entry state it as not defended.
+
 ### lpw-50 — the bundled host listens on the world's fixed internal port, with alternatives
 
 type: feature · tier: routine · size: S
