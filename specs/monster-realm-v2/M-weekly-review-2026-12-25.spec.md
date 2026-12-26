@@ -254,3 +254,12 @@ set; the plan phase widens them to the table it picks. The signal is readable by
 concerns and by nobody else, unless the row it sits on is already public.
 
 Kill criterion: **SAFETY** — d.1 (no whiteout line after a loss with a conscious party member).
+
+Build note (wr261225-d): The whiteout line is on the results panel, so a player who gets no results
+panel is never told: one who was disconnected when the battle finished (the finish whites them out
+and saves the destination; on rejoining, decideBattleOverlay in client/src/ui/battleModel.ts
+dismisses a battle that is already finished at first sight), and one whose opponent's account
+deletion ended the battle (the cascade erases the battle_tactical row in the finishing transaction,
+server-module/src/accounts.rs erase_tactical_rows). Both players find themselves at the healer with
+a healed party and no word why. The signal for the first case is still on the tactical row for 24
+hours; the second has none left.
