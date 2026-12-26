@@ -15,6 +15,127 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
+### rb-175 — the encounter and slot exports answer the same natively and in wasm (rv-20261226t1139z cluster 2; from wr261204-m NOTE4A8C54)
+`touches: sim-harness/src/bin/parity_vectors.rs, evals/prediction-parity.eval.mjs, evals/js-path-parity.eval.mjs`
+`after:` — · source: wr261204-m · residual: R-wr261204-m-NOTE4A8C54
+`category: netcode-determinism · severity: MED`
+
+type: feature · tier: routine · size: S
+closes: R-wr261204-m-NOTE4A8C54, R-wr261204-u-NOTE996510
+
+Measured at `dc66a3ea`:
+
+- Six wasm exports carry server rules into the client. `predicted_stop`, `stop_owed` and
+  `encounter_horizon` say where a wild battle stops the player's own walk
+  (`client-wasm/src/lib.rs:368`, `client-wasm/src/lib.rs:389`, `client-wasm/src/lib.rs:423`).
+  `stop_bound` limits a remote's drawn step (`client-wasm/src/lib.rs:406`). `next_slot` and
+  `next_held_slot` estimate how far ahead the server would date a send
+  (`client-wasm/src/lib.rs:266`, `client-wasm/src/lib.rs:280`). If one disagreed with the native
+  rule, the client would walk past a battle, stop where there is none, or send too early.
+- `prediction-parity` compares `predict_tick` and `apply_move_dated` native against wasm
+  (`evals/prediction-parity.eval.mjs:112`, `evals/prediction-parity.eval.mjs:142`), and
+  `movement-parity` compares `predict_move`. No eval or test compares these six. The generator,
+  `parity_vectors`, has two cases: the seeds and the dated walk
+  (`sim-harness/src/bin/parity_vectors.rs:103-106`). The crate's own tests of these exports run
+  natively, so they do not see the wasm boundary.
+- The rules live in game-core, which the generator already depends on
+  (`game_core::predicted_stop`, `game_core::taming::rules::stop_owed` and `stop_bound`). The exports
+  feed them the embedded zone maps and encounter tables (`client-wasm/src/lib.rs:42-45`,
+  `client-wasm/src/lib.rs:287-292`), which the generator can load the same way.
+- **Tried on a nodejs build:** every export answers from JS. Three facts for the cases: `now_ms` and
+  the slot answers are `BigInt`, and a plain number throws; a missing hint can be `undefined` or
+  `null`, and both give no stop; a missing answer is `undefined`. In zone 0 from (1,2) facing East,
+  on a walk of steps East at lead level 5, `{left: 1, grace: 0}` stops on the first step and
+  `{left: 100, grace: 2}` on the second. `{left: 0, grace: 0}` on (2,2) is a battle still owed. Native
+  and wasm agreed on every case tried.
+- For the refusal case, use a slot that ends soon after `now_ms`: a previous slot at 1,400 with `now_ms`
+  1,010 is refused, and one at 5,000 is not, because a slot that ends too far ahead is ignored.
+- The marshaled-path eval has seven cases and none steps onto shallow water
+  (`evals/js-path-parity.eval.mjs:30-38`), which is walkable (`game-core/src/types.rs:265`). In zone 0
+  a step East from (3,12) lands on it at (4,12); both paths agree today. The comparison only holds the
+  two paths against each other, so the case also needs its end tile written down.
+- Comments in the content files still say shallow water blocks
+  (`game-core/content/zone_maps/000-core.ron:4-6`). They are out of date (R-wr261204-u-NOTE1D701F);
+  this slice leaves them, because any change to a content file needs a new content version.
+- Both evals first prove that their comparison can fail; the new cases go through it.
+- R-wr261204-x-NOTE740EC5 asks for a `next_slot` parity case too, so C2.1 includes both slot
+  exports. The row stays open for its last part, client text for refusals: "moving" reaches the player
+  as the server's raw word (`client/src/ui/statusModel.ts:49`, `server-module/src/guards.rs:340`).
+
+EARS:
+- **C2.1** WHEN `just eval` runs, THE SYSTEM SHALL compare the native answer with the wasm answer of
+  each of the six exports above on a fixed list of cases, and fail when one differs. The list holds,
+  at least: a slot with no move before, one queued behind the last, a late held step, and a refusal as
+  too early; a stop on the first input, a stop on a later one, no stop, no hint, and a zone the
+  content does not hold; a battle owed and not owed; a stop bound on the row's own tile, one on the
+  next tile, and none.
+- **C2.2** WHEN `just eval` runs, THE SYSTEM SHALL compare the marshaled and the flat move on a step
+  onto shallow water, and fail unless both end on that tile.
+Tests: the two evals are the tests; the generator has no other reader. Lenses: `desync-guard`.
+
+### rb-174 — a player in a battle cannot open or complete a trade (rv-20261226t1139z cluster 1; from wr261204-j NOTE8D5F7E)
+`touches: server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, ARCHITECTURE.md, docs/DECISIONS.md`
+`after:` [rb-171] · source: wr261204-j · residual: R-wr261204-j-NOTE8D5F7E
+`category: gameplay · severity: MED`
+
+type: feature · tier: routine · size: S
+closes: R-wr261204-j-NOTE8D5F7E, R-wr261225-b-NOTE658E57
+
+Measured at `dc66a3ea`:
+
+- The rule at a battle's end reads the party as stored: a player with one conscious party monster is
+  not whited out (`server-module/src/raising.rs:473-486`). A traded monster arrives in the lowest free
+  party slot (`server-module/src/trading_session.rs:1247-1267`). So a trade that completes during the
+  receiver's battle can put a healthy monster into the party, and the lost battle costs nothing.
+- **Two honest clients can reach it,** and a host test at this commit showed it: B's confirm put a
+  healthy monster into the party of A, who was in a battle, and A was not whited out. A offers items and confirms, then starts a wild battle. B's
+  confirm completes the trade. The client refuses every trade command only for the player who is in
+  the battle (`client/src/ui/battlePolicy.ts:96-100`), and B is not.
+- The server asks about battles only for each offered monster
+  (`server-module/src/trading_session.rs:915`). `open_trade_session` never asks at all
+  (`server-module/src/trading_session.rs:967-989`).
+- `guards::is_in_ongoing_battle` answers for a player in either role, wild or PvP
+  (`server-module/src/guards.rs:695`). Buying and selling already use it
+  (`server-module/src/economy.rs:204`, `server-module/src/economy.rs:292`).
+- **The partner's battle stays private.** Opening reads nothing of the partner's account, wallet,
+  monsters or sessions (`server-module/src/trading_session.rs:964-965`), and a test holds it to that
+  with a partner who is in a battle (`server-module/src/trading_session_tests.rs:1840-1842`). So
+  opening checks the caller only.
+- **A confirm already has a way to fail for the other side:** it clears that side's confirm, records the
+  caller's, logs the reason and answers Ok (`server-module/src/trading_session.rs:1153-1168`). A
+  battle on the other side is one more reason for that path.
+- **Tried in a scratch copy:** a check in `open_trade_session`, one in `confirm_trade_session` after
+  the caller's own side check, and one for the other side before the swap. All 2,018 module tests
+  still pass, so no existing test changes. The place after the own side check
+  (`server-module/src/trading_session.rs:1136-1138`) keeps the answer "monster in battle" for an
+  offered monster that is fighting (`ts2_execute_rechecks_battle_both_sides`,
+  `server-module/src/trading_session_tests.rs:3676`).
+- **The drift reset stays first.** When an offered monster has changed since it was reviewed, a confirm
+  refreshes the cards, clears both confirms and answers Ok
+  (`server-module/src/trading_session.rs:1129-1134`). It runs before the new check, moves no asset
+  and needs no exception for a battle.
+- Setting an offer and cancelling stay allowed in a battle: neither moves an asset.
+- Text to amend: the two reducers' ordered lists (`server-module/src/trading_session.rs:957-965`,
+  `server-module/src/trading_session.rs:1074-1092`), the Trade sessions item (`ARCHITECTURE.md:566`)
+  and the DECISIONS entry on trade sessions (`docs/DECISIONS.md:1240`).
+- `after: [rb-171]`: its section lists both `trading_session` files.
+
+EARS:
+- **C1.1** WHEN a player in an ongoing battle calls `open_trade_session` or `confirm_trade_session`,
+  THE SYSTEM SHALL refuse the call and write nothing, except that a confirm over a changed monster
+  resets the session as it does now; WHEN the caller is in no battle and the partner
+  is in one, THE SYSTEM SHALL open the session and tell the caller nothing of the battle; and WHEN a
+  confirm would complete the trade while the other side is in an ongoing battle, THE SYSTEM SHALL
+  move nothing, clear the other side's confirm, record the caller's, log the reason and answer Ok.
+  Tests, each for a wild battle and for a PvP battle in either role:
+  - a caller in a battle: opening and confirming are refused, and every row is unchanged;
+  - a caller in a battle confirming over a changed monster: Ok, both confirms cleared, nothing moved;
+  - a partner in a battle: opening gives the same answer and rows as without the battle;
+  - the other side confirmed an offer of items only and is in a battle: the completing confirm answers
+    Ok, moves nothing and clears only that side's confirm;
+  - the same trade completes once the battle is over and both sides confirm.
+Tests: `server-module/src/trading_session_tests.rs`. Lenses: `reducer-security-auditor`.
+
 ### rb-171 — a standing player's turns and bumps no longer keep it "moving" to other players (rv-20261224t0428z cluster 2; from wr261204-x NOTEC8C6B3)
 `touches: server-module/src/schema.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/pvp.rs, server-module/src/pvp_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/economy_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/npc_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/world_binding_tests.rs, evals/baselines/table-schemas.json, client/src/module_bindings/**, ARCHITECTURE.md`
 `after:` — · source: wr261204-x · residual: R-wr261204-x-NOTEC8C6B3
@@ -122,52 +243,3 @@ Criteria:
   SHALL NOT say that the no-wallet
   tier sheds join-only callers. Test: comment-only; the slice's review and `mr-comment-scan`.
 Tests: `cargo test -p monster-realm-module accounts_tests` (C1.1, C1.2); C1.3 is comment-only.
-
-### rb-165 — the release and CI checks look at what they claim to (rv-20261213t1116z cluster 2; from lpw-37 NOTE06009C)
-`touches: justfile, justfile.test.mjs, evals/client-surface-privacy.eval.mjs, ARCHITECTURE.md, docs/local-play.md`
-`after:` — · source: lpw-37 · residual: R-lpw-37-NOTE06009C
-`category: security-privacy · severity: LOW`
-
-type: feature · tier: routine · size: S
-closes: R-lpw-37-NOTE06009C, R-wr261127-a-NOTE5623D1, R-lpw-43-NOTE4D9A1A
-
-Measured at `38920c20`:
-
-- `module-definition` (`justfile:293`, in `just ci` at `justfile:14`, and run by CI at
-  `.github/workflows/ci.yml:80`) builds the no-feature module and reads only its definition.
-  `module-profile` (`justfile:162`) already prints an artefact's `profile=` and
-  `enforces_ownership=` lines from its `mr_build_profile` section. `release-module` already checks
-  its artefact's profile, but nothing checks the profile of the no-feature build in the real tree.
-  `justfile.test.mjs` runs `module-definition` end to end over hand-made artefacts
-  (`justfile.test.mjs:1043`).
-- The `official_build` tests compile only under `official` without `world`
-  (`server-module/src/world_binding_tests.rs:2758`). `test` (`justfile:32-48`), which CI runs as
-  `just test` (`.github/workflows/ci.yml:51`), runs the `open_join`, `dev_reducers`,
-  `load_test_zones` and `dev_issuers` sets only. `ARCHITECTURE.md:968-971` gives the command that
-  runs them and says that no run of `just ci` includes it.
-- `HIDDEN_TYPES` (`evals/client-surface-privacy.eval.mjs:81`) lists neither `WorldEgress` nor
-  `HostCheckSchedule`, the two private row types lpw-43 added. The module's own tests already prove
-  both tables private.
-- `docs/local-play.md:592` describes what `just ci` checks of the no-feature build.
-
-Criteria:
-
-- **C2.1:** WHEN `just module-definition` builds the no-feature module, THE SYSTEM SHALL refuse an
-  artefact whose build profile is not `profile=default` with `enforces_ownership=true`, naming the
-  profile it found, and SHALL pass master's build as it does today.
-- **C2.2:** WHEN `just test` runs, THE SYSTEM SHALL also run the `official_build` tests of
-  `server-module/src/world_binding_tests.rs` on a build with only the `official` feature.
-- **C2.3:** WHEN the client-surface privacy eval runs, THE SYSTEM SHALL treat `WorldEgress` and
-  `HostCheckSchedule` as hidden types, so that a binding exposing either fails the eval.
-
-Tests:
-
-- `justfile.test.mjs`: `module-definition` over an artefact whose `mr_build_profile` says
-  `profile=open_join` or `enforces_ownership=false` exits non-zero and names the profile. Over a
-  default-profile artefact it passes.
-- C2.2 adds no test over the recipe's text (a source-text scan protects no category,
-  `standards/testing-tdd.md`): `just test`'s own output names the `official_build` tests it ran, and
-  the review reads the recipe diff.
-- `evals/client-surface-privacy.eval.mjs`: `just eval` stays green with both names in
-  `HIDDEN_TYPES`, and a fixture binding that names `WorldEgress` from a public surface makes the
-  eval fail.
