@@ -3213,6 +3213,12 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204
   linter and unit tests from 18:11:56 to 18:19:30 and 18:21:25 to 18:24:40 UTC. 391 walks are
   inside those windows; the record gives every comparison a bound is read on with them left out,
   and no reading changes.
+- Merged 2026-12-26 as monster-realm#1088 (`26712751`), on the operator's later answer to
+  monster-realm#1089: "Merge." The night is not resumed. z.4 is accepted on the partial reading above
+  and is not proven: its gate stays unmet in the ledger, and the encounter rows and the crowd have no
+  measurement of this build. `R-wr261204-m-wr261204-m.4` and `R-wr261204-m-wr261204-m.6` therefore
+  stay open. The build notes below were written while the slice was built; where one says a part is
+  unbuilt, or that `reduced-motion.spec.ts` races, the merged PR settled it.
 - Schema: `character.move_queue` and `move_intent.queue` deleted — a declared schema consolidation
   (ships with a wipe of every database; decision #1086); the reducers `set_move` and
   `clear_queue` deleted — always-serial; a wire-contract break (raise `PROTOCOL_VERSION` and the
@@ -3249,6 +3255,101 @@ after: [wr261204-y2, wr261204-m, wr261204-y5, wr261204-z1, wr261204-y8, wr261204
   code (36 or fewer; a count read by whoever merges, not a test); `just ci` green. Kill criterion:
   z.3 or z.4 missed. The slice then does not merge. The true fallback is the tree as `wr261204-m`
   left it, flags in place.
+
+Build note (wr261204-z): The deletion (z.1, z.3, z.4, z.5) was not built: decision issue
+monster-realm#1028. z.4 is the kill gate and reads rig rows that were never measured on any build
+(y2.8-y2.12, y2.15, y2.16: the overnight run of monster-realm#1026 has not been made and wr261204-y5
+is unbuilt) or that have no rig row at all (x2.3; x2.9, x2.10, x2.12: the door rows of wr261204-v.6;
+l.8, m.6: its encounter rows; m.4: encounter stops on a watcher; y2.16's hostile walker:
+docs/net-experiment.md 'Not run by the runner'). The section needs after: wr261204-y5 and a slice
+that builds and runs those rows, or a z.4 narrowed by the operator. The move_queue inventory at
+87d3732e is unchanged: 95 files, 91 outside docs/debloat/.
+
+Build note (wr261204-z): z.2 built: an NPC's step was already written with move_started_at_ms =
+written_at_ms = the tick's time and held false. One defect on that path is fixed: the wander cadence
+counter is now / STEP_MS, so two ticks in one counter value stepped a due NPC twice, 190 ms apart in
+the test; game_core::npc::rules::npc_slot_free now gates the step (the latest move's STEP_MS slot
+has ended, or the stamp is further ahead than now + MAX_SLOT_LEAD_MS and is ignored as next_slot
+ignores it). A counter value skipped by a late tick still costs the NPC that step (at most one step
+a second, sometimes none for 2 s): not changed. The watcher half of z.2 is a unit test on
+RemoteWatcher/replay; the default build draws NPCs with the old renderer (VITE_MR_REMOTE_WATCHER
+off).
+
+Build note (wr261204-z): sim-harness's ServerWorld (sim-harness/src/world.rs) is a headless model of
+the queue-and-tick-drain loop this slice deletes from the server; evals/netcode-convergence.eval.mjs
+and evals/netcode-determinism.eval.mjs run on it. The slice keeps the model on a private constant
+and stops calling it a mirror of the reducer. Rework it onto game_core::apply_move_dated (the accept
+path) or retire it with its evals: both evals are gate files a slice cannot self-grant.
+
+Build note (wr261204-z): Decision issue monster-realm#1086 (2026-12-24): the column removal
+(character.move_queue, move_intent.queue) needs evals/battle-schema-snapshot.eval.mjs
+(DECLARED_CONSOLIDATIONS) and six runner files under scripts/net-experiment/ (wslog.mjs,
+wslog.test.mjs, ws-frames.fixture.json, page.mjs, effects.test.mjs, replay.mjs); mr-touches refused
+all seven. The section needs them in touches: and the words 'schema consolidation'. Until answered
+the slice builds step A: everything but the columns. Inventory at 0dd7ec3c: move_queue|moveQueue in
+104 files (100 outside docs/debloat/), eight outside touches: (the six runner files,
+server-module/src/world_binding_tests.rs, client/src/shell/movement.encounterSim.test.ts). The
+renderer deletion also reaches client/e2e/remote-walk.spec.ts, zone-scope.spec.ts,
+tap-to-turn.spec.ts (ring history and INTERP constants), pvp-accept-mid-walk.spec.ts and
+remote-door.spec.ts (the watcher skip), client/src/main.ts (owed), client/src/shell/input.test.ts,
+client/src/prediction/heldKeys.ts, client/src/i18n-no-html-sink.test.ts and
+server-module/src/guards.rs: none is in touches:. __game().clock().watcher stays as the literal 'on'
+because scripts/net-experiment/page.mjs:232 reads it; it goes when the runner files are granted.
+
+Build note (wr261204-z): desync-guard (2026-12-24): the client's bound on unanswered movement inputs
+is two TypeScript literals, UNSETTLED_STEP_CAP = 2 and UNSETTLED_INPUT_CAP = 3
+(client/src/shell/movement.ts, same values on master), paired with game_core::MAX_INPUTS_IN_FLIGHT
+by value only: MAX_INPUTS_IN_FLIGHT has no wasm export. A drift costs a refused input the client
+repairs, not a desync. Export max_inputs_in_flight() from client-wasm and derive the step cap from
+it (a new export needs its parity case and the boot-test pkg mocks).
+
+Build note (wr261204-z): Mechanism recount for the DoD (movement design section 11), at bfb5989e:
+the design's 36 are all present and this slice adds none, but the watcher's Entering and Leaving
+arms (client/src/render/remoteTimeline.ts:25-33, with the Leave event; wr261204-y9 to -y12) are not
+on the design's list. Counted by the design's rule R5 that is 38. The design's section 11 was not
+amended when those slices merged. Files this slice could not correct because they are outside
+touches and not grantable: .claude/skills/spacetimedb-client/SKILL.md:99 ('the store's interpolation
+buffer'), evals/netcode-convergence.eval.mjs:3-4 (names the queue model as the server's),
+scripts/net-experiment/measures.mjs:427 (a 'slew' branch), and
+specs/monster-realm-v2/build-loop-prompt.md where it names the DECISIONS entry 'Remote
+interpolation', now titled 'The server clock: write stamps, Delta and the offset'.
+
+Build note (wr261204-z): e2e race, measured 2026-12-24, present on master:
+client/e2e/reduced-motion.spec.ts 'RENDERER ARM mirror image' (line 470) fails with
+sawFractionalOwnMotion false. Whole spec, --project=reduced-motion --repeat-each=60: 5 of 60 on
+master 3de489a5, 3 of 60 on this slice at bfb5989e; the test alone (-g), --repeat-each=150 on
+bfb5989e: 0 of 150. z.3's CHECK had run --project=default only, which ignores this spec
+(client/playwright.config.ts:100), so wr261204-y2.13's CHECK of the same form never ran it either;
+the CHECK now runs both projects and requires eight files, and its first run was 399 of 400 with
+this one failure. Not diagnosed. Builder's reading, unproven: the test steps as soon as the own row
+exists (rendererArmReady: identity and ownAuthTile), and drawWorldFrame places the avatar on the
+first tile it sees after a reset without a slide (client/src/shell/movement.ts, 'A tile first seen
+after a reset starts no slide'), so a step predicted before the first drawn frame never draws a
+fractional position. At about 5 to 8 % a run, ten repeats pass about half the time: z.3 cannot be
+held green until the spec waits for a drawn frame of the own avatar before it steps. The spec is
+outside this slice's touches.
+
+Build note (wr261204-z): red-team (2026-12-24), present on master: AuthoritativeStore's per-entity
+feed count (client/src/net/store.ts, #feedCount) gains an entry for every entity id a page has ever
+been sent and is never cleared, reset() included. About 100 bytes an id; read from the code, not
+measured.
+
+Build note (wr261204-z): red-team (2026-12-24, step B): no test runs the in-page functions of
+scripts/net-experiment/page.mjs. Mutants that survive every runner suite: ownAtRest reading
+g.ownSync.moveQueue again (a TypeError inside waitForFunction in a real night) and ownAtRest without
+its Idle clause (present on master). Only a dry run or a night executes them; the slice's dry run on
+its final head is the check it has. A node test can load page.mjs with a stub window.__game and call
+ownAtRest, ownAt and the recorders.
+
+Build note (wr261204-z): z.4 was read on a night stopped at 68 of 94 cell groups (decision
+monster-realm#1089, harness PR 437): the encounter rows and the crowd have no rows of this build. If
+the night is resumed and ends, re-read it with $MEM/gates/wr261204-z.night/z4-run.sh; m.6's own
+pause is the open risk (door:after6 and door:turn read 9.5 and 9.4 ms over the 80 ms night's in 16
+pairs each).
+
+Build note (wr261204-z): x2.2, x2.4 and y.5 (the own first pixel of a tap, the send-pipeline probe,
+the bot's download) are bounds z.4 names that the one-build runner does not walk: no figure of them
+exists for a build without the move queue.
 
 ### wr261204-lh1 — the local-host login keeps a refused identity and warns; every loopback spelling but three is refused
 

@@ -152,8 +152,9 @@ closes: R-wr261204-x-NOTEC8C6B3
 
 Measured at `0dd7ec3c`:
 
-- The exploit is now live. `MOVE_APPLY` is `Accept` (`game-core/src/world.rs:404`, flipped by #1000).
-  The build note says the exploit is unreachable under `Tick`.
+- The exploit is live: the server applies an input when it accepts it, and since `wr261204-z`
+  (monster-realm#1088, merged) that is the only path. `MOVE_APPLY`, the queue and `set_move` are gone,
+  and #1088 moved code in most of the files cited here: find each place by symbol.
 - A turn, a bump or an in-place jump takes a chained slot (`next_slot`,
   `game-core/src/world.rs:474-483`; `TURN_MS` 150 and `EFFECT_LEAD_MS` 150 at
   `game-core/src/world.rs:260-278`; a bump lasts a step, `STEP_MS` 200 at `game-core/src/world.rs:14`). `Standing::is_moving` is true while the
@@ -190,8 +191,8 @@ Criteria:
   or a trade session aimed at it is not refused as `"moving"`, a caller out of range of the target's
   published tile by more than a walk's maximum lead is refused on range before anything else, and its NPC conversation is judged by zone and talk range. A step that
   has not reached its tile still makes it moving. Tests, one per clause:
-  - `pvp_tests.rs` and `trading_session_tests.rs`: the target sends a turn every 150 ms under
-    `Accept`, and a challenge or session from an in-range caller opens.
+  - `pvp_tests.rs` and `trading_session_tests.rs`: the target sends a turn every 150 ms,
+    and a challenge or session from an in-range caller opens.
   - `pvp_tests.rs` and `trading_session_tests.rs`: a moving target further away than the maximum
     lead is refused `ERR_OUT_OF_RANGE`, never `"moving"`.
   - `movement_tests.rs`: the tick ends the conversation of an owner who turns every 150 ms in
