@@ -1437,6 +1437,26 @@ after: [lpw-14, lpw-15]
 - **lpw-16.5:** WHEN a page at `mr://app` or at the configured origin asks the ingest, THE SYSTEM SHALL answer with that page's own origin allowed, and a page at any other origin SHALL be given no allowance.
 - DoD: lpw-16.1 to lpw-16.5 green; a desktop end-to-end test opens an opted-in world against a loopback receiver and sees the page's export request arrive, and sees none from a world left off; `just ci`, `just desktop-test` and `just desktop-e2e electron` green. The deployed ingest changes only when the operator deploys it; the PR says so.
 
+Build note (lpw-16): The telemetry setting is kept in the world's state.json, as the contract has
+it, so a world directory copied from another machine arrives with the setting its last player chose:
+opened here, it sends telemetry though nobody on this machine turned it on. No function of the app
+copies a world in (the standalone server's restore drops the field), so this takes a copy made by
+hand. Keeping the choice outside the world's directory (a file in the app's user data, keyed by
+world id) would bind it to the machine.
+
+Build note (lpw-16): While a world is open to friends, the host's own page stays kind local and
+follows the host's telemetry choice (lpw-16.4 as written: the shell opens that world). Its
+measurements then include mr_client_interp_gap_ms, how late the host's page draws the other players'
+characters: a timing with no name, but it describes play with friends who did not choose. Friends'
+pages are kind private and send nothing. Recorded in the rewritten DECISIONS entry; a ruling could
+instead turn the host's page off while the world is open to friends.
+
+Build note (lpw-16): docs/refactors/client-platform.md:78 (the row for
+client/src/observability/telemetry.ts loadOtelSdk) says the metrics exporter's request is made only
+toward an official or test target. With the opt-in it is also made toward a local target whose shell
+document carries telemetry: 'on'. The file is outside lpw-16's touches, so the line is left as it
+is.
+
 ### lpw-17 — a standalone server package
 
 type: feature · tier: hard · size: M
