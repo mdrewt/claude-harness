@@ -1,0 +1,79 @@
+{
+  "reviewed_at": "2026-12-26T11:54:34Z",
+  "verdicts": {
+    "R-qf-9-RAISINGVESTIGES": "STILL-REAL",
+    "R-ts-4-STALECOMMENTS": "STILL-REAL",
+    "R-ts-6b-2-NOTE0BB6A2": "STILL-REAL",
+    "R-eo-1-TOMBSTONE-ERASURE": "STILL-REAL",
+    "R-close-M-test-pruning-X7": "STILL-REAL",
+    "R-close-M-econ-onboarding-PRIVACY-SYBIL-COMMENT": "STILL-REAL",
+    "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+    "R-st-12-X-comments": "STILL-REAL",
+    "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+    "R-gp-2-NOTE025DE2": "STILL-REAL",
+    "R-lpw-43-NOTE741038": "STILL-REAL",
+    "R-lpw-37-NOTEA129E8": "STILL-REAL",
+    "R-st-24-NOTEF4C359": "STILL-REAL",
+    "R-st-25-NOTEBF5A0F": "STILL-REAL",
+    "R-st-26-NOTEAFB8A0": "STILL-REAL",
+    "R-st-26-NOTE55ECFA": "STILL-REAL",
+    "R-st-27-NOTEF726EF": "FIXED",
+    "R-st-28-NOTE25403B": "STILL-REAL",
+    "R-st-30-NOTE7794C5": "STILL-REAL",
+    "R-st-37-NOTE12B9E1": "STILL-REAL",
+    "R-st-37-NOTEA7A2CB": "STILL-REAL",
+    "R-st-37-NOTECC9537": "STILL-REAL",
+    "R-wr261204-b-NOTE51D1BF": "STILL-REAL",
+    "R-wr261204-k-NOTE516E09": "STILL-REAL",
+    "R-wr261204-k-NOTEF7B0A6": "STILL-REAL",
+    "R-wr261204-o-NOTE7D4D09": "STILL-REAL",
+    "R-wr261204-s-NOTEC1B393": "OBSOLETE",
+    "R-wr261204-r-NOTE6DF753": "STILL-REAL",
+    "R-wr261204-v-NOTE9B1832": "STILL-REAL",
+    "R-wr261204-u-HITHUNTFLAKE": "STILL-REAL",
+    "R-ci-fix-20261211T0001-NOTE86B2B4": "OBSOLETE",
+    "R-wr261204-x2-NOTEDBF88D": "STILL-REAL",
+    "R-wr261204-x2-NOTE0A8548": "STILL-REAL",
+    "R-wr261204-x2-NOTE152D2C": "STILL-REAL",
+    "R-wr261211-b-NOTE8D14E1": "STILL-REAL",
+    "R-wr261211-d-NOTE48ABDA": "STILL-REAL",
+    "R-ci-fix-20261212T1111-X6": "STILL-REAL",
+    "R-ci-fix-20261212T1111-NOTE6C5E29": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.12": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.17": "STILL-REAL",
+    "R-lpg-0-HTTPAUDIENCE": "STILL-REAL",
+    "R-lpg-0-IDLETICK": "STILL-REAL",
+    "R-wr261225-b-NOTE658E57": "STILL-REAL",
+    "R-wr261225-b-NPA9SETUPS": "STILL-REAL",
+    "R-lpw-49-NOTE702B9E": "STILL-REAL",
+    "R-wr261225-c-NPA9STARTTILE": "STILL-REAL",
+    "R-ci-fix-20261226T0655-NOTE944BD9": "STILL-REAL",
+    "R-lpw-16-NOTEC6106C": "STILL-REAL",
+    "R-lpw-16-NOTE5D62ED": "STILL-REAL",
+    "R-lpw-16-NOTEC15A5B": "STILL-REAL",
+    "R-st-56-NOTE159095": "STILL-REAL"
+  },
+  "clusters": [
+    {
+      "id": 1,
+      "title": "a player in a battle cannot open or complete a trade",
+      "rows": [
+        "R-wr261204-j-NOTE8D5F7E"
+      ],
+      "severity": "LOW",
+      "proposed_slice_tier": "routine",
+      "rationale": "A trade that completes during a battle can put a healthy monster into the party and so skip the whiteout; two server checks close it, and with them in place the 2,018 module tests still pass."
+    },
+    {
+      "id": 2,
+      "title": "the encounter and slot exports answer the same natively and in wasm",
+      "rows": [
+        "R-wr261204-m-NOTE4A8C54",
+        "R-wr261204-u-NOTE996510"
+      ],
+      "severity": "MED",
+      "proposed_slice_tier": "routine",
+      "rationale": "The client predicts battle starts and dates its moves through six wasm exports no parity case covers; tests only, in one generator and two evals."
+    }
+  ]
+}
