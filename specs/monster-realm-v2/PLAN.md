@@ -304,7 +304,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   by a release ordinal, before the opening writes in its directory or stops a process;
   `set_party_slot` is refused while the caller is in an ongoing battle; a lost battle's results stay
   on screen across the zone change its whiteout causes; and the results panel says that the player
-  whited out and names the zone, from a column the other participant is never sent; the game's
+  whited out and names the zone, from a value the other participant is never sent; the game's
   `docs/DECISIONS.md` "A world's upgrade is undone from a copy, by one file's say" and "A fainted
   party whites out: a free heal, and a relocation only the tick applies". **M-playtest-a…d**
   prepared the 2026-07 playtest and the other **M-postgate-\*** / **M-evolution-essence-\***
