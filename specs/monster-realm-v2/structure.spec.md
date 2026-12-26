@@ -69,51 +69,18 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `client/src/main.ts` rule: `combat-carried-rules.md` next (its extractions that depend on
   nothing first), then `test-pins.md`. Three plans listing extractions asks no further ranking
   question while this order holds.
+- **Carried from `st-51` (its notes; monster-realm#1111)**, for lines 4 to 7 of `combat-carried-rules.md`:
+  - Whoever sections line 4 or 6 gives the slice these comments in test code, which describe the 1v1
+    flow as live: the "FINDING 7" banner of `taming/rules_tests.rs`, and the M7b-5, R-04 and R-09
+    banners of `combat/battle_core_tests.rs`. The `AbilityStore` "populated at battle start" text in
+    `combat/ability.rs` and `combat/ability_tests.rs` goes with line 6. The module
+    `recruit_and_ordering` of `combat/weather_tests.rs` holds no recruit test now; renaming it
+    changes the paths of the tests that stay.
+  - No `game-core` test pins the weather chip order (side A first, side B not chipped once the
+    battle has ended) or the countdown clearing at 0: hand mutants of both survive before and after
+    `st-51`. The tactical weather wave's first test asserts the plan's values for them itself.
 
 ## Slices
-
-### st-51 — game-core: the 1v1 swap, recruit and enemy-turn resolvers and their AI go
-
-type: refactor · tier: hard · size: M
-touches: game-core/src/combat/resolve.rs, game-core/src/combat/ai.rs, game-core/src/combat/mod.rs, game-core/src/lib.rs, game-core/src/combat/ability.rs, game-core/src/combat/ability_tests.rs, game-core/src/content.rs, game-core/src/taming/rules_tests.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/status_tests.rs, game-core/src/monster/battle_redteam_tests.rs, docs/refactors/combat-carried-rules.md
-after: [st-50, wr261204-z]
-
-Line 3 of `docs/refactors/combat-carried-rules.md`: `resolve_player_swap`,
-`resolve_recruit_failure` and `resolve_enemy_turn` leave `combat/resolve.rs` with their 15 inline
-tests, `combat/ai.rs` (`pick_best_skill`) is deleted with its 9, and the 6 tests of line 3 in the four test files go
-with the function each drives. Whole items with whole tests: no product code that stays changes.
-After `wr261204-z` because both edit `game-core/src/lib.rs`.
-
-What each line of the plan carries: the private helpers and imports the deletions leave unused; the
-`mod ai` declaration and the names in the two `pub use` lists (`combat/mod.rs`, `lib.rs`); and the
-comments that name a removed function (`combat/mod.rs`, `combat/ability.rs`, `combat/ability_tests.rs`,
-`game-core/src/content.rs`, `taming/rules_tests.rs`).
-
-One more test goes, from `st-50`'s note:
-`r08_heal_party_blocked_during_ongoing_battle_but_not_after_flee` (`combat/battle_core_tests.rs`)
-asserts only that `BattleOutcome::Fled` is not `Ongoing`, which
-`battle_outcome_fled_is_not_ongoing` in the same file asserts too and which stays. What its name
-says, `heal_party` refused while a battle is ongoing, is executed by `server-module/src/battle_tests.rs`
-`bn_side_b_of_an_ongoing_pvp_battle_is_blocked_everywhere`. The plan's "Stays" list for the file loses
-the name and its counts follow.
-
-Pins: entry 2 of `.cargo/mutants.toml` is pinned to `ability.rs:170:60`, so the comment edit in
-`ability.rs` keeps the file's line count above that line. The files under `docs/debloat/` and
-`.claude/hooks/quiet/fixtures/` that list the removed tests are recorded output and stay.
-Survivors: the plan's section "The tests" names them; whoever merges confirms each.
-
-The slice deletes line 3 of the plan and the rows that carry its number, and corrects the `combat`
-row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again against
-`origin/master` before the launch, since `wr261204-z` lands first.
-
-- **ST51.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the tests the plan lists under line 3 and the one `r08_` test above removed, and every other
-  assertion unedited.
-- **ST51.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
-  `just test`, `just wasm`) IT SHALL pass with none of the four functions defined.
-
-Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
-no body of a function that stays changes, and the plan's line 3 is gone.
 
 ### st-55 — client tests: the command kinds and their battle policy have one owner
 
