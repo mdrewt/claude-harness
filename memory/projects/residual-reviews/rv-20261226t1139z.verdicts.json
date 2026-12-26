@@ -17,7 +17,7 @@
     "R-st-25-NOTEBF5A0F": "STILL-REAL",
     "R-st-26-NOTEAFB8A0": "STILL-REAL",
     "R-st-26-NOTE55ECFA": "STILL-REAL",
-    "R-st-27-NOTEF726EF": "FIXED",
+    "R-st-27-NOTEF726EF": "STILL-REAL",
     "R-st-28-NOTE25403B": "STILL-REAL",
     "R-st-30-NOTE7794C5": "STILL-REAL",
     "R-st-37-NOTE12B9E1": "STILL-REAL",
@@ -31,7 +31,7 @@
     "R-wr261204-r-NOTE6DF753": "STILL-REAL",
     "R-wr261204-v-NOTE9B1832": "STILL-REAL",
     "R-wr261204-u-HITHUNTFLAKE": "STILL-REAL",
-    "R-ci-fix-20261211T0001-NOTE86B2B4": "OBSOLETE",
+    "R-ci-fix-20261211T0001-NOTE86B2B4": "FIXED",
     "R-wr261204-x2-NOTEDBF88D": "STILL-REAL",
     "R-wr261204-x2-NOTE0A8548": "STILL-REAL",
     "R-wr261204-x2-NOTE152D2C": "STILL-REAL",
@@ -62,7 +62,7 @@
       ],
       "severity": "LOW",
       "proposed_slice_tier": "routine",
-      "rationale": "A trade that completes during a battle can put a healthy monster into the party and so skip the whiteout; two server checks close it, and with them in place the 2,018 module tests still pass."
+      "rationale": "A trade that completes during a battle can put a healthy monster into the party and so skip the whiteout; three server checks close it, and with them in place the 2,018 module tests still pass."
     },
     {
       "id": 2,
@@ -73,7 +73,7 @@
       ],
       "severity": "MED",
       "proposed_slice_tier": "routine",
-      "rationale": "The client predicts battle starts and dates its moves through six wasm exports no parity case covers; tests only, in one generator and two evals."
+      "rationale": "The client predicts battle stops and estimates its send lead through six wasm exports no parity case covers; tests only, in one generator and two evals."
     }
   ]
 }
