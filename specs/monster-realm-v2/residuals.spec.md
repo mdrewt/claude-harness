@@ -29,7 +29,7 @@ call closes its probe before the next one opens, so both can answer one port. In
 WebKitWebDriver could not listen on 41727, the port `tauri-driver` had been given. `freePorts` in
 `desktop/e2e/acme.spec.ts` already holds its probes open together.
 
-EARS:
+Criteria:
 - **C1.1** WHEN the Tauri driver picks its two ports, THE SYSTEM SHALL hold both probes open until both
   ports are known, so that the two always differ.
 Tests: `just desktop-e2e tauri e2e/shell.spec.ts` green, and a one-off run of the old and the new pick
@@ -77,7 +77,7 @@ Contract:
   names no account service, and every browser page, behave as they do now.
 - Reuse acs-12's session, its bounded fetch and its holds; no second token store.
 
-EARS:
+Criteria:
 - **C1.1** WHEN the page of a `local` or `private` world asks for a ticket in a shell whose build names
   an account service, THE SYSTEM SHALL answer a ticket issued for the name the shell authenticated:
   `spki:<fingerprint>/<db>` for a world opened under a pin and for the shell's own world, and
