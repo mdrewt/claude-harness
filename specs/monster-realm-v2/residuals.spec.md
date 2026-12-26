@@ -15,6 +15,86 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
+### rb-177 — tauriDriver.startServer can give tauri-driver and WebKitWebDriver the same port (from lpw-45 PORTPAIR, deferred 2026-12-26)
+`touches: desktop/e2e/tauriDriver.ts`
+`after:` — · source: lpw-45 · residual: R-lpw-45-PORTPAIR
+`category: loop-ops · severity: LOW`
+
+type: feature · tier: routine · size: S
+closes: R-lpw-45-PORTPAIR
+
+Read at `14535c1e`: `startServer` (`desktop/e2e/tauriDriver.ts`) awaits `freePort()` twice, and each
+call closes its probe before the next one opens, so both can answer one port. In a local run 34 of
+300,000 pairs were equal. Master run 51975156196 (attempt 1) failed [lpw-45.1] that way:
+WebKitWebDriver could not listen on 41727, the port `tauri-driver` had been given. `freePorts` in
+`desktop/e2e/acme.spec.ts` already holds its probes open together.
+
+EARS:
+- **C1.1** WHEN the Tauri driver picks its two ports, THE SYSTEM SHALL hold both probes open until both
+  ports are known, so that the two always differ.
+Tests: `just desktop-e2e tauri e2e/shell.spec.ts` green, and a one-off run of the old and the new pick
+over at least 300,000 pairs, its two counts of equal pairs in the PR body. No new test file: the
+change is to a test helper.
+
+### rb-176 — The desktop shell gets a world's one-use ticket for its player (POST /ticket from the main (from acs-12 NOTEEE8600, deferred 2026-12-26)
+`touches: desktop/electron/src/steamTicket.ts, desktop/electron/src/steamTicket.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/electron/build.mjs, desktop/launcher/src/bridge.ts, desktop/e2e/steam.spec.ts, desktop/e2e/steamRig.ts, desktop/e2e/steamIssuer.mjs, desktop/e2e/shell.spec.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/net/connection.ts, client/src/net/connection.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, justfile, docs/account-service.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md`
+`after:` — · source: acs-12 · residual: R-acs-12-NOTEEE8600
+`category: security-privacy · severity: HIGH`
+
+type: feature · tier: hard · size: M
+closes: R-acs-12-NOTEEE8600
+
+Read at `14535c1e` (nothing here was run):
+
+- acs-12 signs the desktop player in to the official server only. In a desktop shell
+  `client/src/main.ts` sets `WORLD_TICKET_ISSUER` to `''`, so the page builds no ticket source,
+  `connect` gets no `world`, and a world that checks accounts refuses the player's join.
+- The main process already holds the ID token (`desktop/electron/src/steamTicket.ts`,
+  `createAccountSession`). `POST /ticket` takes it as a bearer token with the JSON body
+  `{ "world": "…" }` (`docs/account-service.md`, "World tickets").
+- **The name is what the shell authenticated.** `worldNameFor` (`client/src/net/worldTicket.ts`) was
+  written for a browser: for a `private` target it answers the address and ignores a fingerprint,
+  because a browser enforces no pin. The shell does enforce one (`desktop/electron/src/tlsPin.ts`),
+  and for a pinned server nothing else vouches for the address. A ticket that named the address of an
+  invite with somebody else's fingerprint could be passed on to the world that really is at that
+  address. A pinned world's ticket therefore names `spki:<pin>/<db>`, the name each world with a
+  certificate of its own is told it has (`desktop/electron/src/worlds.ts`, `nameWorld`).
+- `desktop/electron/build.mjs` takes `MR_OFFICIAL_URI`, `_DB`, `_ISSUER` and `_CLIENT_ID` all or none.
+  No official server is deployed, so a build for private worlds needs to name the account service
+  without one. The service must be the one the embedded world module asks.
+- `TicketSource.signIn()` answers true once the page is leaving for a sign-in; on false `connect`
+  replaces the sign-in screen with "unreachable" (`client/src/net/connection.ts`, the world gate).
+  The shell's sign-in leaves no page, so that path needs its own answer.
+- No local e2e can run the whole path: the module refuses a check address on loopback.
+
+Contract:
+
+- One more verb of the shell bridge asks for a ticket and takes no argument. The main process works
+  the name out from the document and the pin it opened the window on, asks the session for the ID
+  token, sends it to `<issuer>/ticket` and to nowhere else, and hands the page the ticket or a
+  failure's kind. The page never holds the ID token, and its policy does not name the issuer.
+- The client gets a `TicketSource` over that verb, beside `createIdTokenTicketSource`. A build that
+  names no account service, and every browser page, behave as they do now.
+- Reuse acs-12's session, its bounded fetch and its holds; no second token store.
+
+EARS:
+- **C1.1** WHEN the page of a `local` or `private` world asks for a ticket in a shell whose build names
+  an account service, THE SYSTEM SHALL answer a ticket issued for the name the shell authenticated:
+  `spki:<fingerprint>/<db>` for a world opened under a pin and for the shell's own world, and
+  `worldNameFor`'s answer for an unpinned `wss:` world; and WHEN nothing authenticated the world,
+  THE SYSTEM SHALL send no request.
+- **C1.2** WHEN the caller is not the main frame of the game window, the window is on the official
+  server, or its world changed while the ticket was asked for, THE SYSTEM SHALL answer no ticket;
+  no answer, log line or error SHALL hold the ID token, and nothing the page sends SHALL reach the
+  request.
+- **C1.3** WHEN Steam is not running, the sign-in is refused, or the service gives no ticket, THE SYSTEM
+  SHALL show the world's gate with a way to ask again, and send no `join_game` for an identity the
+  world does not know; a page that asks repeatedly SHALL cause at most one request at a time.
+Tests: `desktop/electron/src/steamTicket.test.ts`, `desktop/electron/src/bridgeHandlers.test.ts`,
+`client/src/net/worldTicket.test.ts`, `client/src/main.worldAccount.test.ts`; the Electron e2e against
+acs-12's rig as far as the ticket (the issuer sees one `POST /ticket` with the expected name).
+Lenses: red-team on the verb, the name and the relay above.
+
 ### rb-174 — a player in a battle cannot open or complete a trade (rv-20261226t1139z cluster 1; from wr261204-j NOTE8D5F7E)
 `touches: server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, ARCHITECTURE.md, docs/DECISIONS.md`
 `after:` [rb-171] · source: wr261204-j · residual: R-wr261204-j-NOTE8D5F7E

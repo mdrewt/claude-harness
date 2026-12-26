@@ -407,7 +407,7 @@ after: [lpw-11, acs-7, acs-9, lpw-46, lpw-47]
   - The game page's `connect-src` names the world's origin, and since lpw-16 the telemetry origin of an opted-in `local` world only. An `official` target sends telemetry, so its policy names that origin too (`content_security_policy_with_telemetry`).
   - `client/src/main.ts` sets `WORLD_TICKET_ISSUER` to `''` in a desktop shell, so its page builds no ticket source, and `readShellHost` knows two verbs. The ID token reaches the page through one more verb of the shell bridge (`ShellBridge`, `gamePreload.ts`, `channels.ts`, `VERBS`).
 - Built against App ID 480 (operator, 2026-11-23): a dev build's shell runs as app 480 and exchanges its ticket at a dev profile with Steam enabled (acs-8). The app id comes from the shell's build configuration and is never named in the page or the client bundle; a release build takes the game's id at acs-11.
-- Contract: the shell's main process gets a ticket with `getAuthTicketForWebApi("monster-realm-account")`, exchanges it at acs-9's grant (`urn:monster-realm:steam-ticket`, the ticket as hex in `steam_ticket`), and hands the page an ID token through the shell bridge as one more `ConnectCredential` source; the page never sees the ticket. The same ID token goes to `POST /ticket` (acs-14) for each world the player joins; which process sends it is the builder's choice, and a page that sends it needs the issuer's origin in its policy.
+- Contract: the shell's main process gets a ticket with `getAuthTicketForWebApi("monster-realm-account")`, exchanges it at acs-9's grant (`urn:monster-realm:steam-ticket`, the ticket as hex in `steam_ticket`), and hands the page an ID token through the shell bridge as one more `ConnectCredential` source; the page never sees the ticket. A world's one-use ticket (`POST /ticket`, acs-14) is not built here: `rb-176` in `residuals.spec.md` builds it.
 
 - **acs-12.1:** WHEN the shell starts toward an `official` target with Steam running, THE SYSTEM SHALL sign the player in with no prompt and connect with the issued token (the desktop e2e against the stub; one live run as app 480 on the operator's Windows host is recorded in `docs/account-service.md` when the loop can drive it, per lpw-10).
 
@@ -415,6 +415,33 @@ after: [lpw-11, acs-7, acs-9, lpw-46, lpw-47]
 
 - **acs-12.3:** WHEN a token nears expiry, THE SYSTEM SHALL exchange a fresh ticket before it expires.
 - DoD: acs-12.1 to acs-12.3 green; `just desktop-test` and `just ci` green.
+
+Build note (acs-12): acs-12 builds the official sign-in only. The contract's sentence 'The same ID
+token goes to POST /ticket (acs-14) for each world the player joins' is not built: a desktop page of
+a local or private world still builds no ticket source (client/src/main.ts WORLD_TICKET_ISSUER is ''
+in a desktop shell), so a world that checks accounts refuses a desktop player's join. No criterion
+of acs-12 names it, no e2e can run it locally (a module refuses a check address on loopback), and it
+is a second bridge verb that needs its own attack. Design to take: the main process, which holds the
+ID token (desktop/electron/src/steamTicket.ts createAccountSession), sends it to <issuer>/ticket for
+the world its window was opened on (the name computed in the main process by
+client/src/net/worldTicket.ts worldNameFor from the opened document, never from what the page sends)
+and a second verb hands the page only the one-use ticket, as a TicketSource
+(createIdTokenTicketSource's sibling); the page of a friend's server then never holds the ID token
+and no page policy names the issuer. The contract sentence should move to that slice with a
+criterion of its own.
+
+Build note (acs-12): The shell's Steam sign-in has been run against the Steam fake only. No run as
+App ID 480 on the operator's Windows host was made in this slice: it needs the Electron app built on
+that host with the four MR_OFFICIAL_* settings, Steam running there, the account service started
+with MR_STEAM_APP_ID=480 and the Web API key, and an enforcing server reachable from the host.
+docs/account-service.md ('The desktop shell's sign-in', 'Not run against Steam') says so. What the
+run would add: steamworks.js's real getAuthTicketForWebApi ticket accepted by AuthenticateUserTicket
+for the identity monster-realm-account.
+
+Build note (acs-12): desktop/electron/build.mjs accepts a loopback official server (ws:// on
+localhost or 127.x) and a loopback http issuer, which the desktop e2e build needs. A release build
+is not refused them: release packaging (acs-11) should refuse a loopback MR_OFFICIAL_URI or
+MR_OFFICIAL_ISSUER, and should name the server once one is deployed.
 
 ### acs-14 — the account service issues world tickets and answers a world's check
 
