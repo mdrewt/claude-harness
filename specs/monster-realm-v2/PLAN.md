@@ -127,7 +127,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    fix if it fails), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
    and the launcher's text fields (there is no box search field). sws-1 and sws-2 measure on the
    operator's Windows host first (sws-2 needs a pad connected; each parks
-   `blocked:operator-steam-machine` if it cannot); sws-4 and sws-5 wait on neither. The Steam
+   `blocked:operator-steam-machine` if it cannot); sws-5 waits on neither. The Steam
    sign-in moved to M-account-service (acs-12).
 8. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
