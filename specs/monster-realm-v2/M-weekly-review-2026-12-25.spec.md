@@ -16,6 +16,8 @@ re-verified two MED gameplay residuals worth building now: party edits during a 
 whiteout, and a cross-zone whiteout drops the lost battle's result with no word to the player.
 Four slices; `-c` and `-d` share files, so `-d` follows `-c`.
 
+## Slices
+
 ### wr261225-a — a world last played on a newer build is refused, not downgraded
 type: feature · tier: hard · size: M
 category: data-integrity · severity: MED

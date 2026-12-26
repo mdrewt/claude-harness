@@ -397,7 +397,7 @@ blocked: operator-steamworks — lifted when the operator supplies the game's ow
 
 ### acs-12 — the desktop shell signs in with Steam
 
-type: feature · tier: hard
+type: feature · tier: hard · size: L
 touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamTicket.ts, desktop/electron/src/steamTicket.test.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/channels.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/main.ts, desktop/electron/build.mjs, desktop/launcher/src/bridge.ts, desktop/launcher/src/main.ts, desktop/shell-core/src/lib.rs, desktop/shell-core/tests/vectors.rs, desktop/shell-core/tests/properties.rs, desktop/shell-core/vectors/**, desktop/shell-core-wasm/src/lib.rs, desktop/shell-core-wasm/src/lib_tests.rs, desktop/e2e/**, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/net/connection.ts, client/src/net/connection.test.ts, client/src/net/credentialDecision.ts, client/src/net/credentialDecision.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/main.ts, justfile, docs/account-service.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-11, acs-7, acs-9, lpw-46, lpw-47]
 - Shell ruling (operator, 2026-12-24, monster-realm#1085, recorded in `docs/DECISIONS.md` "The desktop shell is Electron" by monster-realm#1087): built in Electron; Tauri may be revisited later if its issues find solutions.
