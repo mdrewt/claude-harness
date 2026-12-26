@@ -95,53 +95,6 @@ EARS:
 Tests: `client/src/render/remoteTimeline.test.ts`. Lenses: `desync-guard`. Replay the 80 ms night
 before and after with the replay tool, and record both in `docs/remote-timeline.md`.
 
-### rb-172 — a world whose first start was cut short opens on the next start (rv-20261226t0049z cluster 1; from lpw-17 TORNFIRSTKEY)
-`touches: desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/e2e/server.spec.ts`
-`after:` lpw-50 · source: lpw-17 · residual: R-lpw-17-TORNFIRSTKEY
-`category: data-integrity · severity: MED`
-
-type: feature · tier: routine · size: S
-closes: R-lpw-17-TORNFIRSTKEY
-
-Measured at `7187ded3`; line numbers restated at lpw-50's head `faca1477` (monster-realm#1105):
-
-- The host makes its key pair in the world's `keys/` directory on its first start
-  (`desktop/electron/src/host.ts:167-168`). If it is stopped between the two files, it finds half a
-  pair on the next start and refuses: "Unable to read private key for JWT token signing". No later
-  start repairs it, so the player's new world never opens.
-- Seen on master CI run 51867979569, attempt 1, in the test at `desktop/e2e/server.spec.ts:1480`;
-  attempt 2 passed. The test is right: do not retry or loosen it.
-- `beforeHost` already treats a world with no recorded module as an unfinished creation and removes
-  its `data/`, but not its `keys/` (`desktop/electron/src/worlds.ts:959-961`).
-- The owner token is the first thing kept that those keys signed. It is written only after the host
-  has answered (`desktop/electron/src/worlds.ts:909-914`), so while there is no module and no owner
-  token, nothing depends on the keys and removing them loses nothing. The TLS certificate and the
-  invites use a key of their own, and a backup refuses a world that never started.
-- With an owner token on file the keys must stay. A test already pins that: "removes the data of an
-  unfinished creation before the host starts" (`desktop/electron/src/worlds.test.ts:1169-1178`).
-  Decide it by whether the token file exists, not with `readOwnerToken`, which throws on a file it
-  cannot use (`desktop/electron/src/worlds.ts:455-460`): an unusable token must keep the keys too.
-- The doc comment above `worldSteps` says what is removed (`desktop/electron/src/worlds.ts:819`) and
-  changes with it.
-- `worldSteps` has two callers, the Electron app (`desktop/electron/src/main.ts:707`) and the
-  standalone server (`desktop/electron/src/server.ts:603`), by CodeGraph and `git grep` alike. The
-  one change covers both.
-- lpw-50 (merged) signs a nonce with `keys/id_ecdsa` before the gate forwards anything
-  (`desktop/electron/src/host.ts` `holdsKeys`): a key file it cannot use refuses the opening with a
-  message of its own. The keys are still made by the host, so this slice's place is `beforeHost`.
-
-EARS:
-- **C1.1** WHEN a world with no recorded module and no owner token is opened, THE SYSTEM SHALL remove
-  its `keys/` directory with its `data/` before the host starts, so the host makes a new pair; and
-  WHEN an owner token or a recorded module exists, THE SYSTEM SHALL leave `keys/` as it is. Tests:
-  - `worlds.test.ts`: with no module and no owner token, `beforeHost` leaves no `keys/`, for a
-    directory holding only `id_ecdsa.pub`, only `id_ecdsa`, or both.
-  - `worlds.test.ts`: with an owner token and no module, and with a recorded module, `keys/` keeps
-    its exact files.
-  - `server.spec.ts`: a created world whose `keys/` holds only `id_ecdsa.pub` opens on the real host.
-    This is the failure above without its race.
-Tests: `worlds.test.ts` in the desktop suite, `server.spec.ts` in the desktop e2e suite.
-
 ### rb-171 — a standing player's turns and bumps no longer keep it "moving" to other players (rv-20261224t0428z cluster 2; from wr261204-x NOTEC8C6B3)
 `touches: server-module/src/schema.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/pvp.rs, server-module/src/pvp_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/economy_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/npc_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/world_binding_tests.rs, evals/baselines/table-schemas.json, client/src/module_bindings/**, ARCHITECTURE.md`
 `after:` — · source: wr261204-x · residual: R-wr261204-x-NOTEC8C6B3
