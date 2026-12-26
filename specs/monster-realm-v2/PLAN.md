@@ -45,11 +45,12 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
 
 ## §9 Roadmap (build order — first unfinished, non-`blocked:` item wins)
 1. **M-weekly-review-2026-12-25** (`M-weekly-review-2026-12-25.spec.md`, authored by the weekly
-   review, pinned @ 1cda05c5): three slices — `wr261225-a`, a world last played on a newer build is
+   review, pinned @ 1cda05c5): four slices — `wr261225-a`, a world last played on a newer build is
    refused instead of downgraded (R-weekly-review-2026-12-25-F1; after open PR monster-realm#1094),
    `wr261225-b`, the party cannot be rearranged during a battle (pulled R-wr261204-k-NOTE9A78A4), and
-   `wr261225-c`, a cross-zone whiteout keeps the lost battle's result and tells the player (pulled
-   R-wr261204-k-NOTE516E09).
+   `wr261225-c`, a cross-zone whiteout keeps the lost battle's result on screen, and `wr261225-d`, the
+   results panel says when the party whited out (both from the pulled R-wr261204-k-NOTE516E09; `-d`
+   changes the schema and builds alone).
 2. **M-weekly-review-2026-12-04** (`M-weekly-review-2026-12-04.spec.md`, authored by the weekly
    review, pinned @ 701a30f6): five slices `wr261204-a..e` — grant_bait rejects instead of
    clamping (R-weekly-review-2026-12-04-F1), the measured-inventory spec-authoring rule on the

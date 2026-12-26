@@ -1410,8 +1410,10 @@ after: [lpw-9, lpw-7, acs-3, acs-6, acs-7]
 ### lpw-16 — a world's player may turn telemetry on
 
 type: feature · tier: hard
-touches: client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/shell/config.ts, client/src/observability/config.ts, client/src/observability/config.test.ts, client/src/main.ts, client/src/main.targetKindGate.test.ts, README.md, desktop/src/worlds.ts, desktop/src/worldEntry.ts, desktop/src/worlds.test.ts, desktop/src/launcher/worldSettings.ts, desktop/src/launcher/worldSettings.test.ts
+touches: client/src/net/shellDocument.ts, client/src/net/shellDocument.test.ts, client/src/net/connectionConfig.ts, client/src/net/connectionConfig.test.ts, client/src/shell/config.ts, client/src/observability/config.ts, client/src/observability/config.test.ts, client/src/main.ts, client/src/main.targetKindGate.test.ts, README.md, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/worldEntry.ts, desktop/launcher/src/worldEntry.test.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts
 after: [lpw-14, lpw-15]
+
+- Touches restated 2026-12-26 at `2c3dc866`: the desktop code moved to `desktop/electron/src` and `desktop/launcher/src`, and `host.ts` writes the `local` document's `connection`.
 
 - Decision: `decision-defaulted:world-telemetry=off-until-opted-in`.
 - Contract: the shell document gains an optional `connection.telemetry: 'on'`, accepted only with kind `local`; kind `local` itself is accepted only for a loopback `uri` host. `shell/config.ts` exports the resolved flag and `main.ts` passes it to `resolveTelemetryConfig`, which enables telemetry for `local` only when it is set. The shell writes it from the world's stored setting; `README.md`'s shell-document paragraph names the field.
