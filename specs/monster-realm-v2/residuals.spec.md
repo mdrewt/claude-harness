@@ -15,27 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-177 — tauriDriver.startServer can give tauri-driver and WebKitWebDriver the same port (from lpw-45 PORTPAIR, deferred 2026-12-26)
-`touches: desktop/e2e/tauriDriver.ts`
-`after:` — · source: lpw-45 · residual: R-lpw-45-PORTPAIR
-`category: loop-ops · severity: LOW`
-
-type: feature · tier: routine · size: S
-closes: R-lpw-45-PORTPAIR
-
-Read at `14535c1e`: `startServer` (`desktop/e2e/tauriDriver.ts`) awaits `freePort()` twice, and each
-call closes its probe before the next one opens, so both can answer one port. In a local run 34 of
-300,000 pairs were equal. Master run 51975156196 (attempt 1) failed [lpw-45.1] that way:
-WebKitWebDriver could not listen on 41727, the port `tauri-driver` had been given. `freePorts` in
-`desktop/e2e/acme.spec.ts` already holds its probes open together.
-
-Criteria:
-- **C1.1** WHEN the Tauri driver picks its two ports, THE SYSTEM SHALL hold both probes open until both
-  ports are known, so that the two always differ.
-Tests: `just desktop-e2e tauri e2e/shell.spec.ts` green, and a one-off run of the old and the new pick
-over at least 300,000 pairs, its two counts of equal pairs in the PR body. No new test file: the
-change is to a test helper.
-
 ### rb-176 — The desktop shell gets a world's one-use ticket for its player (POST /ticket from the main (from acs-12 NOTEEE8600, deferred 2026-12-26)
 `touches: desktop/electron/src/steamTicket.ts, desktop/electron/src/steamTicket.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/electron/build.mjs, desktop/launcher/src/bridge.ts, desktop/e2e/steam.spec.ts, desktop/e2e/steamRig.ts, desktop/e2e/steamIssuer.mjs, desktop/e2e/shell.spec.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/net/connection.ts, client/src/net/connection.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, justfile, docs/account-service.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md`
 `after:` — · source: acs-12 · residual: R-acs-12-NOTEEE8600
