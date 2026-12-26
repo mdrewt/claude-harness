@@ -125,7 +125,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 
 | Proved by | Covers |
 | --- | --- |
-| Unit tests | sws-4, the launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (sws-6.6 reads the real answer once) |
+| Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (sws-6.6 reads the real answer once) |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
 | The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2, sws-6.6 and sws-7.7 |
 
@@ -187,7 +187,7 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 - **Structure pass.** Read whole: `shell/input.ts`'s `pollPad`, `gamepadSource.ts`,
   `inputState.ts`, `steam.ts`, `shellHost.ts`, `gamePreload.ts`. Five earlier slices each added a
   body to `pollPad` (gp-2, gp-4, gp-5, rb-138, rb-140) and sws-5 adds another, so sws-4
-  restructures it first. `desktop/electron/src/main.ts` and `client/src/main.ts` receive wiring
+  (monster-realm#1126, merged) made it a dispatch over named parts first. `desktop/electron/src/main.ts` and `client/src/main.ts` receive wiring
   only. No `structure.spec.md` section is needed.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
   into a pinned friends server) concerns `bindingStore.ts`, which no slice touches.
@@ -246,30 +246,6 @@ after: [rb-176]
 - **sws-2.2:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
 - DoD: sws-2.1 and sws-2.2, checked by reading; `just ci` green.
 
-### sws-4 — `pollPad` is a dispatch over named parts
-
-type: refactor · tier: routine · size: S
-touches: client/src/shell/input.ts
-after: []
-
-A restructure of `pollPad` in `client/src/shell/input.ts`. Its body becomes a short dispatch over
-private functions in the same file, lifted statement for statement: one that lets everything go
-when the session terminal's phase changed, the existing `pollTerminalPad`, one that feeds a waiting
-Pad cell of Controls, and one that routes the pad's edges and accelerators to the game. `pollPad`'s
-signature and every export stay. sws-5 then adds its question as the dispatch's first line.
-
-- Suites that already reach it: `client/src/shell/input.test.ts`, `client/src/main.input.test.ts`,
-  `client/src/main.remap.test.ts`, `client/src/main.hintBar.test.ts`,
-  `client/src/main.dispatch.test.ts`, and the e2e specs `pad-controls`, `pad-menu-flow` and
-  `pad-battle`. Pins: none (no test reads the file's text, and the mutation config names no client
-  code).
-
-- **sws-4.1:** WHEN the named vitest suites run against the restructured function, THE SYSTEM SHALL pass every test they held before, unedited.
-- **sws-4.2:** WHEN the three pad e2e specs run, THE SYSTEM SHALL pass them unedited.
-- Confirm at merge: each named part is a function in this file that `pollPad` calls; `pollPad`'s
-  signature and the file's exports are as at the base; no other production file changed.
-- DoD: sws-4.1 and sws-4.2 green; `just ci` green; `moved-tests: none`.
-
 ### sws-5 — the launcher takes the pad, and only the window in front does
 
 type: feature · tier: hard · size: M
@@ -286,6 +262,17 @@ after: [sws-4]
   exists, so that page needs no rule for a pad it first sees with a button down.
 - The gate's first reason, in both windows: `document.hasFocus()` is false. The game asks it in the
   desktop shell only.
+- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`, which sws-4 made
+  a dispatch over `letGoAtPhaseChange`, `pollTerminalPad`, `pollPadCell` and `pollGamePad`. Suites
+  that reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts` (it holds
+  the only test that a pad release alone leaves the keyboard the last source),
+  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
+  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
+  `pad-controls`, `pad-menu-flow` and `pad-battle`.
+- Four of its lines have no test that fails without them (sws-4's note): the `capturing` argument of
+  `pressEdges`, the release in the `finally` after a capture began, the `syncStack` after the
+  accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is checked by a
+  test this slice adds, or by reading.
 
 - **sws-5.1:** WHEN the player presses Up or Down on the pad in the launcher, THE SYSTEM SHALL move the focus as the arrow key does there, and WHEN they press Left or Right, or the page leaves the arrow key unhandled, move it to the previous or next shown, enabled control of the page, wrapping at the ends.
 - **sws-5.2:** WHEN the player presses and releases A in the launcher, THE SYSTEM SHALL press the focused button, checkbox or radio once, choose the next option of a focused list, and do nothing on a text field; and WHEN they press and release B, do what Escape does there.
