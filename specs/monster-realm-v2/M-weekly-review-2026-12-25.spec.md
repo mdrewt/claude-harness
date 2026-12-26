@@ -207,11 +207,21 @@ on a zone switch": corrected with the code.
 Kill criterion: **SAFETY** — c.1 (a cross-zone whiteout's results panel is still shown after the
 zone switch, proved by a client test and an e2e).
 
+Build note (wr261225-c): A battle finish and a zone change applied in one client batch emit no
+battleEnd on the DEV event ring: the zone switch re-baselines the battleStart/battleEnd latch
+(resetEmitLatches, client/src/shell/movement.ts resetPredictionState) before stepBattleEmit
+(client/src/shell/session.ts) reads the finished battle. It is so on master too and wr261225-c keeps
+it, as its brief says to keep that latch reset; the usual whiteout arrives in a later batch and is
+not affected. Now that the battle frame survives a zone switch, the spec could say whether that
+latch should survive it as well; client/src/ui/battleEmitModel.ts:94 and
+client/src/net/serverClock.ts:282 describe the zone switch's part in words that fit the reconnect
+only.
+
 ### wr261225-d — the results panel says when the party whited out (pulled)
 type: feature · tier: hard · size: M
 category: gameplay · severity: MED
 Absorbs residuals: R-wr261204-k-NOTE516E09
-touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/tactics/results.ts, client/src/tactics/results.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/src/net/store.ts, client/src/module_bindings/index.ts, client/src/module_bindings/types.ts, server-module/src/schema.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, evals/baselines/table-schemas.json, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/shell/battleFrame.ts, client/src/shell/battleFrame.test.ts, client/src/tactics/results.ts, client/src/tactics/results.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/src/net/store.ts, client/src/ui/battleEmitModel.ts, client/src/net/serverClock.ts, client/src/module_bindings/index.ts, client/src/module_bindings/types.ts, server-module/src/schema.rs, server-module/src/raising.rs, server-module/src/raising_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, evals/baselines/table-schemas.json, docs/DECISIONS.md, ARCHITECTURE.md
 after: [wr261225-c]
 
 Serial: it changes the schema, so it launches with nothing else in flight.
@@ -219,6 +229,16 @@ Serial: it changes the schema, so it launches with nothing else in flight.
 - **wr261225-d.1:** WHEN the server has whited the player out, THE CLIENT SHALL say so on the
   results panel ("You whited out — your party was healed at <place>", en and fr catalogs), and
   SHALL NOT say it after a loss that did not white the player out.
+
+Since `wr261225-c` (monster-realm#1112) a zone switch keeps the battle frame and only `onReconnect`
+resets it, so the results panel is still up, or still waiting for the playback, when the whiteout
+moves the player to another zone. The line is shown there too.
+
+From `-c`'s note n1: the comments at `resetBattleEmit` (`client/src/ui/battleEmitModel.ts`) and
+`forgetWindows` (`client/src/net/serverClock.ts`) fit the reconnect only. Correct both to cover
+the zone switch: comments, no code. The battleStart/battleEnd latch still resets on a zone switch, so
+a finish and a zone change in one client batch leave no battleEnd in the session event ring. That
+stays as it is.
 
 Read at `2c3dc866`: a truthful signal needs a schema change. The server heals in the finishing
 transaction and the trigger is the party's state, not the outcome, so "defeat means whited out" is only a
