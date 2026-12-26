@@ -72,36 +72,6 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-### st-50 — game-core: 21 tests that execute no product function go
-
-type: refactor · tier: routine · size: S
-touches: game-core/src/combat/battle_core_tests.rs, game-core/src/combat/status_tests.rs, game-core/src/monster/battle_redteam_tests.rs, docs/refactors/combat-carried-rules.md
-after: [st-49]
-
-Line 8 of `docs/refactors/combat-carried-rules.md`: a deletion in test files only, made by the
-tester. The 21 tests are the plan's rows marked "Not a check": 5 in
-`battle_core_tests.rs`, 1 in `status_tests.rs`, 15 in `battle_redteam_tests.rs`. Each body was read
-at `ae517c9a`: every one asserts arithmetic on literals, or on a value or helper the test file
-itself defines, so no product change can fail it (`standards/testing-tdd.md`, a check that runs no product code protects nothing).
-With them go the test helpers, constants and imports nothing else reads, and the comment blocks
-that belong to a removed test alone.
-
-Built before line 3 of the plan, which edits the same three files and waits on another slice.
-
-Pins: none. No recipe, eval or mutation exclusion names one of the 21 tests. No survivor is owed; where
-the finding behind a test concerns a carried rule, the plan's row names the test that executes it,
-and the slice confirms that each test so named exists.
-
-The slice deletes line 8 of the plan and its rows for these tests, brings the plan's test counts for
-the three files in line, and takes "8" out of its **Order** paragraph.
-
-- **ST50.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with
-  exactly 21 fewer tests than at the slice's base and no other test missing or renamed.
-- **ST50.2:** WHEN `just lint` runs IT SHALL pass with no `allow` attribute added.
-
-Confirmed in the diff at merge, not by a criterion: only the 21 listed tests are removed, no
-assertion of another test is edited, no production file changes, and the plan's line 8 is gone.
-
 ### st-51 — game-core: the 1v1 swap, recruit and enemy-turn resolvers and their AI go
 
 type: refactor · tier: hard · size: M
@@ -119,6 +89,14 @@ What each line of the plan carries: the private helpers and imports the deletion
 comments that name a removed function (`combat/mod.rs`, `combat/ability.rs`, `combat/ability_tests.rs`,
 `game-core/src/content.rs`, `taming/rules_tests.rs`).
 
+One more test goes, from `st-50`'s note:
+`r08_heal_party_blocked_during_ongoing_battle_but_not_after_flee` (`combat/battle_core_tests.rs`)
+asserts only that `BattleOutcome::Fled` is not `Ongoing`, which
+`battle_outcome_fled_is_not_ongoing` in the same file asserts too and which stays. What its name
+says, `heal_party` refused while a battle is ongoing, is executed by `server-module/src/battle_tests.rs`
+`bn_side_b_of_an_ongoing_pvp_battle_is_blocked_everywhere`. The plan's "Stays" list for the file loses
+the name and its counts follow.
+
 Pins: entry 2 of `.cargo/mutants.toml` is pinned to `ability.rs:170:60`, so the comment edit in
 `ability.rs` keeps the file's line count above that line. The files under `docs/debloat/` and
 `.claude/hooks/quiet/fixtures/` that list the removed tests are recorded output and stay.
@@ -129,9 +107,118 @@ row of `ARCHITECTURE.md` if it names a removed item. Its touches are read again 
 `origin/master` before the launch, since `wr261204-z` lands first.
 
 - **ST51.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the tests the plan lists under line 3 removed and every other assertion unedited.
+  the tests the plan lists under line 3 and the one `r08_` test above removed, and every other
+  assertion unedited.
 - **ST51.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
   `just test`, `just wasm`) IT SHALL pass with none of the four functions defined.
 
 Confirmed in the diff at merge, not by a criterion: the four functions and `combat/ai.rs` are gone,
 no body of a function that stays changes, and the plan's line 3 is gone.
+
+### st-52 — game-core: the four tactics tests hold their expected values as literals
+
+type: refactor · tier: routine · size: S
+touches: game-core/src/tactics/resolve_tests.rs, game-core/src/tactics/queue_tests.rs, game-core/src/tactics/upkeep_tests.rs, docs/refactors/combat-carried-rules.md, docs/refactors/tactics-content.md, ARCHITECTURE.md
+after: []
+
+Line 1 of `docs/refactors/combat-carried-rules.md`: a test change, made by the tester, that removes
+nothing. Four tactics tests take their expected value from a 1v1 function that lines 4 and 5 delete.
+Each gains the literal the plan's section "What the four tactics tests compare against" states, beside
+the 1v1 comparison it keeps, so one commit proves the two equal:
+
+- `the_status_gate_agrees_with_the_carried_resolver_bt2_5` compares the tactics result with its own
+  `want` column as well as with `carried`.
+- `an_applied_status_is_the_carried_m14_status_bt2_5` gains the five-row table of kind and status.
+- `status_blocks_turn_matches_the_carried_pre_turn_rule_bt3_5` gains the count of blocking rolls per
+  status, a count and not a restated comparison.
+- `status_tick_damage_is_the_carried_dot_for_every_max_hp_bt2_7` gains the Poison and Burn amounts at
+  the 13 listed `max_hp` values, the two sums, and `None` for the other three statuses.
+
+A literal that disagrees with the 1v1 function is a finding: the slice parks with it and never
+changes the number to fit.
+
+Pins: none reads these tests as text. The names stay.
+
+The slice deletes line 1 of the plan with the HTML comment that splits the list, and takes "1" out of
+its **Order** paragraph; "What the four tactics tests compare against" stays for lines 4 and 5, reworded
+where it says line 1 is still to come. From `st-50`'s note, `docs/refactors/tactics-content.md` says "lines
+3 to 8" of this plan where line 8 is gone: it says "lines 3 to 7".
+
+- **ST52.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with the
+  same test names as at the slice's base.
+- **ST52.2:** WHEN `just lint` runs IT SHALL pass with no `allow` attribute added.
+
+Confirmed in the diff at merge, not by a criterion: no assertion is removed or edited, only added;
+no production file changes; the PR lists every `cargo mutants` mutant of `status_of`
+(`tactics/resolve.rs`), `status_blocks_turn` (`tactics/queue.rs`) and `status_tick_damage`
+(`tactics/upkeep.rs`) as caught by the changed test with its 1v1 comparison switched off for that
+run; the plan's line 1 is gone.
+
+### st-53 — client tests: the catalog's keys have one owner
+
+type: refactor · tier: routine · size: S
+touches: client/src/ui/i18n/catalog.test.ts, client/src/ui/i18n/resolver.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: []
+
+Line 1 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. A slice that
+adds one string changes the catalog's key count at a dozen sites of `catalog.test.ts`, beside the roster
+that already fixes it. The roster test (its title opens "m24s3/21r-b/21r-b2 CAT-01") becomes the one owner; every other
+assertion of the fact takes the disposition its row states. The slice takes the rows of these two files
+in "Catalog keys", "The accessible-name keys", "Help entries" and "Pins that read source text", and
+the title changes of those sections' owners and of the locale registry's owner.
+
+The plan's counts are those of `485e8bca` (543 keys); at `21dca6dd` the sites say 587. The
+dispositions hold, the numbers do not: each site is found by what it asserts. A count of the same
+fact that a later slice added and no row names takes the disposition of the row like it, listed in
+the PR.
+
+Pins: a merged slice's ledger may select one of these tests by its title. The slice searches the
+ledgers of open slices for a title before it changes one, as the plan's last paragraph says.
+Survivors: each row names its own. For the deleted assertions of protected behaviour (accessibility,
+i18n parity) the tester re-creates the section's defect on a scratch copy and the PR shows the named
+survivor red; someone other than the tester adjudicates.
+
+The slice deletes line 1 of the plan and the rows it took, and brings what is left of the plan in line.
+
+- **ST53.1:** WHEN the two files run (`npx vitest run src/ui/i18n/catalog.test.ts
+  src/ui/i18n/resolver.test.ts` in `client/`) IT SHALL pass with every row of the plan for them applied.
+- **ST53.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
+  recipes of `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted
+assertion has its row and its survivor at the head; no assertion or title in the two files states the
+catalog's total; the plan's line 1 is gone.
+
+### st-54 — client tests: the catalog scan drops its hand lists, and the locale registry has one owner
+
+type: refactor · tier: routine · size: S
+touches: client/src/ui/i18n/catalogParity.test.ts, client/src/ui/i18n/catalogShape.test.ts, docs/refactors/client-shell.md, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: [st-53]
+
+Line 2 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Every slice that
+moves a string's caller edits the lists in `catalogParity.test.ts` that restate what its own scan
+measured. The slice takes the rows of these two files in "Pins that read source text", "The
+accessible-name keys" and "The locale registry". After `st-53`, which edits the same plan file and
+gives the locale registry's owner its title.
+
+One list is replaced before it goes. The list of the files that import the resolver is the only check
+that the walk reaches every directory, so the test whose title opens "m24s7 PARITY-02: fixtures" first gains
+a fixture tree with a file two directories down, run through the same walk, and is watched red on a
+walk that does not descend.
+
+`docs/refactors/client-shell.md`, "Tests and docs that follow the code": the slice rewrites the rows that
+edit these lists, since nothing follows the code there once they are gone.
+
+Pins and survivors: as `st-53`; the defect for the key lists is a scan that resolves no aliased import.
+
+The slice deletes line 2 of the plan and the rows it took.
+
+- **ST54.1:** WHEN the two files run (`npx vitest run src/ui/i18n/catalogParity.test.ts
+  src/ui/i18n/catalogShape.test.ts` in `client/`) IT SHALL pass, and the fixture tree's nested file is
+  found by the walk the scan uses.
+- **ST54.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client
+  recipes of `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; the scans for
+dynamic, undefined and dead keys and the parse of the unions are as at the base; each deleted
+assertion has its row and its survivor at the head; the plan's line 2 is gone.
