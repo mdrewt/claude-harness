@@ -3979,6 +3979,175 @@ PYGATES
 # mark/skip predicates, and the read-only residual sorter.
 "$MEM/mr-budget-calibrate" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-budget-calibrate selftest"; BAD=1; }
 "$MEM/mr-tick-fingerprint" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-tick-fingerprint selftest"; BAD=1; }
+"$MEM/mr-human-writes" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-human-writes selftest"; BAD=1; }
+# The wrapper's gate 1 and its end-of-tick drain, cut out of mr-native-tick.sh and run in a sandbox.
+# A drain that restarted itself on an event already read would be an endless chain of paid ticks.
+/usr/bin/python3 - "$MEM" <<'PYDRAIN' || BAD=1
+import os, subprocess, sys, tempfile, time
+MEM = sys.argv[1]
+src = open(os.path.join(MEM, "mr-native-tick.sh")).read()
+bad = 0
+
+
+def ck(name, got, want):
+    global bad
+    if got != want:
+        bad = 1
+        print("SELFCHECK-FAIL tick-%s: want %r got %r" % (name, want, got))
+
+
+def cut(start, end):
+    a = src.find(start)
+    b = src.find(end, a + 1) if a >= 0 else -1
+    return src[a:b] if b > a else ""
+
+
+gate1 = cut("\n# gate 1: fast-path", "\n# gate 2:")
+archive = cut('\n  mkdir -p "$MEM/pending-events/archive"', '\n  MR_RECORD_WRAPPER=1')
+drain = cut("\n# END-OF-TICK DRAIN", "\nexit 0")
+counter = cut("\nDRAIN_N=", "\n")    # how a drained tick learns how many came before it
+if not (gate1 and archive and drain and counter):
+    print("SELFCHECK-FAIL tick-anchor: gate 1, the archive step or the drain was not found")
+    sys.exit(1)
+with tempfile.TemporaryDirectory(prefix="mr-selfcheck-tick.") as root:
+    n = [0]
+
+    def sandbox():
+        n[0] += 1
+        box = "%s/%d" % (root, n[0])
+        os.makedirs(box + "/mem/pending-events")
+        os.makedirs(box + "/tmp")
+        return box
+
+    def sh(box, body, **env):
+        text = ("set -u\nMEM=%s/mem\nlog(){ echo \"$*\" >> %s/log; }\nCGATE=\nSRC=${SRC:-cron}\nexec 9>%s/flock\n"
+                % (box, box, box)) + body.replace("/tmp/mr_", box + "/tmp/mr_").replace("sleep 5", "true")
+        subprocess.run(["bash", "-c", text], env=dict(os.environ, MR_FORCE="0", **env),
+                       capture_output=True, timeout=60)
+        return open(box + "/log").read() if os.path.exists(box + "/log") else ""
+
+    def put(path, text="x"):
+        with open(path, "w") as f:
+            f.write(text)
+
+    # gate 1: a finished run whose PR a live watcher covers
+    sleeper = subprocess.Popen(["bash", "-c", "exec -a mr-ci-watch sleep 60"])
+    try:
+        time.sleep(0.2)
+
+        def g1(watched=True, dead=False, pending=False, old=False, **env):
+            box = sandbox()
+            put(box + "/mem/.harness-runner.s-a.lock", "{}")
+            put(box + "/tmp/mr_pass_s-a.done")
+            if watched:
+                os.makedirs(box + "/tmp/mr_ciwatch_s-a.lock.d")
+                pidf = box + "/tmp/mr_ciwatch_s-a.lock.d/pid"
+                put(pidf, str(sleeper.pid))
+                if old:
+                    os.utime(pidf, (time.time() - 3700,) * 2)
+            if dead:
+                put(box + "/mem/.harness-runner.s-b.lock", "{}")
+            if pending:
+                put(box + "/mem/pending-events/s-a.done.md")
+            return "STANDDOWN ci-watched: s-a" in sh(box, gate1, **env)
+
+        ck("ci-watched-stands-down", g1(), True)
+        ck("unwatched-goes-on", g1(watched=False), False)
+        ck("old-watch-goes-on", g1(old=True), False)
+        ck("dead-run-goes-on", g1(dead=True), False)
+        ck("pending-event-goes-on", g1(pending=True), False)
+        ck("event-tick-goes-on", g1(SRC="done"), False)
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+
+    def orphan(last):
+        box = sandbox()
+        put(box + "/tmp/mr_pass_s-c.vars.json", "{}")
+        put(box + "/tmp/mr_pass_s-c.log", "ATTEMPT=1\n" + last + "\n")
+        return "ORPHAN-RUN s-c" in sh(box, gate1)
+
+    ck("orphan-live-log", orphan('{"type":"assistant"}'), True)
+    ck("orphan-finished-log", orphan('{"total_cost_usd":1,"type":"result"}'), False)
+
+    # mr-ci-watch: a cancelled push run (100) that a newer one (200) replaced hands its watch over
+    # `joined`: a loud watch asks for the same commit while the first one runs, and exits at once
+    def handover(*flags, newest=200, sha="a" * 40, joined=False):
+        box = sandbox()
+        os.makedirs(box + "/bin")
+        old, new = "a" * 40, "b" * 40
+        put(box + "/bin/gh", """#!/bin/bash
+case "$*" in
+  *"run watch"*) while [ -e %s/hold ]; do sleep 0.05; done;;
+  *"run list"*"-c %s"*) echo 100;;
+  *"run list"*"-c %s"*) echo 200;;
+  *"run list"*"-b master"*) echo "%d %s";;
+  *"run view 100"*headBranch*) echo "master push";;
+  *"run view 100"*conclusion*) echo "completed 1 cancelled";;
+  *"run view 200"*conclusion*) echo "completed 1 success";;
+esac
+""" % (box, old, new, newest, new))
+        os.chmod(box + "/bin/gh", 0o755)
+        watch = open(os.path.join(MEM, "mr-ci-watch")).read().replace("/tmp/mr_", box + "/tmp/mr_")
+        lines = ["MEM=%s/mem" % box if l.startswith("MEM=") else l for l in watch.split("\n")]
+        # the watch that takes over runs in the foreground, so its event is there on return
+        put(box + "/mem/mr-ci-watch", "\n".join(lines).replace('"${NEXT[@]}" >/dev/null 2>&1 &', '"${NEXT[@]}" >/dev/null 2>&1;'))
+        put(box + "/mem/mr-native-tick.sh", "true\n")
+        cmd = ["bash", box + "/mem/mr-ci-watch", "--sha", sha]
+        env = dict(os.environ, PATH=box + "/bin:" + os.environ["PATH"], MR_NO_EVENT_BRIDGE="0")
+        if joined:
+            put(box + "/hold")
+        first = subprocess.Popen(cmd + list(flags), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if joined:
+            pidf = box + "/tmp/mr_ciwatch_sha-%s.lock.d/pid" % sha
+            for _ in range(100):
+                if os.path.exists(pidf) and open(pidf).read().strip():
+                    break
+                time.sleep(0.05)
+            subprocess.run(cmd, env=env, capture_output=True, timeout=30)
+            os.remove(box + "/hold")
+        first.wait(timeout=60)
+        return [(e.split(".")[0][:7], open(box + "/mem/pending-events/" + e).readline().split("state=")[1].split()[0])
+                for e in sorted(os.listdir(box + "/mem/pending-events"))]
+
+    ck("cancelled-hands-over", handover(), [("sha-bbb", "green")])
+    ck("cancelled-hands-over-quiet", handover("--quiet-green"), [])
+    ck("loud-joins-quiet", handover("--quiet-green", sha="b" * 40, joined=True), [("sha-bbb", "green")])
+    ck("loud-joins-quiet-handover", handover("--quiet-green", joined=True), [("sha-bbb", "green")])
+    ck("cancelled-newest-fires", handover("--quiet-green", newest=100), [("sha-aaa", "cancelled")])
+
+    # the drain: rc, which events are there, which the session read, written before or after its start
+    def dr(rc, read, late, n=0, read_at=-60):
+        box = sandbox()
+        pe = box + "/mem/pending-events/"
+        put(box + "/mem/mr-native-tick.sh", '[ -e /proc/self/fd/9 ] && F=held || F=free\n'
+            'echo "TICK src=$MR_EVENT_SRC force=${MR_FORCE:-unset} n=$MR_DRAIN_N flock=$F" >> %s/log\n' % box)
+        now = int(time.time())
+        for name in read:
+            put(pe + name)
+            os.utime(pe + name, (now + read_at, now + read_at))
+        body = counter + "\nRC=%d; RID=r; CONSUMED=\"%s\"; declare -A EVM=()\n" % (rc, "".join(" " + pe + r for r in read))
+        body += "".join('EVM[%s]=$(stat -c %%.Y %s)\n' % (pe + r, pe + r) for r in read)
+        body += "".join("echo new > %s; touch -d @%d %s\n" % (pe + x, now, pe + x) for x in late)
+        out = sh(box, body + (archive if rc == 0 else "") + drain, MR_DRAIN_N=str(n))
+        for _ in range(30):
+            if "DRAIN" not in out or "TICK" in out:
+                break
+            time.sleep(0.1)
+            out = open(box + "/log").read()
+        if "DRAIN-CAPPED" in out:
+            return "capped", sorted(x for x in os.listdir(pe) if x != "archive")
+        return [l for l in out.splitlines() if l.startswith("TICK")], sorted(x for x in os.listdir(pe) if x != "archive")
+
+    ck("drain-late-event", dr(0, ["a.done.md"], ["b.ci.md"]), (["TICK src=ci force=unset n=1 flock=free"], ["b.ci.md"]))
+    ck("drain-counts-up", dr(0, ["a.done.md"], ["b.ci.md"], n=1), (["TICK src=ci force=unset n=2 flock=free"], ["b.ci.md"]))
+    ck("drain-nothing-late", dr(0, ["a.done.md"], []), ([], []))
+    ck("drain-rewritten-event", dr(0, ["a.ci.md"], ["a.ci.md"]), (["TICK src=ci force=unset n=1 flock=free"], ["a.ci.md"]))
+    ck("drain-capped", dr(0, ["a.done.md"], ["b.ci.md"], n=2), ("capped", ["b.ci.md"]))
+    ck("drain-future-mtime-read", dr(0, ["a.done.md"], [], read_at=9999), ([], []))
+    ck("drain-failed-session", dr(1, ["a.done.md"], ["b.ci.md"]), ([], ["a.done.md", "b.ci.md"]))
+sys.exit(bad)
+PYDRAIN
 "$MEM/mr-residual-history" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-residual-history selftest"; BAD=1; }
 "$MEM/mr-weekly-rates" --selftest >/dev/null 2>&1 || { echo "SELFCHECK-FAIL mr-weekly-rates selftest"; BAD=1; }
 /usr/bin/python3 - "$MEM" <<'PYPHASE' || BAD=1

@@ -345,6 +345,15 @@ Decisions and evidence: the harness `docs/DECISIONS.md` (five entries dated 2026
   Event, manual, reset and forced ticks never skip. Accepted blind spot: a mid-window credit restore
   with nothing running is seen at most one tick later. Delete `$MEM/.noop-tick` to force the next
   cron tick to run a session; set `NOOP_MAX_AGE_S=0` in the tick to turn skipping off.
+- **Waiting on CI.** When every finished run's PR has a live `mr-ci-watch` under an hour old, nothing else is pending
+  and no run died, a cron tick logs `STANDDOWN ci-watched: <slices>` and spends nothing; the
+  watcher's event starts the next session.
+- **Events that arrive during a tick.** The arriving tick finds the flock held and leaves its event
+  in `pending-events/`. When the session ends well, the wrapper logs `DRAIN rid=… src=… events: …`
+  and starts one new tick for events the session did not read; after two such ticks in a row it logs
+  `DRAIN-CAPPED` and leaves them for cron. A failed session drains nothing.
+- **Human probe.** `mr-human-writes` drops files a merge wrote (tracked and equal to the repo's
+  `origin/<default branch>`) from gate 3's recent-writes list; every other path still trips it.
 - **Calibration.** `mr-budget-calibrate` (report; `--check`; `--apply [--unclamped]`). The tick
   logs `BUDGET-CALIBRATE-OK|DRIFT` weekly (`.calibrate-last`) and on DRIFT files one
   `DECISION(budget-calibration-<week>)` issue (a failed filing leaves the marker, so the next tick

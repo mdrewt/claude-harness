@@ -2,8 +2,10 @@
 # mr-ci-watch <pr-number> <slice> — zero-token CI watcher. Launch DETACHED: setsid bash mr-ci-watch PR SLICE & disown
 #   or: mr-ci-watch --run <run-id> — same, for one workflow run (a rerun of a master push run or a PR run).
 #   or: mr-ci-watch --sha <commit> [--quiet-green] — same, for the CI push run of that master commit (after a merge).
+#      A cancelled run fires nothing when a newer CI run exists for its branch: that run is watched instead.
 #      --quiet-green: a passing run fires nothing (a slice is already launched on that tree); red, cancelled and
 #      inconclusive still fire, and that pending event is what gets a tick past the wrapper's live-chain standdown.
+#      A second watch on the same commit exits at once; if it was not quiet, the running one now reports green too.
 #   Run/sha events carry attempt=<n> (1 = never rerun; an attempt-1 red after a rerun request means the rerun
 #   did not requeue) and sha=<the run's head commit> so the tick can match it against origin/master.
 # Distinguishes checks-concluded vs gh-error (retry<=3 backoff -> INCONCLUSIVE). Fires a tick via pending-event.
@@ -24,9 +26,10 @@ esac
 [ -f "$MEM/.native-supervisor-disabled" ] && exit 0
 [ "${MR_NO_EVENT_BRIDGE:-0}" = "1" ] && exit 0
 LOCKD="/tmp/mr_ciwatch_$S.lock.d"
-mkdir "$LOCKD" 2>/dev/null || { OP=$(cat "$LOCKD/pid" 2>/dev/null); [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null && grep -q mr-ci-watch "/proc/$OP/cmdline" 2>/dev/null && exit 0; rm -rf "$LOCKD"; mkdir "$LOCKD" || exit 0; }
+mkdir "$LOCKD" 2>/dev/null || { OP=$(cat "$LOCKD/pid" 2>/dev/null); [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null && grep -q mr-ci-watch "/proc/$OP/cmdline" 2>/dev/null && { [ "$QUIET" = 1 ] || touch "$LOCKD/loud" 2>/dev/null; } && exit 0; rm -rf "$LOCKD"; mkdir "$LOCKD" || exit 0; }
 echo $$ > "$LOCKD/pid"
 trap 'rm -rf "$LOCKD"' EXIT
+quiet(){ [ "$QUIET" = 1 ] && [ ! -e "$LOCKD/loud" ]; }
 fire(){ # $1=state $2=detail (may be multi-line)
   EV="$MEM/pending-events/$S.ci.md"
   { echo "EVENT src=ci slice=$S $REF state=$1 at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; printf '%s\n' "$2"; } > "$EV"
@@ -51,6 +54,18 @@ $(timeout 45 gh run view "$RID" -R mdrewt/monster-realm --log-failed 2>/dev/null
 }
 run_state(){ # prints: <status> <attempt> <conclusion>
   timeout 30 gh run view "$RUN" -R mdrewt/monster-realm --json status,conclusion,attempt -q '"\(.status) \(.attempt) \(.conclusion)"' 2>/dev/null; }
+superseded(){ # a newer CI run exists for the same branch and event; sets NEXT to the watch it
+  # needs, which the caller starts: whoever pushed it may not have (an operator merge). A push run is
+  # watched by commit, whose lock makes this a no-op when the merge that made it is already watched.
+  local BR EV NEW HEAD
+  read -r BR EV <<<"$(timeout 30 gh run view "$RUN" -R mdrewt/monster-realm --json headBranch,event -q '"\(.headBranch) \(.event)"' 2>/dev/null)"
+  [ -n "$BR" ] && [ -n "$EV" ] || return 1
+  read -r NEW HEAD <<<"$(timeout 30 gh run list -R mdrewt/monster-realm --workflow CI -b "$BR" -e "$EV" -L1 --json databaseId,headSha -q '.[0]|"\(.databaseId) \(.headSha)"' 2>/dev/null)"
+  case "$NEW" in ''|*[!0-9]*) return 1;; esac
+  [ "$NEW" -gt "$RUN" ] || return 1
+  if [ "$EV" = push ]; then NEXT=(--sha "$HEAD"); quiet && NEXT+=(--quiet-green); else NEXT=(--run "$NEW"); fi
+  return 0
+}
 if [ -n "$SHA" ]; then
   # GitHub creates the push run a few seconds after the merge; the newest master run before then belongs to an older commit.
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -69,8 +84,8 @@ if [ -n "$RUN" ]; then
     read -r ST ATT CONC <<<"$(run_state)"
     REF="run=$RUN attempt=${ATT:-?} sha=$HSHA"
     case "$ST $CONC" in
-      "completed success") [ "$QUIET" = 1 ] || fire green "run $RUN passed"; exit 0;;
-      "completed cancelled") fire cancelled "run $RUN was cancelled"; exit 0;;
+      "completed success") quiet || fire green "run $RUN passed"; exit 0;;
+      "completed cancelled") superseded && { setsid /bin/bash "$MEM/mr-ci-watch" "${NEXT[@]}" >/dev/null 2>&1 & exit 0; }; fire cancelled "run $RUN was cancelled"; exit 0;;
       completed*) fire red "run $RUN concluded ${CONC:-unknown} (watch rc=$RC)
 --- failed step log tail (run $RUN) ---
 $(timeout 45 gh run view "$RUN" -R mdrewt/monster-realm --log-failed 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | tail -n 60 | head -c 4000)"; exit 0;;
