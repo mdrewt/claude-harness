@@ -70,8 +70,9 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   nothing first), then `test-pins.md`. Three or more plans listing extractions ask no further
   ranking question while this order holds. The plans written by `st-58` to `st-60` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
-  structure pass of 2026-12-26); a row of theirs that restructures a function or changes an
-  interface is sectioned as an extraction is, one of the next three a tick sections.
+  structure pass of 2026-12-26); every row of theirs, whatever its kind (a restructure, an
+  interface or ownership change, a `type: docs` row), is sectioned as an extraction is, one of
+  the next three a tick sections, and its slice deletes its plan line.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for lines 4 to 7 of `combat-carried-rules.md`:
   - Whoever sections line 4 or 6 gives the slice these comments in test code, which describe the 1v1
     flow as live: the "FINDING 7" banner of `taming/rules_tests.rs`, and the M7b-5, R-04 and R-09
@@ -115,10 +116,12 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
     asserts it; an edited assertion, an added or widened module mock, or a test deleted without
     its named survivor.
   - Each plan reads the earlier plans' decisions and says where it follows them and where it
-    differs. A plan whose choice needs no slice lists none and says why; the doc-only PR that
-    deletes `st-60`'s section retires it, before it deletes this bullet.
-  - A `structure:` note on a function one of these sections names is declined with that section
-    named while it is open.
+    differs. A plan whose choice needs no slice lists none and says why. Once `st-60` is built
+    the supervisor deletes each such plan file in a game doc-only PR, correcting any line that
+    cites it, and the harness PR that deletes `st-60`'s section and this bullet names that PR.
+  - A `structure:` note on a function that a section's first criterion (ST58.1, ST59.1, ST60.1)
+    has its plan rule on, or that the section lists under "Left alone", is declined with that
+    section named while it is open.
 
 ## Slices
 
@@ -145,9 +148,11 @@ after: []
   need no connection (`net/worldTicket.ts`, `net/protocolCheck.ts`), and the credential's choice
   is pure too (past its two anonymous returns, `resolveCredential` returns what
   `decideConnectCredential` or `decideShellCredential` decides). The place where those facts
-  meet has no test of its own, and `client/vite.config.ts` leaves the file out of coverage. The
-  refactors that have worked in `connect` since (st-40 and st-43, on `wireTables`) left the gate
-  as it was.
+  meet has no module of its own and no test that runs without a connection: its tests drive it
+  through `connect()` over mocked bindings (`connection.test.ts`,
+  `connection.runtime.test.ts`), and `client/vite.config.ts` leaves the file out of coverage.
+  The refactors that have worked in `connect` since (st-40 and st-43, on `wireTables`) left the
+  gate as it was.
 - Commits to replay: rb-176 (`5095cebd`, a world with no check), acs-7 (`5616a510`, the
   account-required outcome) and lpw-24 (`b1fde336`, the world's gate).
 - Remedies to score.
@@ -193,20 +198,25 @@ type: design · tier: hard · size: M
 touches: docs/refactors/desktop-bridge.md, docs/DECISIONS.md
 after: [st-58]
 
-- The family. A function a page may call in the shell is written by hand once per layer, and
-  only the reader ties the layers together: its type in `desktop/launcher/src/bridge.ts`, its
-  channel in `desktop/electron/src/channels.ts`, its line in `launcherPreload.ts` or
-  `gamePreload.ts`, its checks in `bridgeHandlers.ts`, and its construction and its
-  `ipcMain.handle` line in `main` of `desktop/electron/src/main.ts`. A game-page verb also has
-  `ShellHost` and `VERBS` in `client/src/platform/shellHost.ts`.
+- The family. A function a page may call in the shell is written by hand once per layer: its
+  type in `desktop/launcher/src/bridge.ts`, its channel in `desktop/electron/src/channels.ts`,
+  its line in `launcherPreload.ts` or `gamePreload.ts`, its checks in `bridgeHandlers.ts`, and
+  its construction and its `ipcMain.handle` line in `main` of `desktop/electron/src/main.ts`.
+  A game-page verb also has `ShellHost` and `VERBS` in `client/src/platform/shellHost.ts`. The
+  compiler checks each preload's object against its bridge type, an optional member aside
+  (both replay verbs are optional). No type and no unit test checks that a channel has a
+  registration (the e2e spec that calls the verb does, as each replay verb has one), and
+  nothing checks that `ShellHost` lists what `ShellBridge` does: there only the reader ties the
+  layers together.
 - `main` is where a verb is hardest to find. It is the shell's composition root, and most shell
   slices since lpw-11 wrote it have added to it. It sets the Chromium switches, starts Steam and
-  the account session, declares the schemes privileged, builds each handler from a literal of
-  its dependencies (the worlds one holds the delete dialog and the removal sequence), wires
-  three app events, registers every channel behind `fromGame` or `fromLauncher`, and once the
-  app is ready serves the schemes, hardens the default session and opens the first window. A
-  verb's construction and its registration sit in two separate runs of that body. No unit test
-  reaches `main`; the specs under `desktop/e2e/` that start the app do.
+  the account session, declares the schemes privileged, builds the worlds handler from a
+  literal of its dependencies (it holds the delete dialog and the removal sequence), wires
+  three app events (the quit one reads that handler), builds the other handlers, registers
+  every channel behind `fromGame` or `fromLauncher`, and once the app is ready serves the
+  schemes, hardens the default session and opens the first window. A verb's construction and
+  its registration sit in two separate runs of that body. No unit test reaches `main`; the
+  specs under `desktop/e2e/` that start the app do.
 - What lands there: a shell feature a page calls is a verb. lpw-13, lpw-14, lpw-16, acs-12 and
   rb-176 each went through the chain, and sws-6, sws-7 and sws-8 are specced to add verbs. The
   plan reads the chain as those three left it, or names the ones still open.
@@ -218,11 +228,17 @@ after: [st-58]
   built, are not a boundary.
 - Commits to replay: rb-176 (`5095cebd`, the game page's `worldTicket`) and lpw-16 (`ea2db501`,
   the launcher's `worlds.telemetry`). The plan also sketches the keyboard verb of sws-7 and
-  sws-8 (`showKeyboard`) while it is unbuilt.
+  sws-8 (`showKeyboard`) while it is unbuilt. The three slices' contracts are in the harness's
+  `specs/monster-realm-v2/M21b-3-steamworks-shell.spec.md`, and as specced none has the built
+  verbs' shape: sws-6's `overlayOpen` is answered in the preload from the state the shell last
+  told the window and has no handler, sws-7's check is in a new `steamKeyboard.ts`, and sws-8's
+  launcher verb is answered by sws-7's handler. The plan says where its choice needs one of
+  those contracts changed.
 - Remedies to score.
-  - (a) The smallest: no code. The bridge row of `desktop-shells.md` §2, which names only the
-    two `shell-core` checks today, lists per page the places a verb is written (a `type: docs`
-    row).
+  - (a) The smallest: no code. The bridge row of `desktop-shells.md` §2, which today names
+    `bridge.ts` and the checks behind `openExternal` and `saveFile`, lists per page the places
+    a verb is written (a `type: docs` row). sws-6 is already told to add the missing verbs to
+    that document's list of the game page's bridge.
   - (b) A restructure of `main` into an outline of named parts, one of them per page that builds
     that page's handlers and registers their channels, so a verb's two lines are adjacent. The
     `ipcMain.handle` lines stay statements. st-48 lifted named parts out of `serve` in
@@ -265,10 +281,11 @@ after: [st-59]
   it by input.
 - Screens. `ScreenAdapter` gives a screen one input method, so each sub-list, confirm, page or
   shortcut a slice adds is another arm or case inside `onButton` (a row that opens none is a
-  case in `act` or `commandOf`), with a block in `settle`, a paint field and a layout row
-  beside it. `monstersScreen.onButton` (`client/src/ui/screens/monstersScreen.ts`) is a switch
-  over the phase; one slice (`b95fc62f`) added the food list, the Evolve list and its confirm
-  to it. `socialScreen.onButton` is the same shape written as an if-chain over the phase.
+  case in `act` or `commandOf`), with a block in that screen's `settle`, a paint field and a
+  layout row beside it. `monstersScreen.onButton` (`client/src/ui/screens/monstersScreen.ts`) is
+  a switch over the phase; one slice (`b95fc62f`) added the food list, the Evolve list and its
+  confirm to it. `socialScreen.onButton` is the same shape written as an if-chain over the
+  phase.
 - The tactical shell, `TacticsBattle` in `client/src/tactics/tacticsBattle.ts`. `#move`, `#back`
   and `#activate` are total switches over the mode, and `#chooseRow` over the menu level.
   `#pointToInner`, `#confirmAim` and the revalidation inside `#frame` are if-chains over the
@@ -296,9 +313,13 @@ after: [st-59]
     casts: `SCREEN_ADAPTERS` holds adapters typed over `unknown`, and `ACCEL_PATHS` holds data.
   - (d) A sub-list or a prompt as a pure model with its own state and step under
     `client/src/ui/`, as `sheetStep` in `ui/actionSheetModel.ts` is for the world's action
-    sheet. The Yes/No prompt written out in `monstersScreen`, `shopScreen`, `socialScreen` and
-    `tradeSessionScreen` would share its Up/Down rule. The copies differ in their default answer
-    and in what another button returns, and those stay with each screen. Row D17 of
+    sheet. The Yes/No prompt written out in `monstersScreen`, `shopScreen`, `socialScreen`,
+    `tradeSessionScreen` and `healScreen` would share its Up/Down rule: a fresh press flips the
+    answer and a held arrow does not. The copies differ in their default answer and in what
+    another button returns, and those stay with each screen. `controlsScreen`'s Reset all
+    confirm steps through `navStep` with no check for a repeat, so a held arrow moves its
+    answer, and the tactical menu's `clear` and `forfeit` levels are menu rows, which a held
+    arrow walks. Row D17 of
     `docs/refactors/client-platform.md` declined a shared helper for each screen's Start, Select
     and B because a helper returns a result each caller still branches on: (d) is scored
     against that.
@@ -308,31 +329,34 @@ after: [st-59]
 - Fixed. A Monsters sub-list, its confirm or Summary as a sheet root, an overlay or a frame of
   its own is ruled out by the decision "The Monsters action sheet is one corner-anchored
   ContextSheet; Summary is a page in the frame", and a per-panel Social frame by "Context stack
-  ownership"; the plan offers no frame per phase elsewhere either. `settle` and `withShown`
-  return the object they were given when nothing changed, and `settle` keeps the phase object
-  when the phase did not change: after a batch the host repaints only on a different state
-  object, and both `onButton`s compare the phase by identity to drop a press aimed at a phase
-  that is gone. `#atomic` leaves the in-flight keys out on purpose, and `#compute` saves only
-  what `#reconcile` writes.
+  ownership"; the plan offers no frame per phase elsewhere either. In `monstersScreen` and
+  `socialScreen`, `settle` returns the object it was given when nothing changed (as Monsters'
+  `withShown` does) and keeps the phase object when the phase did not change: after a batch
+  the host repaints only on a different state object, and both `onButton`s compare the phase
+  by identity to drop a press aimed at a phase that is gone. `#atomic` leaves the in-flight
+  keys out on purpose, and `#compute` saves what `#reconcile` writes and the `#vm` it sets
+  itself.
 - The plan decides: whether the screens and the tactical shell take the same answer; for each
-  arm, the test that asserts its outcome, or that none does; which of `settle`'s blocks depend
-  on the ones before them; whether `#chooseRoot`'s key becomes the row's id type so that its
-  switch can be total, which changes `MenuRowVM` and is an interface change; whether running
-  `#menuRows` once a frame, where menu mode runs it twice, changes anything a caller can
-  observe (no test counts its calls); where the hint for a screen's own button lives, which
-  ts-6b-5 put in `ScreenHost.monstersQuickMove` and `ui/hintBarModel.ts`; whether its answer
-  covers `helpScreen.onButton` (`ui/screens/helpScreen.ts`) and `controlsScreen.onButton`
-  (`ui/screens/optionsScreen.ts`), the same shape in small. A copy of the prompt that answers a
-  held arrow unlike the others, and `#atomic` restoring `#clearHoldable` but not `#hint` though
-  `#commit` writes both, are reported as findings and never fixed in a reshape.
+  arm, the test that asserts its outcome, or that none does; which blocks of each of those two
+  `settle`s depend on the ones before them; whether `#chooseRoot`'s key becomes the row's id
+  type so that its switch can be total, which changes `MenuRowVM` and is an interface change;
+  whether running `#menuRows` once a frame, where menu mode runs it twice, changes anything a
+  caller can observe (no test counts its calls); where the hint for a screen's own button lives,
+  which ts-6b-5 put in `ScreenHost.monstersQuickMove` and `ui/hintBarModel.ts`; whether its
+  answer covers `helpScreen.onButton` (`ui/screens/helpScreen.ts`) and `controlsScreen.onButton`
+  (`ui/screens/optionsScreen.ts`), the same shape in small. `controlsScreen`'s confirm moving on
+  a held arrow, and `#atomic` restoring `#clearHoldable` but not `#hint` though `#commit` writes
+  both, are reported as findings and never fixed in a reshape.
 - Left alone: the `onButton` of `shopScreen`, `tradeSessionScreen`, `bagScreen`,
   `journalScreen`, `dialogueScreen` and `healScreen` (one or two slices each, for one feature;
-  (d) would touch only a Yes/No prompt in them); `act`, `moveOf`, `commandOf` and `questionOf`
+  (d) would touch only the Yes/No prompt of `shopScreen`, `tradeSessionScreen` and
+  `healScreen`); `act`, `moveOf`, `commandOf` and `questionOf`
   (already the one place for what a row does); `worldButton` (an ordered chain where the order
-  is the behaviour); `battleScreen.onButton` (a total switch of one-return arms);
+  is the behaviour); `battleScreen.onButton` (a total switch over the button, with no branch on
+  state);
   `DeployPanel.applyBattleOp` (two modes behind one `if`, a total switch for each); each
   screen's `viewModel` and `paint` (mappings at the screen's own boundary).
 
-- **ST60.1:** WHEN the design is recorded, THE SYSTEM SHALL state in `docs/refactors/client-screens.md`, for each `onButton` and each method of `TacticsBattle` this section names, and for `settle`, what it holds and either the row that reshapes it or the reason it is left alone; for each remedy this section lists, a `judge`'s scores on the header's four questions and the sketches the header and this section ask for; its answer to each item under "The plan decides"; and the slices still to make in order, or that none is, each with its kind, tier and symbols, a restructure with the shape it leaves, and a slice that changes owners or the module map with what it leaves.
+- **ST60.1:** WHEN the design is recorded, THE SYSTEM SHALL state in `docs/refactors/client-screens.md`, for each `onButton` and each method of `TacticsBattle` this section names, and for the `settle` of `monstersScreen` and of `socialScreen`, what it holds and either the row that reshapes it or the reason it is left alone; for each remedy this section lists, a `judge`'s scores on the header's four questions and the sketches the header and this section ask for; its answer to each item under "The plan decides"; and the slices still to make in order, or that none is, each with its kind, tier and symbols, a restructure with the shape it leaves, and a slice that changes owners or the module map with what it leaves.
 - **ST60.2:** WHEN the design is recorded, THE SYSTEM SHALL record the choice in `docs/DECISIONS.md` with what it rules out, naming each recorded decision the choice amends.
 - DoD: ST60.1 and ST60.2, checked by reading the plan against the code; `just ci` green.
