@@ -94,67 +94,11 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next three are lines 4 to 6 of `docs/refactors/combat-carried-rules.md`, measured at `75a345a2`:
-the plan's test rows match the test files name for name (169 tests in the five files), and no test it
-keeps, or gives to a later line, calls a function an earlier line removes. Each is a deletion of whole
-items with whole tests. Nothing outside `game-core` calls any of them, and neither does a test or a
-bench outside `game-core/src`.
-
-### st-61 — game-core: the 1v1 turn driver goes
-
-type: refactor · tier: hard · size: M
-touches: game-core/src/combat/resolve.rs, game-core/src/combat/types.rs, game-core/src/combat/pvp.rs, game-core/src/combat/status.rs, game-core/src/combat/mod.rs, game-core/src/lib.rs, game-core/src/combat/ability.rs, game-core/src/combat/weather.rs, game-core/src/combat/damage.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/combat/battle_0hp_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/ability_tests.rs, game-core/src/combat/status_tests.rs, game-core/src/tactics/resolve_tests.rs, game-core/src/taming/rules_tests.rs, client-wasm/src/tactics_tests.rs, .claude/skills/game-core-testing/SKILL.md, .claude/skills/spacetimedb-reducer/SKILL.md, .claude/agents/desync-guard.md, ARCHITECTURE.md, docs/refactors/combat-carried-rules.md
-after: []
-
-Line 4 of the plan. `resolve_full_turn`, `resolve_turn` and `advance_turn` go and `combat/resolve.rs`
-is deleted; `TurnChoice`, `TurnVariance`, `PvpAction::into_turn_choice`,
-`StatusVariance::from_ctx_random` and `BattleSide::has_conscious_member` go. 81 tests go with them:
-14 in `battle_core_tests.rs`, 4 in `battle_0hp_tests.rs`, 4 in `weather_tests.rs`, 2 in
-`ability_tests.rs`, 27 in `status_tests.rs`, and inline 17 in `resolve.rs`, 7 in `status.rs`, 4 in
-`types.rs`, 2 in `pvp.rs`. With them go the private helpers, test helpers and imports nothing else
-reads, `mod resolve` and the names in the two `pub use` lists. `StatusVariance` itself and
-`tick_status` stay until line 7. `PvpAction` is stored and stays as it is.
-
-The tester removes the 1v1 comparison from two tests of `tactics/resolve_tests.rs`:
-`the_status_gate_agrees_with_the_carried_resolver_bt2_5` and
-`an_applied_status_is_the_carried_m14_status_bt2_5` lose every assertion that reads `carried_status`,
-and that helper and `carried_status_for` go. Their literal expectations (the `want` column and the
-five-row table) stay as they are, and the tests keep their names.
-
-Text the deletion makes false, or that describes the 1v1 flow as live, is corrected in the slice:
-- the docs in `combat/mod.rs`, `ability.rs`, `weather.rs`, `damage.rs`, `status.rs` and `types.rs` that
-  name a removed item;
-- the "FINDING 7" banner of `taming/rules_tests.rs`, and the M7b-5, M7b-8, R-04 and R-09 banners of
-  `battle_core_tests.rs`; the message (not the comparison) of `m7b_8_turnvariance_…`, which asks for
-  a `TurnVariance` constructor;
-- the "1v1 `TurnVariance` lore" comment of `client-wasm/src/tactics_tests.rs`;
-- `ARCHITECTURE.md`: the `combat` row, and the sentence on pre-rolled values that names `TurnVariance`;
-- the two skills and `desync-guard.md`, which give `TurnVariance::from_ctx_random` as the example of
-  mapping a seed to rolls. The example becomes what the tactical engine does (`draw_rolls` in
-  `tactics/resolve.rs`), and the code sample in `game-core-testing` calls something that
-  exists.
-
-The plan also lists two entries of `docs/DECISIONS.md` for this line. At `75a345a2` neither names
-`TurnVariance`, so nothing is due there.
-
-Pins: entry 2 of `.cargo/mutants.toml` is keyed to `ability.rs:170:60`, so the doc edit at the top of
-`ability.rs` replaces its lines one for one. `game-core/src/content.rs` reads `combat/ability.rs` and
-`combat/types.rs` as text for a ban on `serde(skip)`; both files and that test stay. Recorded output
-(`docs/debloat/`, `.claude/hooks/quiet/fixtures/`, `CHANGELOG.md`) stays. Survivors: the plan's
-section "The tests" names them, and someone other than the builder confirms each.
-
-The slice deletes line 4 of the plan and the rows that carry its number, brings the plan's test
-counts in line, and takes line 4 out of its **Order** paragraph.
-
-- **ST61.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the 81 tests the plan gives to line 4 removed, none added or renamed, and no assertion edited
-  except the `carried_status` comparisons of the two tests named above.
-- **ST61.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
-  `just test`, `just wasm`) IT SHALL pass with none of the removed items defined and no `allow`
-  attribute added.
-
-Confirmed in the diff at merge, not by a criterion: the eight items and `combat/resolve.rs` are gone,
-no body of a function that stays changes, no stored type changes, and the plan's line 4 is gone.
+The next two are lines 5 and 6 of `docs/refactors/combat-carried-rules.md`, measured at `75a345a2`
+(line 4, `st-61`, is built: monster-realm#1146): the plan's test rows match the test files name for
+name, and no test it keeps, or gives to a later line, calls a function an earlier line removes. Each is
+a deletion of whole items with whole tests. Nothing outside `game-core` calls any of them, and neither
+does a test or a bench outside `game-core/src`.
 
 ### st-62 — game-core: the 1v1 pre-turn and post-turn status effects go
 
@@ -185,8 +129,11 @@ Pins: none. No recipe, eval or mutation exclusion names either function. Survivo
 section "The tests".
 
 The slice deletes line 5 of the plan and the rows that carry its number, with the plan's test counts
-and **Order** paragraph in line. The table under "What the four tactics tests compare against" has
-no row left after this slice, so that section goes too.
+and **Order** paragraph in line. The table under "What the two tactics tests compare against" has
+no row left after this slice, so that section goes too, and so does the sentence of rule 2 that counts
+those tests. It also takes out what the plan still says of two items the game no longer has: the row
+`PvpAction` and its name in rule 5, and `pvp_deadline_forfeit_side` (its row, and its name in the row
+of `SideId`). `pvp.rs` itself needs no edit.
 
 - **ST62.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
   the 14 tests the plan gives to line 5 removed, none added or renamed, and no assertion edited
@@ -226,6 +173,12 @@ and `status.rs`; the doc of `status_token_key` in `content.rs` (`StatusKind::mat
 `world.rs` that gives `SwapError` as its pattern; the `combat` row of `ARCHITECTURE.md`; and the entry
 "Reject, don't clamp" of `docs/DECISIONS.md` if it still gives `set_active` or `SwapError` as an example.
 
+The tester adds one test, ST63.3: the tests that held `active_monster` at a non-zero index drove the
+turn driver and went with line 4 (R-st-61-NOTEEBD5B3, LOW). Its one reader outside `game-core`,
+`write_back_battle_results`, takes the loser's species from it. In `battle_core_tests.rs` the tester
+also corrects the comments and assertion messages that still describe the 1v1 turn flow (they name
+`submit_attack` or `ctx.random()`); no comparison changes.
+
 Pins: entry 2 of `.cargo/mutants.toml` (its comment and its `exclude_re` row) goes with
 `apply_entry_ability`; the other entries keep their numbers and text, and the opening line's "entries
 1-17" stays true of those left. The ban on `serde(skip)` in `content.rs` reads `ability.rs` and
@@ -235,10 +188,14 @@ The slice deletes line 6 of the plan and the rows that carry its number, and bri
 and **Order** paragraph in line. Line 7 stays, so the plan file does.
 
 - **ST63.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the 55 tests the plan gives to line 6 removed, none added or renamed, and no assertion edited.
+  the 55 tests the plan gives to line 6 removed, none renamed, none added but the one of ST63.3, and
+  no assertion edited.
 - **ST63.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
   `just test`, `just wasm`) IT SHALL pass with none of the removed items defined and no `allow`
   attribute added.
+- **ST63.3:** WHEN `BattleSide::active_monster` is read on a two-member side whose `active` is 1 THE
+  function SHALL return the second member (one inline test in `combat/types.rs`, seen red on a body that
+  returns the first member for every index in range).
 
 Confirmed in the diff at merge, not by a criterion: every item named above and
 `combat/battle_0hp_tests.rs` are gone, no body of a function that stays changes, no stored type
