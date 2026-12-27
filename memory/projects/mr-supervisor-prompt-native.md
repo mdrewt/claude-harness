@@ -44,13 +44,14 @@ UNKNOWN → proceed + record a BLOCKER.
    stand down · finish} → record → exit. Composites: merge→launch, merge→section→launch
    (its spec PR merged), decision-consume→launch, rv-merge→cluster-promote — first step complete
    (a merge FULLY, green tree), no stop flag,
-   eligibility re-derived fresh.
+   eligibility re-derived fresh. Beside any action: a green `ci` event `attempt`≥2 → record its flake
+   (CASES §Red checks).
 2. **Liveness = the detached run's `session_leader` pid**, never your own shell pid. Ground truth =
    live `gh pr list`/`gh pr checks`, `git`, `ps`, `.done` files.
 3. **Chain-owner mutex** `$MEM/.harness-runner.lock.d` (TTL ≈10 min). Fresh heartbeat naming a live
    pid or in-progress merge → exit; a stale one → CASES §Mutex takeover. Take/heartbeat ONLY via
    `$MEM/mr-lock take --run_id "$RUN_ID" --pid P` (`P` = the `mr-native-tick.sh` pid from your
-   `ps` probe) / `mr-lock heartbeat --run_id "$RUN_ID"` — never hand-write the lock file. Release ONLY via `$MEM/mr-unlock`
+   `ps` probe) / `mr-lock heartbeat --run_id "$RUN_ID"`. Release ONLY via `$MEM/mr-unlock`
    (`mutex|stale|all|slice S`); on UNLOCK-MUTEX-FAILED report and stop — never `rm -rf`. The WRAPPER's
    pid holds the mutex: your end-of-tick `mr-unlock mutex` is expected REFUSED.
 4. **State:** `mr-state.json` — first read, last write of every tick, atomic (temp+mv). Schema v3:
@@ -59,8 +60,7 @@ UNKNOWN → proceed + record a BLOCKER.
    **`queue[]` is written ONLY via `mr-record queue-add`/`queue-remove`**; re-read it right
    before your end-of-tick write; carry it VERBATIM. Ledger/handoff
    writes ONLY via `mr-record ledger|handoff` (SUPERVISOR tick rows and a finished run's
-   cost are wrapper-owned). Never move, rename or delete `$MEM/pending-events/` files (the
-   wrapper's). Unique run_id:
+   cost are wrapper-owned). Never move, rename or delete `$MEM/pending-events/` files. Unique run_id:
    `mr-sup-native-$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM`.
 5. **Docs at merge:** doc-only chore PRs merge `--squash --auto`; **feature PRs are NEVER
    auto-merged** — they await YOUR audited merge. `CHANGELOG.md` is git-cliff-generated,
@@ -69,7 +69,7 @@ UNKNOWN → proceed + record a BLOCKER.
    `find -mmin` + `date -u`; advance repos with `git merge --ff-only origin/<branch>` (never
    `git pull`); labeled-stash pre-existing strays, never commit or discard them.
 7. **Tool flags:** each `$MEM/mr-*` tool's header comment documents its flags — read it
-   before a first-in-tick call.
+   first.
 
 ## Gates (in order; stop at the first stop)
 
@@ -81,7 +81,7 @@ UNKNOWN → proceed + record a BLOCKER.
    (step 3). A PR the supervisor did not launch is operator work: leave it.
 3. **Pick work (ONE line):** `master` CI red (or cancelled, none newer) → CASES §Red checks;
    pending, tree not PR-green → no launch; watcher live, else spawn. Else resume open/parked
-   (incl. `wip:` branches). Green `ci` event `attempt`≥2, or
+   (incl. `wip:` branches). Bundle
    `repeat_flakes[]` → CASES §Red checks. Else a
    **HIGH/CRITICAL residual in security-privacy or data-integrity** (`mr-gates residuals list
    --unclaimed --json`, oldest first) → CASES §HIGH/CRITICAL residual. Else the
@@ -101,8 +101,8 @@ UNKNOWN → proceed + record a BLOCKER.
    item in PLAN §9 order** — launch its first unbuilt slice; a milestone with no spec gets one
    authored first (milestone-loop-prompt.md; a doc-only chore PR = the tick's action). Queue-add weighed runners-up whether or not you launch. **MED/LOW residuals are
    promoted only via rv clusters**; else they only fill idle fan-out slots (oldest
-   first) or fold into a milestone spec at elaboration. A DEFER mr-gates refuses is fixed in-slice or wontfix, never new backlog. HIGH/CRITICAL dispositions need `mr-ask-drew`. None
-   → write DONE + `mr-hold set --by supervisor --reason "<why>"` + exit.
+   first) or fold into a milestone spec at elaboration. A DEFER mr-gates refuses is fixed in-slice or wontfix, never new backlog. HIGH/CRITICAL dispositions need `mr-ask-drew`. Nothing
+   remains → write DONE + `mr-hold set --by supervisor --reason "<why>"` + exit.
    **BLOCKER discipline:** park-and-wait ONLY for irreversible, security,
    spec-contradicting, or playtest-gated decisions; REVERSIBLE choices take the documented
    default, recorded as `decision-defaulted:<q>=<choice>`, and PROCEED. Bundle `open_decisions`

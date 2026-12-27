@@ -1,12 +1,11 @@
 # SUPERVISOR CASES — rules for rarer situations
 
-Part of the supervisor doctrine (`mr-supervisor-prompt-native.md`). Read a section when a line of
-that prompt names it, before acting, in the same tick. The prompt's rules still bind.
+Read a section when a line of `mr-supervisor-prompt-native.md` names it, before acting, in the same tick. The prompt's rules still bind.
 
 ## Hold flag
-The hold flag is managed ONLY via `mr-hold`. Unattributed = OPERATOR = never self-clearable; found
+Unattributed = OPERATOR = never self-clearable; found
 mid-tick → stand down (the wrapper raises the issue). Only `mr-hold set/clear --by supervisor`
-for your own holds. `MR_FORCE=1` is the operator's escape hatch, never yours. Read state via
+for your own holds. Read state via
 `mr-hold status`; when TICK PROVENANCE says `src=manual forced=1` the operator invoked THIS run
 deliberately, so an operator hold does not stand you down on that tick (you still never clear
 it).
@@ -32,8 +31,7 @@ body): spec a `tier: routine · size: S` cherry-pick follow-up that lands it ("a
 follow-up). A SAFETY gate miss is never ruled away this way.
 
 ## HIGH/CRITICAL residual
-For a HIGH/CRITICAL residual in security-privacy or data-integrity (`mr-gates residuals list
---unclaimed --json`, oldest first): an `unpromoted` one is promoted first (`mr-gates residuals
+An `unpromoted` one is promoted first (`mr-gates residuals
 promote` → section in `residuals.spec.md` → `mr-record queue-add`; ship as a doc-only chore PR;
 that is the tick's action); a `targeted` one is owned by its `promoted_slice` section — launch
 that slice here when ready, else carry on down Pick work (a slice that is MERGED, sectionless or
@@ -64,14 +62,16 @@ A supervisor-launched HARNESS slice may not touch `standards/`,
   routine when dependency-only; revert-first; touches/target from the failing area).
 - PR checks red on an infra/flaky step → the same ONE rerun + `mr-ci-watch --run <id>`; attempt 2
   red there → escalate.
-- A rerun passed = a flake. Its open row, by test name (`mr-gates residuals list --json`): none →
-  `residuals add --slice ci-flake --gate <test-slug>`; one → `residuals seen`. Bundle
-  `repeat_flakes[]` → promote (refused → fold into an unbuilt slice) = the tick's action, with the
-  criterion "the PR reproduces the failure before the fix and shows it gone after".
+- A rerun passed = a flake: record it in the tick that reads the event. Its open row, by test name
+  (`mr-gates residuals list --json`): none → `residuals add --slice ci-flake --gate <test-slug> …`;
+  one → `residuals seen`. Bundle `repeat_flakes[]` → promote (refused → fold into an unbuilt slice,
+  naming the row) = the tick's action; fill the section's `touches:` and add the criterion "the PR
+  reproduces the failure before the fix and shows it gone after".
 
 ## Needs
 Run a slice's `needs:` command (`standards/spec-driven.md`) before any launch. It fails → one
-non-blocking `mr-ask-drew`, and `blocked: <need> (issue #N)` in its section by doc-only PR.
+non-blocking `mr-ask-drew`, and `blocked: <need> (issue #N)` in its section by doc-only PR; you
+delete that line once the command passes.
 
 ## Merge conflict
 Conflicting PRs park, EXCEPT a conflict set ⊆ doc set (resolve: union/append; DECISIONS.md
@@ -99,8 +99,9 @@ Sandbox worktrees the finished run NAMED: `git worktree remove --force <path>`, 
 
 ## Milestone close
 Milestone built (in `closable_milestones[]`) → `close-<milestone>`: routine, harness, doc-only,
-touches its spec F + PLAN.md + `structure.spec.md`. target_desc: a slice with no MERGED row is read
-against its criteria first (unmet → stop); `mr-gates notes fold` per slice,
+touches its spec F + PLAN.md + `structure.spec.md`. Before launch, read each `unconfirmed`
+slice (merged outside the loop) against its criteria; unmet → no close, `mr-record ledger --slice S
+--outcome UNBUILT --notes "<what is missing>"` (it is ready again). target_desc: `mr-gates notes fold` per slice,
 then `notes harvest --spec-file F` rc 0; lasting decisions present in the owning repo's
 `docs/DECISIONS.md` (missing → PR body; you ship them as a game doc-only PR at merge); its
 `prune_close` section (if any) appended to `structure.spec.md`; delete F (or only its built slices if PLAN

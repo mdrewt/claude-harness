@@ -14,8 +14,8 @@ No gate log in a project without that step: run its `just ci`. Mutation
 evidence is the log's mutation run, where the project has one, and the
 red-team's mutant table (`wrong implementation | file:line | killed/surviving/untried |
 killing test or gap`): each surviving or untried row killed by a test since, or
-adjudicated; do not re-run its killed rows, unless the row's
-file or killing test changed since.
+adjudicated; do not re-run its killed rows, unless the brief names the row's
+file or killing test as changed since.
 Confirm green honestly: no test weakened or quarantined to pass, no gate
 bypassed. Give a clear PASS/FAIL verdict with the failing gate(s) and evidence.
 You do not fix code — you gate it.
