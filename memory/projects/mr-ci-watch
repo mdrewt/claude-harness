@@ -5,6 +5,7 @@
 #      A cancelled run fires nothing when a newer CI run exists for its branch: that run is watched instead.
 #      --quiet-green: a passing run fires nothing (a slice is already launched on that tree); red, cancelled and
 #      inconclusive still fire, and that pending event is what gets a tick past the wrapper's live-chain standdown.
+#      A second watch on the same commit exits at once; if it was not quiet, the running one now reports green too.
 #   Run/sha events carry attempt=<n> (1 = never rerun; an attempt-1 red after a rerun request means the rerun
 #   did not requeue) and sha=<the run's head commit> so the tick can match it against origin/master.
 # Distinguishes checks-concluded vs gh-error (retry<=3 backoff -> INCONCLUSIVE). Fires a tick via pending-event.
@@ -25,9 +26,10 @@ esac
 [ -f "$MEM/.native-supervisor-disabled" ] && exit 0
 [ "${MR_NO_EVENT_BRIDGE:-0}" = "1" ] && exit 0
 LOCKD="/tmp/mr_ciwatch_$S.lock.d"
-mkdir "$LOCKD" 2>/dev/null || { OP=$(cat "$LOCKD/pid" 2>/dev/null); [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null && grep -q mr-ci-watch "/proc/$OP/cmdline" 2>/dev/null && exit 0; rm -rf "$LOCKD"; mkdir "$LOCKD" || exit 0; }
+mkdir "$LOCKD" 2>/dev/null || { OP=$(cat "$LOCKD/pid" 2>/dev/null); [ -n "$OP" ] && kill -0 "$OP" 2>/dev/null && grep -q mr-ci-watch "/proc/$OP/cmdline" 2>/dev/null && { [ "$QUIET" = 1 ] || touch "$LOCKD/loud" 2>/dev/null; } && exit 0; rm -rf "$LOCKD"; mkdir "$LOCKD" || exit 0; }
 echo $$ > "$LOCKD/pid"
 trap 'rm -rf "$LOCKD"' EXIT
+quiet(){ [ "$QUIET" = 1 ] && [ ! -e "$LOCKD/loud" ]; }
 fire(){ # $1=state $2=detail (may be multi-line)
   EV="$MEM/pending-events/$S.ci.md"
   { echo "EVENT src=ci slice=$S $REF state=$1 at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; printf '%s\n' "$2"; } > "$EV"
@@ -61,7 +63,7 @@ superseded(){ # a newer CI run exists for the same branch and event; sets NEXT t
   read -r NEW HEAD <<<"$(timeout 30 gh run list -R mdrewt/monster-realm --workflow CI -b "$BR" -e "$EV" -L1 --json databaseId,headSha -q '.[0]|"\(.databaseId) \(.headSha)"' 2>/dev/null)"
   case "$NEW" in ''|*[!0-9]*) return 1;; esac
   [ "$NEW" -gt "$RUN" ] || return 1
-  if [ "$EV" = push ]; then NEXT=(--sha "$HEAD"); [ "$QUIET" = 1 ] && NEXT+=(--quiet-green); else NEXT=(--run "$NEW"); fi
+  if [ "$EV" = push ]; then NEXT=(--sha "$HEAD"); quiet && NEXT+=(--quiet-green); else NEXT=(--run "$NEW"); fi
   return 0
 }
 if [ -n "$SHA" ]; then
@@ -82,7 +84,7 @@ if [ -n "$RUN" ]; then
     read -r ST ATT CONC <<<"$(run_state)"
     REF="run=$RUN attempt=${ATT:-?} sha=$HSHA"
     case "$ST $CONC" in
-      "completed success") [ "$QUIET" = 1 ] || fire green "run $RUN passed"; exit 0;;
+      "completed success") quiet || fire green "run $RUN passed"; exit 0;;
       "completed cancelled") superseded && { setsid /bin/bash "$MEM/mr-ci-watch" "${NEXT[@]}" >/dev/null 2>&1 & exit 0; }; fire cancelled "run $RUN was cancelled"; exit 0;;
       completed*) fire red "run $RUN concluded ${CONC:-unknown} (watch rc=$RC)
 --- failed step log tail (run $RUN) ---
