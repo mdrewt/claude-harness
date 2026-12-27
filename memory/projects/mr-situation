@@ -69,6 +69,24 @@ try:
     open(os.path.join(corpus, "residuals.spec.md"), "w").write(
         "R-h-1 in the preamble owns nothing\n\n### rb-9 — x\n\nresidual: R-c-1\n\n### rb-8 — SUPERSEDED\n\nresidual: R-h-1\n\n"
         "### rb-7 — retired\n\nblocked: wontfix — replaced\nresidual: R-h-1\n")
+    # Built = a MERGED row, or a merge subject for a slice the loop has no open business on.
+    json_rows = [("s-row", "MERGED"), ("s-park", "PARKED"), ("s-fin", "FINISHED(EXIT=0)"), ("s-late", "FINISHED(EXIT=0)")]
+    open(os.path.join(mem, "monster-realm-usage-ledger.jsonl"), "w").write("".join(
+        json.dumps({"slice": s, "outcome": o, "ts": "2099-10-01T00:00:00Z" if s == "s-late" else "2020-10-01T00:00:00Z"}) + "\n" for s, o in json_rows))
+    game = os.path.join(root, "projects", "monster-realm"); os.makedirs(game)
+    git = lambda *a: subprocess.run(["git", "-C", game, "-c", "user.email=t@t", "-c", "user.name=t"] + list(a), check=True, capture_output=True)
+    git("init", "-q")
+    for sub in ("feat(x): s-git — done (#1)", "feat(x): s-park — half (#2)", "fix: s-fin — done (#3)", "docs(specs): s-talk merged — x",
+                "feat: s-late — a part (#4)", "feat: s-back — done (#5)", "revert: s-back — undone (#6)", "feat: s-busy — done (#7)"):
+        git("commit", "-q", "--allow-empty", "-m", sub)
+    git("update-ref", "refs/remotes/origin/master", "HEAD")
+    sec = lambda s, line="": "### %s — t\n%s\n" % (s, line)
+    for name, body in (("M-done", sec("s-row") + sec("s-git") + sec("s-fin") + sec("s-dead", "blocked: wontfix — replaced")),
+                       ("M-open", sec("s-row") + sec("s-park")), ("M-talk", sec("s-row") + sec("s-talk")),
+                       ("M-late", sec("s-late")), ("M-back", sec("s-back")), ("M-busy", sec("s-busy")),
+                       ("M-dead", sec("s-gone", "blocked: wontfix — replaced"))):
+        open(os.path.join(corpus, name + ".spec.md"), "w").write("# x\n\n## Slices\n\n" + body)
+    open(os.path.join(mem, ".harness-runner.s-busy.lock"), "w").write('{"slice": "s-busy"}')
     rr = os.path.join(mem, "residual-reviews")
     json.dump({"verdicts": {}, "clusters": [
         {"id": 1, "title": "pending one", "rows": ["R-a-1", "R-a-2"], "severity": "MED", "proposed_slice_tier": "routine", "rationale": "r"},
@@ -115,6 +133,10 @@ try:
     rc, so = run("--fresh")
     try: b = json.loads(so)
     except ValueError: b = {}; check(False, "bundle-json", so[:300])
+    check([(m["milestone"], m["slices"]) for m in b.get("closable_milestones") or []] == [("M-done", 3)],
+          "closable-counts-git-merges-and-skips-wontfix", b.get("closable_milestones"))
+    check(sorted(x["slice"] for x in b.get("ready_slices") or [] if isinstance(x, dict)) == ["s-back", "s-late", "s-park", "s-talk"],
+          "ready-leaves-out-git-merges", b.get("ready_slices"))
     rv = b.get("residual_review") or {}
     pc = rv.get("pending_clusters")
     check(isinstance(pc, list) and [c.get("cluster") for c in pc] == ["rv-20261201t0000z#1", "rv-20261202t0000z#1",
@@ -152,7 +174,7 @@ try:
           and rv.get("pending_clusters_more") == 5, "cap-shape", json.dumps(rv)[:400])
 finally:
     shutil.rmtree(root, ignore_errors=True)
-print("SITUATION-SELFTEST-FAIL %d" % len(fails) if fails else "SITUATION-SELFTEST-OK 11")
+print("SITUATION-SELFTEST-FAIL %d" % len(fails) if fails else "SITUATION-SELFTEST-OK 13")
 sys.exit(1 if fails else 0)
 PYSELF
     exit $? ;;
@@ -471,8 +493,11 @@ def prune_close():
 out["prune_close"]=safe(prune_close,[])
 CORPUS=os.path.join(os.path.dirname(os.path.dirname(MEM)),"specs","monster-realm-v2")
 def ledger_slices():
-    """(slice -> ts of its latest MERGED row, slice -> outcome of its latest row): MERGED rows are
-    what "built" means for both lists below."""
+    """(slice -> ts of its latest merge, slice -> outcome of its latest row): a slice in the first
+    is "built" for both lists below. A merge is a MERGED row, or, for a slice the loop holds no
+    open business on (no row, or a latest row FINISHED before the merge), a `<type>(<scope>): <slice> — …` subject on
+    the game's origin/master that is not its revert: slices merged outside the loop get no row (2026-12-27: eleven of one
+    milestone, which could therefore never read as closable)."""
     merged,last={},{}
     for l in open(os.path.join(MEM,"monster-realm-usage-ledger.jsonl"),errors="replace"):
         try: d=json.loads(l)
@@ -481,6 +506,16 @@ def ledger_slices():
         o=str(d.get("outcome") or ""); t=str(d.get("ts") or "")
         if o.upper().startswith("MERGED"): merged[d["slice"]]=max(merged.get(d["slice"],""),t)
         if t>=last.get(d["slice"],("",))[0]: last[d["slice"]]=(t,o)
+    try:
+        log=subprocess.run(["git","-C",os.path.join(os.path.dirname(os.path.dirname(MEM)),"projects","monster-realm"),
+                            "log","origin/master","--format=%ct %s"],capture_output=True,text=True,timeout=20).stdout
+    except Exception: log=""
+    newest={}    # git log is newest first: only a slice's latest subject counts
+    for ct,typ,sl in re.findall(r"(?m)^(\d+) ([a-z]+)(?:\([^)\n]*\))?!?: ([\w.-]+) — ",log): newest.setdefault(sl,(ct,typ))
+    for sl,(ct,typ) in newest.items():
+        at=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(int(ct)))
+        if sl in merged or typ=="revert": continue
+        if sl not in last or (last[sl][1].upper().startswith("FINISHED") and last[sl][0]<at): merged[sl]=at
     return merged,{k:v[1] for k,v in last.items()}
 def spec_slices(text):
     """(ids in file order, fence-unclosed?) of the `### <id> — ` headings under `## Slices`,
@@ -493,39 +528,46 @@ def spec_slices(text):
         m=re.match(r"^###\s+(\S+)\s+—\s",line) if inside else None
         if m and m.group(1) not in ids: ids.append(m.group(1))
     return ids,fenced
-# A milestone spec still in the corpus whose every slice has a MERGED ledger row is built and waits
-# for its close slice (oldest last merge first); a spec with no slices section is never listed
-# (nothing proves it built).
-def closable_milestones():
-    merged=ledger_slices()[0]
-    entries=[]
-    for name in sorted(os.listdir(CORPUS)):
-        p=os.path.join(CORPUS,name)
-        if not name.endswith(".spec.md") or name in ("structure.spec.md","residuals.spec.md") or not os.path.isfile(p): continue
-        ids,fenced=spec_slices(open(p,errors="replace").read(4<<20))
-        if ids and not fenced and set(ids)<=set(merged):
-            entries.append({"milestone":name[:-len(".spec.md")],"spec":p,"slices":len(ids),
-                            "last_merged":max(merged[i] for i in ids)})
-    return sorted(entries,key=lambda e:e["last_merged"])    # oldest first
-out["closable_milestones"]=safe(closable_milestones,[])
-# The unbuilt slices a launch could take: no MERGED row, no run lock (live or awaiting reconcile),
-# no open `slice/<id>` PR, no `blocked:` line in its section, not `— SUPERSEDED` in its heading,
-# and every `after:` slice MERGED. Spec-name then file order, which is NOT priority; `last` is the
-# slice's latest ledger outcome (a PARKED one is a resume, not a fresh launch). A HINT for the
-# Pick-work and fan-out rules, which still decide. Section and `after:` grammar are mr-gates' own
-# (`section_of`, `AFTER_LINE`), loaded from the file beside this one; milestone- or PLAN-level
-# blocks are not read here. structure.spec.md slices are listed too; its own share rule picks them.
-def ready_slices():
+# A milestone spec still in the corpus whose every slice is merged (ledger_slices) or will never be
+# built (`blocked: wontfix`, SUPERSEDED), at least one merged and none with a run lock or an open PR, waits for its close slice (oldest last
+# merge first); a spec with no slices section is never listed (nothing proves it built).
+def busy_slices():    # a run lock (live or awaiting reconcile) or an open `slice/<id>` PR
+    prs=out.get("open_prs")
+    return {l.get("slice") for l in out.get("locks",[]) if isinstance(l,dict)}|{
+        str(p.get("headRefName",""))[len("slice/"):] for p in (prs if isinstance(prs,list) else [])
+        if isinstance(p,dict) and str(p.get("headRefName","")).startswith("slice/")}
+def gates_lib():
     import importlib.machinery, importlib.util, sys
     sys.dont_write_bytecode=True    # mr-gates has no .py name; a cached .pyc would litter MEM
     loader=importlib.machinery.SourceFileLoader("mr_gates_lib",os.path.join(MEM,"mr-gates"))
     spec=importlib.util.spec_from_loader("mr_gates_lib",loader)
     mrg=importlib.util.module_from_spec(spec); loader.exec_module(mrg)
+    return mrg
+def closable_milestones():
+    merged=ledger_slices()[0]; mrg=gates_lib(); busy=busy_slices()
+    entries=[]
+    for name in sorted(os.listdir(CORPUS)):
+        p=os.path.join(CORPUS,name)
+        if not name.endswith(".spec.md") or name in ("structure.spec.md","residuals.spec.md") or not os.path.isfile(p): continue
+        text=open(p,errors="replace").read(4<<20)
+        ids,fenced=spec_slices(text)
+        ids=[i for i in ids if i in merged or not mrg._section_is_dead(mrg.section_of(text,i) or "")]
+        if ids and not fenced and set(ids)<=set(merged) and not set(ids)&busy:
+            entries.append({"milestone":name[:-len(".spec.md")],"spec":p,"slices":len(ids),
+                            "last_merged":max(merged[i] for i in ids)})
+    return sorted(entries,key=lambda e:e["last_merged"])    # oldest first
+out["closable_milestones"]=safe(closable_milestones,[])
+# The unbuilt slices a launch could take: not merged (ledger_slices), no run lock (live or awaiting reconcile),
+# no open `slice/<id>` PR, no `blocked:` line in its section, not `— SUPERSEDED` in its heading,
+# and every `after:` slice merged. Spec-name then file order, which is NOT priority; `last` is the
+# slice's latest ledger outcome (a PARKED one is a resume, not a fresh launch). A HINT for the
+# Pick-work and fan-out rules, which still decide. Section and `after:` grammar are mr-gates' own
+# (`section_of`, `AFTER_LINE`), loaded from the file beside this one; milestone- or PLAN-level
+# blocks are not read here. structure.spec.md slices are listed too; its own share rule picks them.
+def ready_slices():
+    mrg=gates_lib()
     merged,last=ledger_slices()
-    running={l.get("slice") for l in out.get("locks",[]) if isinstance(l,dict)}
-    prs=out.get("open_prs")
-    running|={str(p.get("headRefName",""))[len("slice/"):] for p in (prs if isinstance(prs,list) else [])
-              if isinstance(p,dict) and str(p.get("headRefName","")).startswith("slice/")}
+    running=busy_slices()
     entries=[]
     for name in sorted(os.listdir(CORPUS)):
         p=os.path.join(CORPUS,name)
@@ -560,11 +602,7 @@ def residual_review():
         if sl.startswith("rv-"): last_rv=max(last_rv or "",str(d.get("ts","")))
     since=last_rv or str(cfg["since"])
     n=len({sl for ts,sl in rows if ts>since and sl!="SUPERVISOR" and not sl.startswith(("rv-","close-","ci-fix-"))})
-    import importlib.machinery, importlib.util, sys
-    sys.dont_write_bytecode=True
-    loader=importlib.machinery.SourceFileLoader("mr_gates_lib",os.path.join(MEM,"mr-gates"))
-    spec=importlib.util.spec_from_loader("mr_gates_lib",loader)
-    mrg=importlib.util.module_from_spec(spec); loader.exec_module(mrg)
+    mrg=gates_lib()
     open_ids={r.get("id") for r in mrg.open_residuals(mrg.residual_rows(MEM+"/mr-residuals.jsonl"))}
     reviewed=set()
     for vp in glob.glob(MEM+"/residual-reviews/*.verdicts.json"):

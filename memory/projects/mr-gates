@@ -16,12 +16,15 @@ __doc__ = """mr-gates — the per-slice ACCEPTANCE LEDGER and the residual sink 
     mr-gates render    --slice S --format pr|park|handoff   # pr|park list mr-touches widens
     mr-gates reseed    --slice S --reason TEXT        # supervisor-only; clears SEED-DRIFT
     mr-gates residuals list [--unclaimed] [--json]      # oldest first; age is a label only
+                                  # --json: {"open": [row, …], "alarms": [text, …]}
                             | add --slice S --gate G --title T --target X --reason R
                                   [--category C --severity V]
                                   # refusals, told apart by the leader after `ERROR: `:
                                   # TARGET-MISSING (exit 3; no `### X` section on disk: write
                                   # it, re-run) | BAD-TAG (exit 2; fix --category/--severity,
                                   # re-run) | OUT-OF-BOUNDS (exit 2; policy)
+                            | seen --id R --reason T    # the same defect again: adds a sighting to
+                                  # the open row (never a second row) and prints the count
                             | promote --id R [--category C --severity V] [--spec-file F]
                             | close --slice S [--pr N]   # also deletes its residuals.spec.md section
                             | disposition --id R --as wontfix|fixed --reason T [--pr N] [--operator-issue N]
@@ -579,13 +582,19 @@ def expect_matches(expect, output):
 
 
 def expect_line(expect, output):
-    """The deciding line — the one EXPECT actually matched. Used for the normalized
-    substring comparison in verify (a byte-compare of whole output punishes real test runners
-    for timings and ordering, and rewards static greps)."""
+    """The deciding line — the one EXPECT actually matched — or, for an EXPECT that spans lines,
+    the text it matched, on one line. Used for the normalized substring comparison in verify (a
+    byte-compare of whole output punishes real test runners for timings and ordering, and rewards
+    static greps). None exactly when `expect_matches` is not true of the whole output."""
     for ln in (output or "").split("\n"):
         if expect_matches(expect, ln):
             return _norm(ln)
-    return None
+    if not expect_matches(expect, output or ""):
+        return None
+    rx = re.match(r"^/(.+)/([a-z]*)$", expect)
+    if not rx:
+        return _norm(expect)
+    return _norm(re.search(rx.group(1), output, re.M | (re.I if "i" in rx.group(2) else 0)).group(0))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2003,6 +2012,20 @@ def cmd_residuals(a, sub):
             if not opens:
                 print("  (no open residuals)")
         return 0
+    if sub == "seen":
+        rid = a.get("id")
+        if not rid or not (a.get("reason") or "").strip():
+            return die("seen requires --id and --reason (where it was seen: run, PR or commit)")
+        r = fold_residuals(rows).get(rid)
+        if not r:
+            return die("no residual %r" % rid)
+        if r.get("status") in ("closed", "dispositioned"):
+            return die("%s is %s: a defect seen again after that is a new row (`residuals add`), "
+                       "its reason naming %s" % (rid, r["status"], rid))
+        sightings = (r.get("sightings") or []) + [{"at": utc_now(), "where": a["reason"].strip()}]
+        residual_append(dict(r, sightings=sightings), path)
+        print("RESIDUAL-SEEN %s sightings=%d (the filing included)" % (rid, len(sightings) + 1))
+        return 0
     if sub == "promote":
         rid = a.get("id")
         if not rid:
@@ -2569,7 +2592,7 @@ def main(argv):
     if sub == "residuals":
         if not rest or rest[0].startswith("--"):
             return die("residuals needs a subcommand "
-                       "(list|add|promote|close|disposition|sweep|policy)")
+                       "(list|add|seen|promote|close|disposition|sweep|policy)")
         rsub, rest = rest[0], rest[1:]
     if sub == "notes":
         if not rest or rest[0].startswith("--"):
@@ -2608,6 +2631,10 @@ def _st_stable(c):
     a = _stable("Summary [ 0.004s] 1 test run: 1 passed, 9 skipped")
     c.eq("stable-timing", a, _stable("Summary [ 0.015s] 1 test run: 1 passed, 9 skipped"))
     c.eq("stable-clock", _stable("Start at 00:55:44 | Duration 1.69s"), _stable("Start at 01:09:54 | Duration 1.61s"))
+    out = "x\n tests  5 passed\n files 2\ndone"
+    c.eq("expect-line-spans-lines", "5 passed files 2", expect_line(r"/\d+ passed\s+files \d/", out))
+    c.eq("expect-line-one-line", "tests 5 passed", expect_line("5 passed", out))
+    c.eq("expect-line-no-match", None, expect_line(r"/6 passed\s+files/", out))
     c.ok("stable-counts-differ", a != _stable("Summary [ 0.004s] 1 test run: 0 passed, 9 skipped"))
 
 
@@ -3106,6 +3133,17 @@ def selftest():
                [x for x in json.loads(buf.getvalue())["alarms"]
                 if x.startswith(("residual-stale", "residual-unpromoted"))])
         chk.eq("K5-policy-single-source", POLICY, json.loads(json.dumps(POLICY)))
+
+        # K8: a repeat sighting is a count on the open row; a closed row takes none.
+        with contextlib.redirect_stdout(_io.StringIO()), contextlib.redirect_stderr(_io.StringIO()):
+            for where in ("run 1", "run 2"):
+                cmd_residuals({"_residuals": lr, "id": "R-old-E1", "reason": where}, "seen")
+            residual_append({"id": "R-new-E1", "status": "closed"}, lr)
+            shut = cmd_residuals({"_residuals": lr, "id": "R-new-E1", "reason": "run 3"}, "seen")
+        opens = open_residuals(residual_rows(lr))
+        chk.eq("K8-seen-counts", [("R-old-E1", ["run 1", "run 2"])],
+               [(r["id"], [x["where"] for x in r["sightings"]]) for r in opens])
+        chk.ok("K8-seen-closed-refused", shut != 0)
 
         # --- V. cmd_verify verdicts (end to end, capturing the emitted JSON) ---------------
 
