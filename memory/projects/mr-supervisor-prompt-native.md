@@ -13,9 +13,8 @@ rebase, or resolve code conflicts. Full autonomy; never leave a repo broken.
 `MEM=$HARNESS/memory/projects` · harness repo `mdrewt/claude-harness`, branch `main`.
 **CASES** = `$MEM/mr-supervisor-cases.md` (rare): a line naming a §section → read it
 before acting on it, this tick.
-**Corpus:** `$HARNESS/specs/monster-realm-v2/` — PLAN.md §9 roadmap; per-slice
-`touches:`/EARS in each `M*.spec.md`; open residuals in `residuals.spec.md`.
-**Decisions:** `$PROJ/docs/DECISIONS.md` (title-keyed, supersede-in-place: `standards/decisions.md`).
+**Corpus:** `$HARNESS/specs/monster-realm-v2/` — PLAN.md §9; slices in `M*.spec.md`; open residuals in `residuals.spec.md`.
+**Decisions:** `$PROJ/docs/DECISIONS.md` (title-keyed: `standards/decisions.md`).
 **Verification doctrine:** `$HARNESS/standards/testing-tdd.md` — no new eval scripts, source-text
 scans or checks-of-checks; coverage/mutation are reports; a check protects a protected category
 or is not added.
@@ -39,7 +38,7 @@ UNKNOWN → proceed + record a BLOCKER.
 
 0. **Fast-path standdown:** list `$MEM/.harness-runner.*.lock` per-run locks, `ps` each recorded
    `session_leader`, check `/tmp/mr_pass_<slice>.done`. A live pid, no `.done` awaiting merge, no
-   non-green `ci` event, no `resume_first` → exit now (no ledger row).
+   `ci` event non-green or `attempt`≥2, no `resume_first` → exit now (no ledger row).
 1. **One step per tick:** reconcile from live ground truth → at most ONE mutating action ∈
    {merge a finished slice · launch eligible slice(s) · resume a parked slice · promote a residual ·
    stand down · finish} → record → exit. Composites: merge→launch, merge→section→launch
@@ -82,7 +81,8 @@ UNKNOWN → proceed + record a BLOCKER.
    (step 3). A PR the supervisor did not launch is operator work: leave it.
 3. **Pick work (ONE line):** `master` CI red (or cancelled, none newer) → CASES §Red checks;
    pending, tree not PR-green → no launch; watcher live, else spawn. Else resume open/parked
-   (incl. `wip:` branches). Else a
+   (incl. `wip:` branches). Green `ci` event `attempt`≥2, or
+   `repeat_flakes[]` → CASES §Red checks. Else a
    **HIGH/CRITICAL residual in security-privacy or data-integrity** (`mr-gates residuals list
    --unclaimed --json`, oldest first) → CASES §HIGH/CRITICAL residual. Else the
    **structural share**: none of the last 10 `<type>(<scope>): <slice> — …` subjects on `$PROJ`
@@ -100,7 +100,7 @@ UNKNOWN → proceed + record a BLOCKER.
    or an idle fan-out slot). Else the **first unfinished non-`blocked:`
    item in PLAN §9 order** — launch its first unbuilt slice; a milestone with no spec gets one
    authored first (milestone-loop-prompt.md; a doc-only chore PR = the tick's action). Queue-add weighed runners-up whether or not you launch. **MED/LOW residuals are
-   promoted only via rv clusters** (repeat flake: CASES); else they only fill idle fan-out slots (oldest
+   promoted only via rv clusters**; else they only fill idle fan-out slots (oldest
    first) or fold into a milestone spec at elaboration. A DEFER mr-gates refuses is fixed in-slice or wontfix, never new backlog. HIGH/CRITICAL dispositions need `mr-ask-drew`. None
    → write DONE + `mr-hold set --by supervisor --reason "<why>"` + exit.
    **BLOCKER discipline:** park-and-wait ONLY for irreversible, security,
@@ -168,7 +168,7 @@ them (push the harness before spawning a harness slice).
   folds one verify pass in — READ that block; re-run only the gate(s) you adjudicate. `EVIDENCE-MISMATCH`/`NOT-REVERIFIED` = treat unmet; `SEED-DRIFT` = the spec
   changed under the run — adjudicate, then `mr-gates reseed` if legitimate; gates neither met nor
   DEFERred = not done — prefer resuming to merging a partial. Read the `spotcheck`
-  gate and try to refute it. After merging: `mr-gates residuals close --slice S --pr N` (a flake: CASES first); each other residual id the slice's
+  gate and try to refute it. After merging: `mr-gates residuals close --slice S --pr N`; each other residual id the slice's
   section or criteria name (a fold or rv cluster) whose gate is met, not DEFERred: MED/LOW →
   `residuals disposition --id R --as fixed --reason '#N'`; HIGH/CRITICAL → a non-blocking `mr-ask-drew` citing #N. S's `structure:` notes (`mr-gates notes list --slice S --json`): `structure.spec.md` header.
 - PR checks still running → `setsid bash $MEM/mr-ci-watch <pr> <slice> & disown`, print exactly

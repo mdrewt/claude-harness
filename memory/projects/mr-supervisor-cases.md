@@ -60,18 +60,18 @@ A supervisor-launched HARNESS slice may not touch `standards/`,
 ## Red checks
 - `master` CI red (or cancelled, none newer) → attempt 1 on a PR-green tree (`headSha` differs from
   `pull/<n>/head`, n from the squash subject, in nothing but `*.md`: `git diff --name-only`): ONE
-  `gh run rerun <id> --failed` + `mr-ci-watch --run <id>` (passes → a flake, below); else launch a `ci-fix-<utc>` rooted run (hard;
+  `gh run rerun <id> --failed` + `mr-ci-watch --run <id>` (passes → a flake); else launch a `ci-fix-<utc>` rooted run (hard;
   routine when dependency-only; revert-first; touches/target from the failing area).
-- PR checks red on an infra/flaky step → the same ONE rerun; attempt 2
+- PR checks red on an infra/flaky step → the same ONE rerun + `mr-ci-watch --run <id>`; attempt 2
   red there → escalate.
-- A flake → its open row, by test name (`mr-gates residuals list --json`): none → `residuals add`, the
-  test in the title; one → `residuals seen --id R --reason <run>`, never a second row, and promote it
-  as the next free tick's action, any severity (refused → fold into an unbuilt slice). Its fix closes it only if the PR
-  shows the failure reproduced before the fix and gone after.
+- A rerun passed = a flake. Its open row, by test name (`mr-gates residuals list --json`): none →
+  `residuals add --slice ci-flake --gate <test-slug>`; one → `residuals seen`. Bundle
+  `repeat_flakes[]` → promote (refused → fold into an unbuilt slice) = the tick's action, with the
+  criterion "the PR reproduces the failure before the fix and shows it gone after".
 
 ## Needs
-Run a slice's `needs:` command (`standards/spec-driven.md` §Rules) just before any launch. It fails →
-not ready (no `held=`): one non-blocking `mr-ask-drew` says what to connect; pick the next.
+Run a slice's `needs:` command (`standards/spec-driven.md`) before any launch. It fails → one
+non-blocking `mr-ask-drew`, and `blocked: <need> (issue #N)` in its section by doc-only PR.
 
 ## Merge conflict
 Conflicting PRs park, EXCEPT a conflict set ⊆ doc set (resolve: union/append; DECISIONS.md
@@ -95,12 +95,12 @@ unions by title; CHANGELOG regenerates via git cliff).
 
 ## Sandbox worktrees
 Sandbox worktrees the finished run NAMED: `git worktree remove --force <path>`, then
-`git worktree prune` — never bare `rm`, never one it did not name (`mr-clean-scratch --stale`
-lists the rest, for the operator).
+`git worktree prune` — never one it did not name.
 
 ## Milestone close
 Milestone built (in `closable_milestones[]`) → `close-<milestone>`: routine, harness, doc-only,
-touches its spec F + PLAN.md + `structure.spec.md`. target_desc: `mr-gates notes fold` per slice,
+touches its spec F + PLAN.md + `structure.spec.md`. target_desc: a slice with no MERGED row is read
+against its criteria first (unmet → stop); `mr-gates notes fold` per slice,
 then `notes harvest --spec-file F` rc 0; lasting decisions present in the owning repo's
 `docs/DECISIONS.md` (missing → PR body; you ship them as a game doc-only PR at merge); its
 `prune_close` section (if any) appended to `structure.spec.md`; delete F (or only its built slices if PLAN

@@ -85,7 +85,7 @@ optional. Omit empty sections — never fill with filler.
 - A slice that needs something no build can supply (a device connected, a program running, a
   person's sign-in) says so on a `needs:` line beside `after:`: what it is, and a read-only
   command that exits 0 only when it is there. The launcher runs it just before a launch and
-  launches nothing while it fails: a build that finds it missing has already been paid for. A need no command can show is a `blocked:`.
+  does not launch that slice while it fails: a build that finds it missing has already been paid for. A need no command can show is a `blocked:`.
 - A follow-up is a tracked row (a residual, a DEFER or a spec section), never a
   sentence in a PR body, a commit message or a note. The one note that is acted
   on as filed is a build's `structure:` note on a function that holds several
