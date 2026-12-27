@@ -68,11 +68,14 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   When several `docs/refactors/` plans list extractions, sectioning keeps file order after the
   `client/src/main.ts` rule: `combat-carried-rules.md` next (its extractions that depend on
   nothing first), then `test-pins.md`. Three or more plans listing extractions ask no further
-  ranking question while this order holds. The plans written by `st-58` to `st-60` are sectioned
+  ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
-  structure pass of 2026-12-26); every row of theirs, whatever its kind (a restructure, an
-  interface or ownership change, a `type: docs` row), is sectioned as an extraction is, one of
-  the next three a tick sections, and its slice deletes its plan line.
+  structure pass of 2026-12-26): `client-join.md`'s one slice, then `desktop-bridge.md`'s. Every row of
+  theirs, whatever its kind (a restructure, an interface or ownership change, a `type: docs` row), is
+  sectioned as an extraction is, one of the next three a tick sections, and its slice deletes its plan
+  line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
+  `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
+  of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for lines 4 to 7 of `combat-carried-rules.md`:
   - Whoever sections line 4 or 6 gives the slice these comments in test code, which describe the 1v1
     flow as live: the "FINDING 7" banner of `taming/rules_tests.rs`, and the M7b-5, R-04 and R-09
@@ -94,124 +97,5 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
     ids' hand-written roster and the hand-written tables.
   - "Catalog keys" and "The locale registry" have no slice line and no duplicate left. They go with
     the file when the last line does.
-- **For `st-58` to `st-60`** (operator, 2026-12-26: a structure pass over function shape, read at
-  game `5095cebd`). Each section takes one family: functions that share a shape and keep taking
-  the same kind of feature. Its plan decides where the next such body lands. All three families
-  are TypeScript, which no mutation run covers. While these sections are open, the remaining
-  lines of `combat-carried-rules.md` and `test-pins.md` are not sectioned. The doc-only PR that
-  deletes `st-60`'s section deletes this bullet.
-  - For each remedy its section lists and each commit the section names that it would have
-    changed, the plan sketches the commit's change twice: as it landed, and as it would land on
-    the function reshaped at the plan's base. A `judge` scores the remedy from those sketches on
-    four questions. Does the change then touch one obvious place? Does the remedy follow
-    something the repo already does, named by file and symbol? Is it no more general than the
-    variation that exists today? Is behaviour kept under the existing gate, with no assertion
-    edited and no module mock added or widened, and does each part whose control flow it
-    rewrites have a test that asserts its outcome?
-  - No plan offers these, and a plan says so where a reader would expect one: cosmetic splitting
-    (`standards/principles.md`); a move as the remedy, with no row that reshapes what it carries
-    whole; a table or lookup harder to read than the branches it replaces (in TypeScript, one
-    that needs a cast at the call because the compiler cannot tie the key to its argument); a
-    change to a result, an error value or the order of side effects, whether or not a test
-    asserts it; an edited assertion, an added or widened module mock, or a test deleted without
-    its named survivor.
-  - Each plan reads the earlier plans' decisions and says where it follows them and where it
-    differs. A plan whose choice needs no slice lists none and says why. Once `st-60` is built
-    the supervisor deletes each such plan file in a game doc-only PR, correcting any line that
-    cites it, and the harness PR that deletes `st-60`'s section and this bullet names that PR.
-  - A `structure:` note on a function that a section's first criterion (ST58.1, ST59.1, ST60.1)
-    has its plan rule on, or that the section lists under "Left alone", is declined with that
-    section named while it is open.
 
 ## Slices
-
-### st-60 — client screens and the tactical shell: where one state's answer to a button lives (design)
-
-type: design · tier: hard · size: L
-touches: docs/refactors/client-screens.md, docs/DECISIONS.md
-after: [st-59]
-
-- The family. A handler branches on the state the screen is in, then on the button, and holds
-  the body for each pair inline. The screens cut that matrix by state; the tactical shell cuts
-  it by input.
-- Screens. `ScreenAdapter` gives a screen one input method, so each sub-list, confirm, page or
-  shortcut a slice adds is another arm or case inside `onButton` (a row that opens none is a
-  case in `act` or `commandOf`), with a block in that screen's `settle`, a paint field and a
-  layout row beside it. `monstersScreen.onButton` (`client/src/ui/screens/monstersScreen.ts`) is
-  a switch over the phase; one slice (`b95fc62f`) added the food list, the Evolve list and its
-  confirm to it. `socialScreen.onButton` is the same shape written as an if-chain over the
-  phase.
-- The tactical shell, `TacticsBattle` in `client/src/tactics/tacticsBattle.ts`. `#move`, `#back`
-  and `#activate` are total switches over the mode, and `#chooseRow` over the menu level.
-  `#pointToInner`, `#confirmAim` and the revalidation inside `#frame` are if-chains over the
-  mode, so the compiler asks nothing of a new mode there. `#chooseRoot` switches on a row key
-  held as a string, with a default arm that returns: a root row with no case does nothing, and
-  nothing says so. A new menu level is an arm in `#chooseRow` and `#menuRows` and a case in
-  `#chooseRoot`.
-- What lands there: a UI slice's new button, sub-list or confirm, and in battle a new menu
-  command. M-battle-tactics depth and M19 are the milestones that add them next.
-- Commits to replay: ts-6b-5 (`2170be97`, X is quick Move), the Evolve confirm of `b95fc62f`,
-  and bt-15 increment B (`632f25ed`, the Forfeit confirm). The plan also sketches the Item row,
-  a battle command not yet built (`MenuRowId` already has `item`).
-- Remedies to score.
-  - (a) The smallest: no slice now. The next phase arrives as a function of its own that the
-    handler calls in one line, as `mainMenuStep` calls acs-7's `gateStep` in
-    `ui/screens/mainMenuScreen.ts`.
-  - (b) A restructure per function. `onButton` keeps its opening steps and its switch, and each
-    arm becomes one call to a private function in the same file, named for its phase, returning
-    the same pair that `act` and `moveOf` return. Social's if-chain becomes that switch. In the
-    tactical shell each if-chain over the mode becomes a total switch whose arms are calls.
-    Arms that share the settled state, `vm`, the looked-up monster or row and the `done` and
-    `to` closures would be cosmetic splitting: the plan offers (b) only for arms it shows do
-    not share them.
-  - (c) A total record keyed by phase or by mode. It is scored against the header's rule on
-    casts: `SCREEN_ADAPTERS` holds adapters typed over `unknown`, and `ACCEL_PATHS` holds data.
-  - (d) A sub-list or a prompt as a pure model with its own state and step under
-    `client/src/ui/`, as `sheetStep` in `ui/actionSheetModel.ts` is for the world's action
-    sheet. The Yes/No prompt written out in `monstersScreen`, `shopScreen`, `socialScreen`,
-    `tradeSessionScreen` and `healScreen` would share its Up/Down rule: a fresh press flips the
-    answer and a held arrow does not. The copies differ in their default answer and in what
-    another button returns, and those stay with each screen. `controlsScreen`'s Reset all
-    confirm steps through `navStep` with no check for a repeat, so a held arrow moves its
-    answer, and the tactical menu's `clear` and `forfeit` levels are menu rows, which a held
-    arrow walks. Row D17 of
-    `docs/refactors/client-platform.md` declined a shared helper for each screen's Start, Select
-    and B because a helper returns a result each caller still branches on: (d) is scored
-    against that.
-  - (e) A pure model of the tactical shell's mode and its transitions, in a file beside
-    `tactics/commandModel.ts`. Its step returns the next mode and what the shell does, as
-    `battleScreen.onButton` returns a `BattleOp` the view applies.
-- Fixed. A Monsters sub-list, its confirm or Summary as a sheet root, an overlay or a frame of
-  its own is ruled out by the decision "The Monsters action sheet is one corner-anchored
-  ContextSheet; Summary is a page in the frame", and a per-panel Social frame by "Context stack
-  ownership"; the plan offers no frame per phase elsewhere either. In `monstersScreen` and
-  `socialScreen`, `settle` returns the object it was given when nothing changed (as Monsters'
-  `withShown` does) and keeps the phase object when the phase did not change: after a batch
-  the host repaints only on a different state object, and both `onButton`s compare the phase
-  by identity to drop a press aimed at a phase that is gone. `#atomic` leaves the in-flight
-  keys out on purpose, and `#compute` saves what `#reconcile` writes and the `#vm` it sets
-  itself.
-- The plan decides: whether the screens and the tactical shell take the same answer; for each
-  arm, the test that asserts its outcome, or that none does; which blocks of each of those two
-  `settle`s depend on the ones before them; whether `#chooseRoot`'s key becomes the row's id
-  type so that its switch can be total, which changes `MenuRowVM` and is an interface change;
-  whether running `#menuRows` once a frame, where menu mode runs it twice, changes anything a
-  caller can observe (no test counts its calls); where the hint for a screen's own button lives,
-  which ts-6b-5 put in `ScreenHost.monstersQuickMove` and `ui/hintBarModel.ts`; whether its
-  answer covers `helpScreen.onButton` (`ui/screens/helpScreen.ts`) and `controlsScreen.onButton`
-  (`ui/screens/optionsScreen.ts`), the same shape in small. `controlsScreen`'s confirm moving on
-  a held arrow, and `#atomic` restoring `#clearHoldable` but not `#hint` though `#commit` writes
-  both, are reported as findings and never fixed in a reshape.
-- Left alone: the `onButton` of `shopScreen`, `tradeSessionScreen`, `bagScreen`,
-  `journalScreen`, `dialogueScreen` and `healScreen` (one or two slices each, for one feature;
-  (d) would touch only the Yes/No prompt of `shopScreen`, `tradeSessionScreen` and
-  `healScreen`); `act`, `moveOf`, `commandOf` and `questionOf`
-  (already the one place for what a row does); `worldButton` (an ordered chain where the order
-  is the behaviour); `battleScreen.onButton` (a total switch over the button, with no branch on
-  state);
-  `DeployPanel.applyBattleOp` (two modes behind one `if`, a total switch for each); each
-  screen's `viewModel` and `paint` (mappings at the screen's own boundary).
-
-- **ST60.1:** WHEN the design is recorded, THE SYSTEM SHALL state in `docs/refactors/client-screens.md`, for each `onButton` and each method of `TacticsBattle` this section names, and for the `settle` of `monstersScreen` and of `socialScreen`, what it holds and either the row that reshapes it or the reason it is left alone; for each remedy this section lists, a `judge`'s scores on the header's four questions and the sketches the header and this section ask for; its answer to each item under "The plan decides"; and the slices still to make in order, or that none is, each with its kind, tier and symbols, a restructure with the shape it leaves, and a slice that changes owners or the module map with what it leaves.
-- **ST60.2:** WHEN the design is recorded, THE SYSTEM SHALL record the choice in `docs/DECISIONS.md` with what it rules out, naming each recorded decision the choice amends.
-- DoD: ST60.1 and ST60.2, checked by reading the plan against the code; `just ci` green.

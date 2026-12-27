@@ -632,6 +632,13 @@ A single game-core hook, `on_unit_defeated(killer, victim)`, writes to an in-bat
 ### 9.3 Flows
 - **Live turn** (≈ 6 presses for move + attack):
   1. A opens the hierarchical menu: **Move ▸ / Skills ▸ / Item ▸ / Recruit ▸ (bait sub-list) / Flee / End Turn|Guard**. It shows only legal options. Illegal ones are greyed with a one-line reason ("Needs all 6 AP — start your turn adjacent", "Out of range", "Party full").
+     - *The slice that builds Item* (from st-60, monster-realm#1139; the game's decision "A new state of a
+       screen or of the tactical shell answers a button in a function named for it"): in `TacticsBattle`
+       the compiler asks nothing of a new mode in `#confirmAim`, `#pointToInner`, or the revalidation,
+       overlays and forecast panel of `#frame`, nor of a new root row in `#chooseRoot`. The slice writes
+       its own block in each, leaves the three chains stating what is left with a
+       `mode.kind satisfies …` line, and leaves `#chooseRoot` total over `MenuRowId`. The places in
+       order: section 5.5 of `git show 25772808:docs/refactors/client-screens.md`.
   2. Move: the D-pad picks a tile in a band, then A, and a ghost sprite appears there. This is a client-local draft, so B undoes it for free, in PvE **and** PvP, because nothing has been sent.
   3. Skills ▸ Heavy: the D-pad or LB/RB cycles legal targets, and the forecast updates.
   4. A commits: the draft plus the attack submits and executes.
