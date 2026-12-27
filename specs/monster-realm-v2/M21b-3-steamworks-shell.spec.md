@@ -31,13 +31,15 @@ player who holds a pad or opens the overlay:
 
 Read 2026-12-26 at game `master` `20a5f8dc`, in the published `steamworks.js` 0.4.0 package (its
 hash matches `desktop/package-lock.json`), in its source at `fa6c6af` and in the `steamworks-rs`
-revision that source pins (`fbb79635`). Nothing in this table was run. 0.4.0 is the newest
-release, and the binding's `main` branch adds no overlay callback either.
+revision that source pins (`fbb79635`), and corrected from sws-1's runs on the Windows host
+(monster-realm#1132; the records are in `docs/local-play.md` §2). 0.4.0 is the newest release, and
+the binding's `main` branch adds no overlay callback either.
 
 | Capability | In the binding we ship | What the source shows |
 | --- | --- | --- |
-| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`; the binding does not expose it. The Tauri app gets it from the same crate, 0.13.1 (measured) |
-| On-screen keyboard | **Yes:** `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`, and `utils.showGamepadTextInput(…)`, which Valve documents as needing Big Picture | The floating keyboard sends OS key presses to the game window, so no text crosses the binding. Its promise settles when the player dismisses it, or at once with `false` when Steam declines. Two faults: a second call replaces the first call's callback, so the first promise never settles normally; and after a decline the callback stays registered with nobody listening, so a later dismissal panics inside the binding (`tx.send(true).unwrap()`) in the main process, which also hosts the player's world |
+| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`, in the revision the binding pins too, and the binding does not expose it. sws-9 builds the binding with it. The Tauri app gets it from the same crate, 0.13.1 (measured) |
+| On-screen keyboard | **Yes:** `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`, and `utils.showGamepadTextInput(…)`, which Valve documents as needing Big Picture | Valve says the floating keyboard sends OS key presses to the game window, so no text would cross the binding; not measured. Started outside Steam it draws only while Steam is in Big Picture mode (measured): in desktop mode Steam declines, and the promise settles `false` within 1 ms. A shown keyboard's promise stayed unsettled for the 10.2 s it was watched, until Big Picture mode was left. A second call rejects the first (`Error: Panic in async function`) and the app stays up. After a decline the callback stays registered with nobody listening, so by the source a later dismissal panics (`tx.send(true).unwrap()`) in the main process, which also hosts the player's world; not reproduced, and sws-9's patch removes it. The binding has no call that dismisses the keyboard |
+| Steam started again | **With a fault** | When `init` is called again after Steam has gone, the callback pump runs with no client and the process aborts (measured in a script under Node, not in the app). `steamTickets` makes that call after a failed ticket. sws-9's patch removes it |
 | Steam Input actions | **In part:** `input.init`, `getControllers`, `getActionSet`, `getDigitalAction`, `isDigitalActionPressed` and the analog pair | No `SetInputActionManifestFilePath`, no button glyphs, and `init` drops its result. `getControllers` reads its handles through a pointer to an array that has already gone out of scope, so what it answers cannot be relied on |
 
 Valve's documentation, read the same day: a game that calls no Steam Input API gets an emulated
@@ -133,7 +135,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 | --- | --- |
 | Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (sws-6.6 reads the real answer once) |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
-| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2, sws-6.6 and sws-7.7 |
+| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1 (built), sws-2, sws-6.6 and sws-7.7 |
 
 **The host.** A slice that needs the operator's Windows host has lpw-10's allowance
 (M-local-play): the run drives it from WSL through interop, builds in a scratch directory under
@@ -180,10 +182,14 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   Profile puts the focus on Name as it opens.
 - **A pad left dead.** Two pauses end only when Steam says so. The overlay's also ends on any key or
   pointer press, which the page does not get while the overlay is open (sws-6.4). The keyboard's
-  also ends when the field loses the focus (sws-7.3). sws-1 measures whether Steam's answer always
-  comes; if it does not, its note adds a bound to sws-7.
-- **The binding can take the app down** ("What exists", the keyboard row). sws-1 shows the declined
-  case harmless in the app or chooses a binding without the fault, and sws-7.4 never asks twice.
+  also ends when the field loses the focus (sws-7.3). Steam's answer to a shown keyboard cannot be
+  counted on (sws-1), so sws-7's pending request ends on the overlay's `closed` and on a bound too.
+- **The published binding can take the app down** ("What exists", the last two rows). sws-9 ships a
+  build without the two faults, and sws-7.4 never asks twice. The build's keyboard fix has been read
+  and never run, and nobody has seen the patched build outlive Steam inside the app.
+- `decision-defaulted:sws-overlay-signal=patched-binding`: sws-1's judge put it at 85 of 105 against
+  81 for a native module of our own. What reopens it is in the game's `docs/DECISIONS.md`, "The Steam
+  overlay's state comes from Steam's callback, through the project's own build of the binding".
 - **A desktop layout.** Started outside Steam, or with Steam's desktop layout active, a pad may
   also send keys and mouse moves. The page cannot tell those from a real keyboard. sws-2 records
   whether it happens.
@@ -198,42 +204,50 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
   into a pinned friends server) concerns `bindingStore.ts`, which no slice touches.
   `R-lpw-14-QUITFLAKE` (MED) and `R-wr261225-a-NOTE8A4EC2` (MED) concern a friends-server test and the release ordinal.
-  All three stay with the residual review. The rest are LOW.
+  All three stay with the residual review. `R-sws-1-NOTE9F3936` (MED, the abort above) is sws-9's.
+  `R-sws-1-NOTE60B5D7` (LOW, Shift+Tab types a tab into a focused field on Windows) stays with the
+  review. The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
 
 ## Slices
 
-### sws-1 — how the Electron app learns that the overlay opened, and what Steam's keyboard does to the page (design)
+### sws-9 — the Electron app ships our own build of the Steam binding
 
-type: design · tier: hard · size: M
-touches: docs/local-play.md, docs/DECISIONS.md
-after: [rb-176]
+type: feature · tier: hard · size: M
+touches: desktop/electron/steamworks/**, justfile, .github/workflows/ci.yml, desktop/electron/build.mjs, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [sws-1]
 
-- Needs the operator's Windows host ("The host"), and no pad.
-- Probe one, the overlay's state. Candidates, the cheapest first: a signal Electron already
-  carries (the window messages `hookWindowMessage` sees, or anything else the run finds) as the
-  overlay opens and closes; a patched build of the binding with one more callback; a small native
-  module of our own over the `steamworks` crate the Tauri app pins, replacing `steamworks.js` for
-  every call the shell makes. Two copies of `steam_api64.dll` in one process are ruled out.
-- Probe two, the floating keyboard over the game's own page with a text field focused: whether it
-  draws without a pad, without Big Picture and in a start outside Steam; the events the page gets
-  for a letter, an accented letter, Backspace and Enter (`code` included, which the input router
-  reads); whether Enter closes it; whether it takes the focus from the page or the window; when
-  its promise settles, and whether it always does; what a dismissal does after a declined call;
-  which pixels its rectangle means at 100% and 150% scaling; and whether the overlay's signal
-  fires for it.
-- A new or patched dependency is this slice's to choose and never to add: it touches documents
-  only. The choice names what builds the native code for Windows and Linux in CI, who updates it,
-  and what the Steam fake must stand in for afterwards.
-- It ends with one spec note that restates `touches:` for sws-6 and sws-7 under the chosen
-  mechanism, says what the Steam fake drives to stand in for the overlay's state, and changes
-  sws-7's contract where a measured fact asks for it. If the keyboard does not draw or does not
-  type into the page, the note says so, the supervisor retires sws-7 and sws-8, and the PLAN line
-  drops the keyboard with the finding as its reason.
+- The mechanism sws-1 chose (monster-realm#1132): the source of `steamworks.js` at `fa6c6af` with one
+  patch, kept under `desktop/electron/steamworks/`. The patch adds `GameOverlayActivated` to the
+  `SteamCallback` list, makes `run_callbacks` do nothing while there is no client, and makes the
+  keyboard's dismissal closure ignore a receiver that has gone. As measured it is two diffs on the
+  operator's host, `C:\dev\mr-sws1\patched\overlay-callback.patch` and
+  `C:\dev\mr-sws1\hardened\hardening.patch` (from WSL under `/mnt/c/dev/mr-sws1/`; the second applies
+  over the first). Only the Hardened build has all three edits.
+- A `justfile` recipe fetches the pinned commit, applies the patch, builds with
+  `cargo build --release --locked` and puts the binary where `require('steamworks.js')` loads it, over
+  the published one. It runs when that binary is absent or older than the patch, and again after an
+  `npm ci`, which brings the published one back. `desktop-build` runs it, so an app built on Linux or
+  Windows holds our build. macOS keeps the published binary. Measured cost: about 20 s once the crates
+  are fetched.
+- No npm dependency is added: `desktop/package.json` and its lock file stay as they are. The fetched
+  source and the built binary are gitignored or outside the tree, and nothing of the Steamworks SDK is
+  committed. Steam's own library beside the binary stays the published package's.
+- CI runs the recipe and sws-9.2's check on a Linux and a Windows runner, in a job of its own or in one
+  that has both. `cargo audit` reads the binding's own lock file; an advisory it already carries is
+  ignored by id with the reason, as the `rust` job does.
+- The hosted e2e loads the Steam fake and never this binary, so sws-9.2 is what covers it. No Windows
+  host and no Steam client are needed: Steam absent is the case under test.
+- It registers no callback and changes nothing a player sees: that is sws-6. It closes
+  `R-sws-1-NOTE9F3936`. The decision entry says "None of it is built yet": this slice corrects it, and
+  the binding rows of `docs/local-play.md` §2.
 
-- **sws-1.1:** WHEN the probes have run on the Windows host, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each candidate tried, whether it reported the overlay opening and closing, and for the floating keyboard each fact probe two names, with versions, method and what stayed unmeasured.
-- **sws-1.2:** WHEN the record is complete, THE SYSTEM SHALL name in `docs/DECISIONS.md` the one mechanism that tells the app the overlay's state, chosen by a judge over at least two alternatives, with what it rules out, and amend the entry "The desktop shell is Electron" if the binding it names is replaced.
-- DoD: sws-1.1 and sws-1.2, checked by reading; the spec notes; `just ci` green.
+- **sws-9.1:** WHEN the recipe runs on Linux or Windows, THE SYSTEM SHALL build the binding from the pinned commit with the patch and its lock file, and leave it as the binary the built app's main process loads.
+- **sws-9.2:** WHEN the built binary is loaded with no Steam client running, THE SYSTEM SHALL list `GameOverlayActivated` among its callbacks, throw from `init`, and still be running half a second after the callback pump is called once; the same check run on the published binary on Linux SHALL fail.
+- **sws-9.3:** IF the pinned source cannot be fetched, the patch does not apply or the build fails, THEN THE SYSTEM SHALL fail the recipe with the cause and not leave the published binary to pass for ours.
+- **sws-9.4:** WHEN CI runs, THE SYSTEM SHALL check the binding's lock file with `cargo audit`.
+- DoD: sws-9.1 to sws-9.4 green on both runners; `just ci`, `just desktop-test` and
+  `just desktop-e2e electron` green.
 
 ### sws-2 — what a pad looks like to the page under Steam (design)
 
@@ -264,14 +278,24 @@ after: [rb-176]
 
 type: feature · tier: hard · size: M
 touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, docs/refactors/client-platform.md, docs/refactors/desktop-shells.md, docs/local-play.md, ARCHITECTURE.md
-after: [sws-1, sws-5, rb-176]
-blocked: its touches are restated for the mechanism sws-1 chose (by the supervisor, from sws-1's spec note, in the doc-only PR that follows sws-1's merge; that PR deletes this line). If sws-1 stays parked, this slice waits with it.
+after: [sws-9, sws-5, rb-176]
 
-- Contract: `overlaySignal.ts` turns sws-1's mechanism into one state, open or closed. A window gets
+- Contract: `overlaySignal.ts` turns the binding's `GameOverlayActivated` into one state, open or
+  closed. `steam.ts` registers for it with `callback.register(SteamCallback.GameOverlayActivated,
+  handler)`, whose payload is `{ active: boolean }`, after every `init` that returned a client, the one
+  `steamTickets` makes through `connect` included: a registration made before a second `init` reports
+  nothing afterwards (measured). With no client the overlay is closed. A window gets
   the state of the moment it is created through its arguments, as the shell document reaches it
   (`windows.ts`), and every change after that as a message. The preload answers `overlayOpen()`
   from the newest. `platform/overlay.ts` answers `false` where there is no verb. The game's gate and
   the launcher's each gain it as a reason, so the release and the pause are the ones sws-5 built.
+- The Steam fake (`desktop/e2e/steamFake.cjs`) keeps the binding's shape. It gains
+  `SteamCallback.GameOverlayActivated` and `client.callback.register(id, handler)`, which returns a
+  handle with `disconnect()`. Its control file gains an `overlay` field, read on a timer; a change
+  calls each registered handler. Each `init` forgets every registration, as the binding does, so a test
+  that drops the re-registration fails.
+- `docs/refactors/client-platform.md` (the row "the overlay opened") and `docs/local-play.md` (near "The
+  comparison questioned") say the binding has no such callback: correct both.
 - From rb-176's notes: no test imports `desktop/electron/src/main.ts`, so a handler's wiring there
   (its caller check included) is checked by the e2e or by reading. And
   `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
@@ -288,6 +312,8 @@ blocked: its touches are restated for the mechanism sws-1 chose (by the supervis
 - With sws-6.6, record whether the first `navigator.getGamepads()` after a covered window is shown
   again holds the pad's state of that moment, if a pad is connected. On Linux, under each app's
   test driver, `document.hasFocus()` read true in the launcher and in the game at once.
+- Record with it too what the app does when Steam is shut down while a game is open, and whether it
+  stays up through the next sign-in. sws-1 saw its one-window probe close and did not learn why.
 
 - **sws-6.1:** WHEN Steam's overlay opens while the player holds a direction on the keyboard or the pad, THE SYSTEM SHALL let go of every held input within two animation frames of `overlayOpen()` turning true, so the character stops, shown in the desktop e2e with the Steam fake.
 - **sws-6.2:** WHILE the overlay is open, THE SYSTEM SHALL act on no pad press in the game or the launcher, and WHEN it closes, act on a button or key still held only once it is released and pressed again.
@@ -301,12 +327,41 @@ blocked: its touches are restated for the mechanism sws-1 chose (by the supervis
 ### sws-7 — a pad types a name in the game with Steam's on-screen keyboard
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
-after: [sws-1, sws-5, sws-6, rb-176]
-blocked: sws-1 may replace the binding or change this contract (its spec note is folded here by the supervisor, in the doc-only PR that follows sws-1's merge; that PR deletes this line). If sws-1 stays parked, this slice waits with it.
+touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
+after: [sws-9, sws-5, sws-6, rb-176]
+blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard types into the page takes a hand on a pad)
 
+- What lifts the block: the operator runs
+  `powershell -ExecutionPolicy Bypass -File C:\dev\mr-sws1\tools\operator-pad.ps1` with a pad connected
+  and Steam in Big Picture mode, and `docs/local-play.md` §2 records the events and `code` of a letter,
+  an accented letter, Backspace and Enter, whether Enter closes the keyboard, what the player's own
+  dismissal reports, and a dismissal after a declined call. If the keyboard does not type into the
+  field, sws-7 and sws-8 are retired with that as the reason. If the app must close the keyboard
+  itself, the binding's patch gains a dismissal call and sws-1's decision is scored again.
+- Measured by sws-1, and binding on the contract:
+  - Started outside Steam the keyboard shows only in Big Picture mode, and no call tried tells the app
+    beforehand: on a desktop `unavailable` is the usual answer.
+  - The overlay's callback says open 4 to 79 ms after each show and closed after each dismissal, so
+    sws-6's pause covers the keyboard. sws-6.4 must therefore not apply while a request is pending: the
+    first typed key would lift the pause.
+  - The binding's promise is no usable end. The pending request ends on the promise, on the overlay's
+    `closed`, or on a bound of its own, whichever is first. A second call rejects the first promise
+    while the keyboard stays up, so a rejected promise does not end it: only `closed` or the bound does.
+  - A mouse click on the keyboard's keys goes to the page and takes the focus from the field, and a
+    touch goes to the page and leaves it; the keyboard stays up either way. sws-7.3's loss of focus can
+    so happen with the keyboard still drawn: the page gets its pad back, and the shell goes on
+    answering `unavailable` until its own pending request ends.
+  - The numbers are CSS pixels times `devicePixelRatio`, rounded, from the top of the window's drawn
+    area. Only the vertical pair was seen to matter. Windows' own scaling at 150% is not measured.
+  - Steam counts the first 526 rows of the window's drawn area as the top keyboard's and the last 526
+    as the bottom one's. The keyboard changes place only when the field is covered where it stands and
+    clear at the other place. In a window up to 1,051 rows high, a field in the band both cover stays
+    covered.
+- The Steam fake gains `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`. It answers
+  `false` at once unless the control file says a keyboard is available; else it reports the overlay
+  open, lets the test type, and settles `true` with the overlay closed when the control file closes it.
 - Contract: `steamKeyboard.ts` checks the caller with `senderIs`, checks the four numbers, converts
-  them to the pixels sws-1 measured, and calls the floating keyboard in single-line mode.
+  them to the pixels above, and calls the floating keyboard in single-line mode.
   `padTyping.ts` exports `askForKeyboard(field)`, which asks only while a pad press is being routed;
   `shell/input.ts` knows that, and `lastSource` does not, because a pointer press leaves it alone.
   Its pending request is one more reason of the game's gate. `ProfileView` calls it through an
@@ -317,10 +372,10 @@ blocked: sws-1 may replace the binding or change this contract (its spec note is
 - **sws-7.1:** WHEN the player presses A with the pad on Profile's Name field, or opens the nickname row with it, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, and WHEN a key or the pointer opened the row or pressed the field, SHALL not ask.
 - **sws-7.2:** WHILE a request is pending, THE SYSTEM SHALL act on no pad press in the page.
 - **sws-7.3:** WHEN the shell answers, or the field loses the focus while its window keeps it, THE SYSTEM SHALL give the pad back to the page.
-- **sws-7.4:** WHEN a page asks with anything but four finite numbers from 0 to 100000, from a frame that is not its window's main frame, or while an earlier request is pending, THE SYSTEM SHALL answer `unavailable` without calling Steam.
+- **sws-7.4:** WHEN a page asks with anything but four finite numbers from 0 to 100000, from a frame that is not its window's main frame, or while an earlier request is pending in the shell, its promise rejected or not, THE SYSTEM SHALL answer `unavailable` without calling Steam.
 - **sws-7.5:** IF Steam is not running, declines or throws, or the page runs in a browser, THEN THE SYSTEM SHALL leave the field, its text and the pad as they were.
 - **sws-7.6:** WHEN the Electron e2e, with a mocked pad and the Steam fake typing, opens Profile, presses A on Name and types a name and Enter, THE SYSTEM SHALL save that name on the server, and the same run SHALL save a monster's nickname.
-- **sws-7.7:** WHEN the app runs on the operator's Windows host as app 480, THE SYSTEM SHALL show Steam's keyboard clear of the field, put what it types into the field, correct it with Backspace and save it with Enter, for the name and the nickname, recorded in `docs/local-play.md` §2.
+- **sws-7.7:** WHEN the app runs on the operator's Windows host as app 480 with Steam in Big Picture mode, THE SYSTEM SHALL show Steam's keyboard clear of a field that lies outside one of its two zones, put what it types into the field, correct it with Backspace and save it with Enter, for the name and the nickname, recorded in `docs/local-play.md` §2.
 - DoD: sws-7.1 to sws-7.7 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
   green.
 
