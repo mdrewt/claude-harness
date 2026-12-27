@@ -17,7 +17,7 @@ Slice ids use the `sws-` prefix (sws-3 is not used). Everything here runs under 
 The Electron app starts Steam and its overlay draws over the game. Three things are missing for a
 player who holds a pad or opens the overlay:
 
-1. **The game cannot tell that the overlay opened.** The page gets no `blur` and no `keyup`, so a
+1. **The game cannot tell that the overlay opened** (built: sws-6, monster-realm#1142). The page gets no `blur` and no `keyup`, so a
    direction held when Shift+Tab opens the overlay stays held and the character walks on
    (measured, `docs/local-play.md` §2, "What the page sees when the overlay opens").
 2. **Nobody has measured what a pad does under Steam.** The client reads pads through the
@@ -37,7 +37,7 @@ the binding's `main` branch adds no overlay callback either.
 
 | Capability | In the binding we ship | What the source shows |
 | --- | --- | --- |
-| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`, in the revision the binding pins too, and the binding does not expose it. The build the app loads on Linux x64 and Windows x64 lists it (sws-9, monster-realm#1134); nothing registers for it yet. The Tauri app gets it from the same crate, 0.13.1 (measured) |
+| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`, in the revision the binding pins too, and the binding does not expose it. The build the app loads on Linux x64 and Windows x64 lists it (sws-9, monster-realm#1134); the app registers for it after every start of Steam (sws-6, monster-realm#1142). The Tauri app gets it from the same crate, 0.13.1 (measured) |
 | On-screen keyboard | **Yes:** `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`, and `utils.showGamepadTextInput(…)`, which Valve documents as needing Big Picture | Valve says the floating keyboard sends OS key presses to the game window, so no text would cross the binding; not measured. Started outside Steam it draws only while Steam is in Big Picture mode (measured): in desktop mode Steam declines, and the promise settles `false` within 1 ms. A shown keyboard's promise stayed unsettled for the 10.2 s it was watched, until Big Picture mode was left. A second call rejects the first (`Error: Panic in async function`) and the app stays up. After a decline the callback stays registered with nobody listening, so by the source a later dismissal panics (`tx.send(true).unwrap()`) in the main process, which also hosts the player's world; not reproduced, and sws-9's patch (built) removes it. The binding has no call that dismisses the keyboard |
 | Steam started again | **With a fault** | When `init` is called again after Steam has gone, the callback pump runs with no client and the process aborts (measured in a script under Node, not in the app). `steamTickets` makes that call after a failed ticket. sws-9's patch (built) removes it |
 | Steam Input actions | **In part:** `input.init`, `getControllers`, `getActionSet`, `getDigitalAction`, `isDigitalActionPressed` and the analog pair | No `SetInputActionManifestFilePath`, no button glyphs, and `init` drops its result. `getControllers` reads its handles through a pointer to an array that has already gone out of scope, so what it answers cannot be relied on |
@@ -106,9 +106,14 @@ Shared by the slices that name them. Each follows an existing pattern.
 
 - **`client/src/input/padGate.ts`** (sws-5, monster-realm#1130, merged; pure, no import of a shell module): given
   the reasons the pad may be elsewhere, each a `() => boolean`, it answers whether any holds now
-  and whether that has just begun. The game and the launcher each make their own. Both hold one
-  reason, a window without the focus (the game in the desktop shell only); sws-6, sws-7 and sws-8
+  and whether that has just begun. The game and the launcher each make their own. Both hold two
+  reasons: a window without the focus (the game in the desktop shell only) and the open overlay
+  (`overlayReason`, `client/src/platform/overlay.ts`, sws-6, monster-realm#1142). sws-7 and sws-8
   each add one.
+- **The overlay's state** is built (sws-6). Each preload keeps it (`watchOverlay`): the window's
+  arguments, then the main process's messages. A key press that is no repeat, or a pointer press,
+  that reaches the page while it reads open makes it closed until the page is next told open; the
+  slices below call this the press rule.
 - **What a window does with it.** Every frame it asks the gate before anything else reads the pad.
   When the pause begins it lets go of everything held (`releaseOnFocusLoss` in the game). While it
   lasts it reads the pad and calls `releaseAll()`, so a button held as it ends acts only once
@@ -128,16 +133,16 @@ Shared by the slices that name them. Each follows an existing pattern.
 
 | Verb | Shape | Browser default | Slice |
 | --- | --- | --- | --- |
-| `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 |
+| `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 (built) |
 | `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable'>`, in CSS pixels of the page; also on `LauncherBridge` | `'unavailable'` | sws-7, the launcher's half sws-8 |
 
 ## What each check can prove
 
 | Proved by | Covers |
 | --- | --- |
-| Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (sws-6.6 reads the real answer once) |
+| Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (on the Windows host the answer was read as each window's own, over two starts of the app: `docs/local-play.md` §2, "The overlay opening in the app") |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
-| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1 (built), sws-2, sws-6.6 and sws-7.7 |
+| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1 and sws-6 (built), sws-2 and sws-7.7 |
 
 **The host.** A slice that needs the operator's Windows host has lpw-10's allowance
 (M-local-play): the run drives it from WSL through interop, builds in a scratch directory under
@@ -183,13 +188,19 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   presses A on a field or opens the nickname row, never because the cursor passed over a field:
   Profile puts the focus on Name as it opens.
 - **A pad left dead.** Two pauses end only when Steam says so. The overlay's also ends on any key or
-  pointer press, which the page does not get while the overlay is open (sws-6.4). The keyboard's
+  pointer press, which the page does not get while the overlay is open (the press rule); a closing the page never hears leaves a player who has only a pad paused until such a press. The keyboard's
   also ends when the field loses the focus (sws-7.3). Steam's answer to a shown keyboard cannot be
   counted on (sws-1), so sws-7's pending request ends on the overlay's `closed` and on a bound too.
 - **The published binding can take the app down** ("What exists", the last two rows). sws-9
   (built) replaced it on Linux x64 and Windows x64 with a build without the two faults; macOS keeps
-  it. sws-7.4 never asks twice. The build's keyboard fix has been read and never run, and nobody has
-  seen the patched build outlive Steam inside the app.
+  it. sws-7.4 never asks twice. The build's keyboard fix has been read and never run. With the
+  patched build the app outlived an orderly shutdown of Steam on Windows (sws-6: the game's window
+  closed, the launcher came back, and it ran on through Steam's next sign-in). That build named no
+  account service, so it made no second start of Steam; that path is proved only by unit tests and
+  the hosted e2e with the Steam fake.
+- **Limits sws-6 keeps.** `initSteam` says closed at every call, so an overlay that is open during a
+  later start reads closed until Steam's next report. The handle `callback.register` returns is not
+  kept: a binding whose handle disconnects when dropped would need it kept.
 - `decision-defaulted:sws-overlay-signal=patched-binding`: sws-1's judge put it at 85 of 105 against
   81 for a native module of our own. What reopens it is in the game's `docs/DECISIONS.md`, "The Steam
   overlay's state comes from Steam's callback, through the project's own build of the binding".
@@ -209,7 +220,10 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   `R-wr261225-a-NOTE8A4EC2` (MED) concerns the release ordinal. Both stay with the residual review.
   `R-lpw-14-QUITFLAKE` (MED, a friends-server test) is closed (#1136). `R-sws-1-NOTE9F3936` (MED, the abort above) is fixed (#1134).
   `R-sws-1-NOTE60B5D7` (LOW, Shift+Tab types a tab into a focused field on Windows) stays with the
-  review. The rest are LOW.
+  review, and so do sws-6's three, all LOW: `R-sws-6-NOTEB9A01B` (a touch begun before the overlay opens
+  still presses B), `R-sws-6-NOTE6B0BE2` (Enter held as the overlay closes presses the focused button at
+  each repeat) and `R-sws-6-NOTEA5CA14` (one start with its launcher beside its game was not read, nor
+  which of the two windows the overlay draws over). The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
 
 ## Slices
@@ -235,70 +249,13 @@ blocked: operator-steam-machine (monster-realm#1131: no pad answered on the host
 - Record how many reads after a page opens it first lists a pad whose button is already down. That
   number checks the launcher's `SETTLE_READS`: listed later than that, a held B closes the
   launcher when it is let go. A wrong value is a spec note.
+- Record whether the first `navigator.getGamepads()` after a covered window is shown again holds the
+  pad's state of that moment (sws-6 had no pad to read it with). With no pad connected the host lists
+  three controllers, two flight sticks and rudder pedals, none with the `standard` mapping.
 
 - **sws-2.1:** WHEN the probe has run, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each kind of start: every pad `navigator.getGamepads()` lists (its `id`, `mapping` and count); the pad edges, key events and mouse events that ten presses of A, ten D-pad presses and ten stick pushes gave the page, with the pad each edge came from and the largest gap between two edges of one press; and whether a new page sees the pad before its first press.
 - **sws-2.2:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
 - DoD: sws-2.1 and sws-2.2, checked by reading; `just ci` green.
-
-### sws-6 — the overlay opening lets go of everything held
-
-type: feature · tier: hard · size: M
-touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, desktop/e2e/shell.spec.ts, desktop/e2e/steam.spec.ts, docs/refactors/client-platform.md, docs/refactors/desktop-shells.md, docs/local-play.md, ARCHITECTURE.md
-after: [sws-9, sws-5, rb-176]
-
-- Contract: `overlaySignal.ts` turns the binding's `GameOverlayActivated` into one state, open or
-  closed. `steam.ts` registers for it with `callback.register(SteamCallback.GameOverlayActivated,
-  handler)`, whose payload is `{ active: boolean }`, after every `init` that returned a client, the one
-  `steamTickets` makes through `connect` included: a registration made before a second `init` reports
-  nothing afterwards (measured). With no client the overlay is closed. A window gets
-  the state of the moment it is created through its arguments, as the shell document reaches it
-  (`windows.ts`), and every change after that as a message. The preload answers `overlayOpen()`
-  from the newest. `platform/overlay.ts` answers `false` where there is no verb. The game's gate and
-  the launcher's each gain it as a reason, so the release and the pause are the ones sws-5 built.
-- The Steam fake (`desktop/e2e/steamFake.cjs`) keeps the binding's shape. It gains
-  `SteamCallback.GameOverlayActivated` and `client.callback.register(id, handler)`, which returns a
-  handle with `disconnect()`. Its control file gains an `overlay` field, read on a timer; a change
-  calls each registered handler. Each `init` forgets every registration, as the binding does, so a test
-  that drops the re-registration fails.
-- `docs/refactors/client-platform.md` (the row "the overlay opened") and `docs/local-play.md` (near "The
-  comparison questioned") say the binding has no such callback: correct both.
-  The published package still has none, and macOS keeps that one; the build the app loads on Linux x64
-  and Windows x64 lists it (sws-9).
-- Only `desktop/e2e/steam.spec.ts` starts the app with the Steam fake today. Every other desktop e2e
-  spec starts the real app, which loads the real binding and runs without Steam whether or not that
-  load works.
-- From rb-176's notes: no test imports `desktop/electron/src/main.ts`, so a handler's wiring there
-  (its caller check included) is checked by the e2e or by reading. And
-  `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
-  only: add `accountToken`, `worldTicket` and this slice's verb there. Its list of the launcher's
-  bridge names `openWorld` only: list that bridge's functions there too.
-- `overlayOpen` is a top-level member of both bridges, whose keys `desktop/e2e/shell.spec.ts` (the
-  game page's and the launcher's) and `desktop/e2e/steam.spec.ts` (the game page's) assert: add it to
-  those lists and change nothing else in the two files. It has no handler and no `ipcMain.handle` line
-  (`docs/refactors/desktop-bridge.md` §5.5).
-- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`. Suites that
-  reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts`,
-  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
-  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
-  `pad-controls`, `pad-menu-flow` and `pad-battle`.
-- Four of that file's lines have no test that fails without them (sws-4's note): the `capturing`
-  argument of `pressEdges`, the release in the `finally` after a capture began, the `syncStack`
-  after the accelerators, and the focus guard of a waiting Pad cell. An edit to one of them, here
-  or in sws-7, is checked by a test the slice adds, or by reading.
-- With sws-6.6, record whether the first `navigator.getGamepads()` after a covered window is shown
-  again holds the pad's state of that moment, if a pad is connected. On Linux, under each app's
-  test driver, `document.hasFocus()` read true in the launcher and in the game at once.
-- Record with it too what the app does when Steam is shut down while a game is open, and whether it
-  stays up through the next sign-in. sws-1 saw its one-window probe close and did not learn why.
-
-- **sws-6.1:** WHEN Steam's overlay opens while the player holds a direction on the keyboard or the pad, THE SYSTEM SHALL let go of every held input within two animation frames of `overlayOpen()` turning true, so the character stops, shown in the desktop e2e with the Steam fake.
-- **sws-6.2:** WHILE the overlay is open, THE SYSTEM SHALL act on no pad press in the game or the launcher, and WHEN it closes, act on a button or key still held only once it is released and pressed again.
-- **sws-6.3:** IF the bridge has no `overlayOpen`, or it throws or answers anything but `true`, THEN THE SYSTEM SHALL play as if the overlay were closed.
-- **sws-6.4:** WHEN the page gets a key press or a pointer press while the last state it was told is open, THE SYSTEM SHALL take the overlay as closed until it is next told that it opened.
-- **sws-6.5:** WHEN a window opens while the overlay is already open, THE SYSTEM SHALL answer `overlayOpen()` with `true` from that page's first frame.
-- **sws-6.6:** WHEN the app runs on the operator's Windows host as app 480 and Shift+Tab opens the overlay with the right arrow held, THE SYSTEM SHALL stop the character, recorded in `docs/local-play.md` §2 with a start in which the overlay is opened, closed and opened again, and with what `document.hasFocus()` answers in each window while the launcher stands in front of the game.
-- DoD: sws-6.1 to sws-6.6 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
-  green.
 
 ### sws-7 — a pad types a name in the game with Steam's on-screen keyboard
 
@@ -318,7 +275,7 @@ blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard ty
   - Started outside Steam the keyboard shows only in Big Picture mode, and no call tried tells the app
     beforehand: on a desktop `unavailable` is the usual answer.
   - The overlay's callback says open 4 to 79 ms after each show and closed after each dismissal, so
-    sws-6's pause covers the keyboard. sws-6.4 must therefore not apply while a request is pending: the
+    sws-6's pause covers the keyboard. The press rule must therefore not apply while a request is pending: the
     first typed key would lift the pause.
   - The binding's promise is no usable end. The pending request ends on the promise, on the overlay's
     `closed`, or on a bound of its own, whichever is first. A second call rejects the first promise
@@ -353,6 +310,20 @@ blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard ty
 - `showKeyboard` is a top-level member of the game page's bridge: add it to the key lists that
   `desktop/e2e/shell.spec.ts` and `desktop/e2e/steam.spec.ts` assert.
 - Typed text reaches the field as ordinary key presses, so Enter commits as it does now.
+- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`. Suites that
+  reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts`,
+  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
+  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
+  `pad-controls`, `pad-menu-flow` and `pad-battle`.
+- Four of that file's lines have no test that fails without them (sws-4's note): the `capturing`
+  argument of `pressEdges`, the release in the `finally` after a capture began, the `syncStack`
+  after the accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is
+  checked by a test the slice adds, or by reading.
+- For the live run (sws-7.7), start from sws-6's probe in `C:\dev\mr-sws6` (its README; the source is
+  the harness's `memory/projects/gates/sws-6.probe`). Its key helper, `tools\win\helper.ps1`, sends
+  arrow keys with the extended-key flag; sws-1's does not, and the game binds nothing to what the page
+  then reads. The app hosts a world there with `spacetimedb-standalone.exe` 2.16.1 put in
+  `desktop/electron/dist/host/`, not the 2.6.0 the host has installed.
 
 - **sws-7.1:** WHEN the player presses A with the pad on Profile's Name field, or opens the nickname row with it, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, and WHEN a key or the pointer opened the row or pressed the field, SHALL not ask.
 - **sws-7.2:** WHILE a request is pending, THE SYSTEM SHALL act on no pad press in the page.
