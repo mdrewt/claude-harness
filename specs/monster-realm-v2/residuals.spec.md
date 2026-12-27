@@ -60,7 +60,9 @@ Measured at `dc66a3ea`:
 - Text to amend: the two reducers' ordered lists (`server-module/src/trading_session.rs:957-965`,
   `server-module/src/trading_session.rs:1074-1092`), the Trade sessions item (`ARCHITECTURE.md:566`)
   and the DECISIONS entry on trade sessions (`docs/DECISIONS.md:1240`).
-- `after: [rb-171]`: its section lists both `trading_session` files.
+- `after: [rb-171]`: it changed both `trading_session` files and is built (monster-realm#1143).
+  `open_trade_session` now judges range before `"moving"`, and the line numbers here are those
+  before it: find each place by symbol.
 
 EARS:
 - **C1.1** WHEN a player in an ongoing battle calls `open_trade_session` or `confirm_trade_session`,
@@ -77,70 +79,3 @@ EARS:
     Ok, moves nothing and clears only that side's confirm;
   - the same trade completes once the battle is over and both sides confirm.
 Tests: `server-module/src/trading_session_tests.rs`. Lenses: `reducer-security-auditor`.
-
-### rb-171 — a standing player's turns and bumps no longer keep it "moving" to other players (rv-20261224t0428z cluster 2; from wr261204-x NOTEC8C6B3)
-`touches: server-module/src/schema.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/pvp.rs, server-module/src/pvp_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/account_checks_tests.rs, server-module/src/accounts_tests.rs, server-module/src/economy_tests.rs, server-module/src/lifecycle_tests.rs, server-module/src/load_dev_tests.rs, server-module/src/npc_tests.rs, server-module/src/raising_tests.rs, server-module/src/tactics_tests.rs, server-module/src/world_binding_tests.rs, evals/baselines/table-schemas.json, client/src/module_bindings/**, ARCHITECTURE.md`
-`after:` — · source: wr261204-x · residual: R-wr261204-x-NOTEC8C6B3
-`category: gameplay · severity: MED`
-
-type: feature · tier: hard · size: L
-closes: R-wr261204-x-NOTEC8C6B3
-
-Measured at `0dd7ec3c`:
-
-- The exploit is live: the server applies an input when it accepts it, and since `wr261204-z`
-  (monster-realm#1088, merged) that is the only path. `MOVE_APPLY`, the queue and `set_move` are gone,
-  and #1088 moved code in most of the files cited here: find each place by symbol.
-- A turn, a bump or an in-place jump takes a chained slot (`next_slot`,
-  `game-core/src/world.rs:474-483`; `TURN_MS` 150 and `EFFECT_LEAD_MS` 150 at
-  `game-core/src/world.rs:260-278`; a bump lasts a step, `STEP_MS` 200 at `game-core/src/world.rs:14`). `Standing::is_moving` is true while the
-  latest slot starts more than `EFFECT_LEAD_MS` ahead (`server-module/src/guards.rs:282-284`), whatever
-  that slot's kind. So a player who turns every 150 ms stays "moving" on one tile. The red-team PoC
-  in the wr261204-x build note: 200 of 200 probes refused over 30 s.
-- The other-player gates that read it: `either_is_moving` (`server-module/src/guards.rs:350-354`)
-  refuses a PvP challenge (`server-module/src/pvp.rs:525-528`) and a trade session
-  (`server-module/src/trading_session.rs:977-979`) with `"moving"`. Both check that *before* range
-  (`server-module/src/pvp.rs:529`, `server-module/src/trading_session.rs:980`), so a caller at any distance learns the target is mid-walk.
-  `conversation_is_live` keeps a moving owner's NPC conversation at any distance and in any zone
-  (`server-module/src/movement.rs:1937`), which pins the NPC.
-- **The fix needs a schema change.** `MoveIntent` keeps only the latest slot's kind (`prev_kind`) and
-  the start of the slot before it (`prev_slot_start_ms`) (`server-module/src/schema.rs:150-155`).
-  `TOO_EARLY_MS` (`game-core/src/world.rs:274`, two steps and a turn) admits a step, turn, turn
-  chain, which leaves the same fields as turn, turn, turn: a step two slots back is invisible. A rule
-  built on today's fields either keeps the spammer moving or calls an unarrived walker standing. A
-  tail-appended `MoveIntent` column fixes it, for example the end of the latest slot that changed the
-  tile. Every `MoveIntent { … }` literal then gains the field: 15 server files (`git grep -c` at
-  `0dd7ec3c`), listed in `touches:`. `prev_kind = Jump` also marks a warp arrival
-  (`server-module/src/schema.rs:153-154`), so an in-place jump needs the same treatment.
-- `is_moving`'s callers are `either_is_moving` (`server-module/src/guards.rs:354`),
-  `conversation_is_live` (`server-module/src/movement.rs:1937`) and `standing_for_reach`
-  (`server-module/src/guards.rs:337`), by CodeGraph callers and `git grep` alike. `standing_for_reach`
-  gates only the caller's own reach (`economy.rs:139`, `npc.rs:401,533`, `raising.rs:315`). The fix
-  should leave it alone: a new predicate for other players' actions, not a change to `is_moving`.
-- `ARCHITECTURE.md` is in the slice, so complete its list of `client-wasm` exports too: it has never named
-  `predicted_stop`, `stop_owed`, `stop_bound` and `encounter_horizon` (rb-175's note n1; read at `f6d678b5`).
-- Design text to amend with it: `ARCHITECTURE.md:434-436` (in the slice). The supervisor amends the
-  harness texts: `movement-design.md` §4 rule 13 (moving before range, blind to the move's kind) and
-  the built criterion wr261204-x.16 (`harness:specs/monster-realm-v2/M-weekly-review-2026-12-04.spec.md:1284`).
-
-Criteria:
-- **C2.1** WHEN a player's slots since its last tile change are turns, bumps or in-place jumps only
-  and the slot that changed its tile has ended, THE SYSTEM SHALL treat it as standing for every other player's action: a PvP challenge
-  or a trade session aimed at it is not refused as `"moving"`, a caller out of range of the target's
-  published tile by more than a walk's maximum lead is refused on range before anything else, and its NPC conversation is judged by zone and talk range. A step that
-  has not reached its tile still makes it moving. Tests, one per clause:
-  - `pvp_tests.rs` and `trading_session_tests.rs`: the target sends a turn every 150 ms,
-    and a challenge or session from an in-range caller opens.
-  - `pvp_tests.rs` and `trading_session_tests.rs`: a moving target further away than the maximum
-    lead is refused `ERR_OUT_OF_RANGE`, never `"moving"`.
-  - `movement_tests.rs`: the tick ends the conversation of an owner who turns every 150 ms in
-    another zone.
-  - `guards_tests.rs`: a step, turn, turn chain whose step has not reached its tile still reads as
-    moving, so the fix does not reopen what the guard is there to stop. The caller's own reach gate's
-    `_x16` tests stay green unchanged.
-
-Tests: `cargo test -p monster-realm-module` over `guards_tests`, `pvp_tests`,
-`trading_session_tests`, `movement_tests`. Lenses: `reducer-security-auditor`, `desync-guard`
-(server-only guard; no game-core rule changes; a schema change, so the schema snapshot evals run).
-
-At merge (supervisor, harness side): amend `movement-design.md` §4 rule 13 and built criterion wr261204-x.16 (`M-weekly-review-2026-12-04.spec.md`) to the other-player predicate this slice adds; the caller's own reach gate (`standing_for_reach`) keeps rule 13 as written.
