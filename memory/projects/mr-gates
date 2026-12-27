@@ -2020,8 +2020,8 @@ def cmd_residuals(a, sub):
         if not r:
             return die("no residual %r" % rid)
         if r.get("status") in ("closed", "dispositioned"):
-            return die("%s is %s: a defect seen again after that is a new row (`residuals add`), "
-                       "its reason naming %s" % (rid, r["status"], rid))
+            return die("%s is %s: a defect seen again after that is a new row (`residuals add`, "
+                       "`-2` on the end of its --gate), its reason naming %s" % (rid, r["status"], rid))
         sightings = (r.get("sightings") or []) + [{"at": utc_now(), "where": a["reason"].strip()}]
         residual_append(dict(r, sightings=sightings), path)
         print("RESIDUAL-SEEN %s sightings=%d (the filing included)" % (rid, len(sightings) + 1))
@@ -2220,7 +2220,19 @@ def cmd_residuals(a, sub):
         rid = residual_upsert(a["slice"], a["gate"], a["title"], target, a["reason"],
                               {"Repo": a.get("domain", "project")}, path,
                               category=cat, severity=sev)
-        print("RESIDUAL-ADDED %s" % rid if rid else "RESIDUAL-EXISTS")
+        if rid:
+            print("RESIDUAL-ADDED %s" % rid)
+            return 0
+        folded = fold_residuals(rows)
+        rid = residual_id(a["slice"], a["gate"])
+        if folded[rid].get("status") not in ("closed", "dispositioned"):
+            print("RESIDUAL-EXISTS %s" % rid)
+            return 0
+        n = 2
+        while residual_id(a["slice"], "%s-%d" % (a["gate"], n)) in folded:
+            n += 1
+        print("RESIDUAL-EXISTS %s is %s, nothing was filed: if the defect is back, add it again with "
+              "--gate %s-%d" % (rid, folded[rid]["status"], a["gate"], n))
         return 0
     if sub == "sweep":
         dry, apply_ = bool(a.get("dry_run")), bool(a.get("apply"))
@@ -3144,6 +3156,18 @@ def selftest():
         chk.eq("K8-seen-counts", [("R-old-E1", ["run 1", "run 2"])],
                [(r["id"], [x["where"] for x in r["sightings"]]) for r in opens])
         chk.ok("K8-seen-closed-refused", shut != 0)
+        # ... and `add` on a closed row's id files nothing, so it says so and names a free --gate.
+        said = _io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(_io.StringIO()):
+            back = {"_residuals": lr, "slice": "new", "title": "t", "target": "backlog", "reason": "run 4",
+                    "category": "gameplay", "severity": "MED"}
+            cmd_residuals(dict(back, gate="E1"), "add")
+            cmd_residuals(dict(back, gate="E1-2"), "add")
+            cmd_residuals(dict(back, gate="E1"), "add")
+        said = said.getvalue().splitlines()
+        chk.ok("K8-add-closed-says-so", "is closed, nothing was filed" in said[0] and said[0].endswith("--gate E1-2"))
+        chk.eq("K8-add-again-files", "RESIDUAL-ADDED R-new-E1-2", said[1])
+        chk.ok("K8-add-closed-next-free", said[2].endswith("--gate E1-3"))
 
         # --- V. cmd_verify verdicts (end to end, capturing the emitted JSON) ---------------
 
