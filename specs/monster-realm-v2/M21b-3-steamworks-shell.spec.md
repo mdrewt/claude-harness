@@ -102,14 +102,21 @@ reach it with no code of its own; its desktop e2e must stay green.
 
 Shared by the slices that name them. Each follows an existing pattern.
 
-- **`client/src/input/padGate.ts`** (created by sws-5, pure, no import of a shell module): given
+- **`client/src/input/padGate.ts`** (sws-5, monster-realm#1130, merged; pure, no import of a shell module): given
   the reasons the pad may be elsewhere, each a `() => boolean`, it answers whether any holds now
-  and whether that has just begun. The game and the launcher each make their own. sws-5 gives both
-  their first reason; sws-6, sws-7 and sws-8 each add one.
+  and whether that has just begun. The game and the launcher each make their own. Both hold one
+  reason, a window without the focus (the game in the desktop shell only); sws-6, sws-7 and sws-8
+  each add one.
 - **What a window does with it.** Every frame it asks the gate before anything else reads the pad.
   When the pause begins it lets go of everything held (`releaseOnFocusLoss` in the game). While it
   lasts it reads the pad and calls `releaseAll()`, so a button held as it ends acts only once
   pressed again. That is what `pollPad` already does at a session-terminal phase change.
+- **The window gaining the focus lets go too.** A covered or minimised window runs no animation
+  frames, so the gate cannot see that the pad was away. `padWindowFocused` (`shell/input.ts`,
+  desktop shell only, on `window`'s `focus`) and the launcher's `windowFocused` (`padKeys.ts`) let
+  go of everything held. The launcher also acts on nothing for its first 30 pad reads
+  (`SETTLE_READS`, a guess that sws-2 checks). The game's page has no such rule: a direction
+  already held when A is let go on a world is a press there once the page lists the pad.
 - **The bridge verbs** follow `openExternal`: a port under `client/src/platform/` holds the
   browser's answer, `readShellHost` lists the verb, `gamePreload.ts` implements it, and the check
   behind it is in `desktop/electron/src/`. They are Electron's alone, as `accountToken` is, so
@@ -185,7 +192,7 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   numbers at most.
 - **Structure pass.** Read whole: `shell/input.ts`'s `pollPad`, `gamepadSource.ts`,
   `inputState.ts`, `steam.ts`, `shellHost.ts`, `gamePreload.ts`. Five earlier slices each added a
-  body to `pollPad` (gp-2, gp-4, gp-5, rb-138, rb-140) and sws-5 adds another, so sws-4
+  body to `pollPad` (gp-2, gp-4, gp-5, rb-138, rb-140) and sws-5 added another, so sws-4
   (monster-realm#1126, merged) made it a dispatch over named parts first. `desktop/electron/src/main.ts` and `client/src/main.ts` receive wiring
   only. No `structure.spec.md` section is needed.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
@@ -240,52 +247,18 @@ after: [rb-176]
   library with Steam Input on for the game, and with it off. A library entry is the operator's
   step, so the run records what it can and then parks for those two unless the entry is there.
 - One press cannot set a window, so every kind of press is made ten times, slow ones included.
+- Three readings the launcher takes from the pad source unchanged (sws-5), to confirm or reverse
+  from the record: each pad's press counts, so two pads that report one press move the focus two
+  controls, and with two worlds listed Down never rests on the second; a pad that goes away with a
+  button down has let go of it, so its A presses the focused control and its B is Escape; and B
+  let go while a join is pending closes the launcher, as the Escape key does.
+- Record how many reads after a page opens it first lists a pad whose button is already down. That
+  number checks the launcher's `SETTLE_READS`: listed later than that, a held B closes the
+  launcher when it is let go. A wrong value is a spec note.
 
 - **sws-2.1:** WHEN the probe has run, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each kind of start: every pad `navigator.getGamepads()` lists (its `id`, `mapping` and count); the pad edges, key events and mouse events that ten presses of A, ten D-pad presses and ten stick pushes gave the page, with the pad each edge came from and the largest gap between two edges of one press; and whether a new page sees the pad before its first press.
 - **sws-2.2:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
 - DoD: sws-2.1 and sws-2.2, checked by reading; `just ci` green.
-
-### sws-5 — the launcher takes the pad, and only the window in front does
-
-type: feature · tier: hard · size: M
-touches: desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/input/padGate.ts, client/src/input/padGate.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md, justfile
-after: [sws-4]
-
-- Contract: `padKeys.ts` drives the launcher from the client's own `GamepadSource`, imported as
-  `worldEntry.ts` imports the resolver, with the default pad table (the launcher is another origin
-  and cannot read the player's saved one). It is polled once per animation frame. Up and Down
-  become the arrow keys the pages already handle (`addressForm.ts`, `worldList.ts`) and B becomes
-  Escape. The friends panel (`worldSettings.ts`) handles no arrow keys, so a key the page leaves
-  alone falls back to the generic rule in sws-5.1. `main.ts` gains an import and one call.
-- A and B act as they are released. The A that opens a world is then up before the game's page
-  exists, so that page needs no rule for a pad it first sees with a button down.
-- The gate's first reason, in both windows: `document.hasFocus()` is false. The game asks it in the
-  desktop shell only.
-- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`, which sws-4 made
-  a dispatch over `letGoAtPhaseChange`, `pollTerminalPad`, `pollPadCell` and `pollGamePad`. Suites
-  that reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts` (it holds
-  the only test that a pad release alone leaves the keyboard the last source),
-  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
-  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
-  `pad-controls`, `pad-menu-flow` and `pad-battle`.
-- Four of its lines have no test that fails without them (sws-4's note): the `capturing` argument of
-  `pressEdges`, the release in the `finally` after a capture began, the `syncStack` after the
-  accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is checked by a
-  test this slice adds, or by reading.
-- `justfile` (added 2026-12-27, monster-realm#1130's first hosted run): one edit, `wasm` as the first
-  dependency of `desktop-test`, with the recipe's comment. The client's `GamepadSource` reaches
-  `client-wasm/pkg` through type imports (`input/router.ts`, `ui/leaderboardModel.ts`), and the
-  hosted `desktop` job typechecks before anything there builds that package. Shown by the
-  typecheck in a clone with no `client-wasm/pkg`, failing before the edit's build and passing after.
-
-- **sws-5.1:** WHEN the player presses Up or Down on the pad in the launcher, THE SYSTEM SHALL move the focus as the arrow key does there, and WHEN they press Left or Right, or the page leaves the arrow key unhandled, move it to the previous or next shown, enabled control of the page, wrapping at the ends.
-- **sws-5.2:** WHEN the player presses and releases A in the launcher, THE SYSTEM SHALL press the focused button, checkbox or radio once, choose the next option of a focused list, and do nothing on a text field; and WHEN they press and release B, do what Escape does there.
-- **sws-5.3:** WHEN the player presses and releases A on a world's Delete button, THE SYSTEM SHALL open no native box and show a line that deleting a world needs a mouse or a keyboard.
-- **sws-5.4:** WHILE a window of the desktop shell, the launcher or the game, does not have the focus, THE SYSTEM SHALL act on no pad press in it; the game SHALL let go of every held input as its window loses the focus; and a button held as a window gains the focus SHALL act only once released and pressed again.
-- **sws-5.5:** WHEN the client runs in a browser, THE SYSTEM SHALL read the pad as it does today whether or not the page has the focus.
-- **sws-5.6:** WHEN the Electron e2e, with a mocked pad and no key press, picks a world in the launcher's list and presses A, THE SYSTEM SHALL open that world with no button acting in it, and then open the main menu on Start.
-- DoD: sws-5.1 to sws-5.6 green; `just ci` and `just desktop-test` green, and `just desktop-e2e`
-  for both apps.
 
 ### sws-6 — the overlay opening lets go of everything held
 
@@ -303,6 +276,18 @@ blocked: its touches are restated for the mechanism sws-1 chose (by the supervis
   (its caller check included) is checked by the e2e or by reading. And
   `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
   only: add `accountToken`, `worldTicket` and this slice's verb there.
+- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`. Suites that
+  reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts`,
+  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
+  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
+  `pad-controls`, `pad-menu-flow` and `pad-battle`.
+- Four of that file's lines have no test that fails without them (sws-4's note): the `capturing`
+  argument of `pressEdges`, the release in the `finally` after a capture began, the `syncStack`
+  after the accelerators, and the focus guard of a waiting Pad cell. An edit to one of them, here
+  or in sws-7, is checked by a test the slice adds, or by reading.
+- With sws-6.6, record whether the first `navigator.getGamepads()` after a covered window is shown
+  again holds the pad's state of that moment, if a pad is connected. On Linux, under each app's
+  test driver, `document.hasFocus()` read true in the launcher and in the game at once.
 
 - **sws-6.1:** WHEN Steam's overlay opens while the player holds a direction on the keyboard or the pad, THE SYSTEM SHALL let go of every held input within two animation frames of `overlayOpen()` turning true, so the character stops, shown in the desktop e2e with the Steam fake.
 - **sws-6.2:** WHILE the overlay is open, THE SYSTEM SHALL act on no pad press in the game or the launcher, and WHEN it closes, act on a button or key still held only once it is released and pressed again.
