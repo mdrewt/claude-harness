@@ -94,58 +94,11 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next two are lines 5 and 6 of `docs/refactors/combat-carried-rules.md`, measured at `75a345a2`
-(line 4, `st-61`, is built: monster-realm#1146): the plan's test rows match the test files name for
-name, and no test it keeps, or gives to a later line, calls a function an earlier line removes. Each is
-a deletion of whole items with whole tests. Nothing outside `game-core` calls any of them, and neither
-does a test or a bench outside `game-core/src`.
-
-### st-62 — game-core: the 1v1 pre-turn and post-turn status effects go
-
-type: refactor · tier: routine · size: S
-touches: game-core/src/combat/status.rs, game-core/src/combat/mod.rs, game-core/src/lib.rs, game-core/src/combat/weather.rs, game-core/src/combat/status_tests.rs, game-core/src/tactics/queue_tests.rs, game-core/src/tactics/upkeep_tests.rs, game-core/src/tactics/queue.rs, game-core/src/tactics/upkeep.rs, ARCHITECTURE.md, docs/refactors/combat-carried-rules.md
-after: [st-61]
-
-Line 5 of the plan. `apply_pre_turn_effects` and `apply_post_turn_effects` go with their private
-helpers (`check_action_block`, `poison_dot_amount`, `burn_dot_amount`), their names in the two
-`pub use` lists, and 14 tests of `status_tests.rs`. `tick_status` and what it uses stay.
-
-The tester removes the 1v1 comparison from two tactics tests, which keep their names and literals:
-- `tactics/queue_tests.rs` `status_blocks_turn_matches_the_carried_pre_turn_rule_bt3_5` loses the
-  `carried_can_act` comparison, and that helper goes. The counts of blocking rolls and the boundary
-  assertions stay.
-- `tactics/upkeep_tests.rs` `status_tick_damage_is_the_carried_dot_for_every_max_hp_bt2_7` loses both
-  comparisons with `apply_post_turn_effects`. The literal amounts, the sums and the `None` loop stay.
-  Its last part goes on asserting, at 1 HP left, that the upkeep's `StatusTick` carries the full
-  amount and that the unit ends at 0 HP. The amount it expects there is the literal of the table
-  above it, not a value recomputed by the rule under test.
-
-The docs of `status_blocks_turn` (`tactics/queue.rs`), of `tactics/upkeep.rs`, `combat/status.rs`,
-`combat/mod.rs` and `combat/weather.rs` that name a removed function say what holds now: the rule is
-stated once in `tactics/` and pinned to literals. Those edits are to comments only. The `combat` row of
-`ARCHITECTURE.md` is corrected if it names what goes.
-
-Pins: none. No recipe, eval or mutation exclusion names either function. Survivors: the plan's
-section "The tests".
-
-The slice deletes line 5 of the plan and the rows that carry its number, with the plan's test counts
-and **Order** paragraph in line. The table under "What the two tactics tests compare against" has
-no row left after this slice, so that section goes too, and so does the sentence of rule 2 that counts
-those tests. It also takes out what the plan still says of two items the game no longer has: the row
-`PvpAction` and its name in rule 5, and `pvp_deadline_forfeit_side` (its row, and its name in the row
-of `SideId`). `pvp.rs` itself needs no edit.
-
-- **ST62.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the 14 tests the plan gives to line 5 removed, none added or renamed, and no assertion edited
-  except the 1v1 comparisons of the two tests named above.
-- **ST62.2:** WHEN `status_tick_damage` or `status_blocks_turn` is broken by each of its `cargo mutants`
-  mutants, THE two tests above SHALL still catch every one, each test run alone on its own rule, as
-  the plan's section "The surviving tests, demonstrated" records.
-- **ST62.3:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
-  `just test`, `just wasm`) IT SHALL pass with neither function defined and no `allow` attribute added.
-
-Confirmed in the diff at merge, not by a criterion: both functions and their helpers are gone, no
-body of a function that stays changes, and the plan's line 5 is gone.
+The next is line 6 of `docs/refactors/combat-carried-rules.md`, measured at `75a345a2` (lines 4 and 5,
+`st-61` and `st-62`, are built: monster-realm#1146 and #1147): the plan's test rows match the test files
+name for name, and no test it keeps, or gives to line 7, calls a function it removes. It is a deletion
+of whole items with whole tests. Nothing outside `game-core` calls any of them, and neither does a test
+or a bench outside `game-core/src`.
 
 ### st-63 — game-core: the 1v1 entry abilities, weather chip and active-slot helpers go
 
@@ -172,6 +125,10 @@ Text that names a removed item is corrected: the module docs of `ability.rs`, `w
 and `status.rs`; the doc of `status_token_key` in `content.rs` (`StatusKind::matches`); the comment in
 `world.rs` that gives `SwapError` as its pattern; the `combat` row of `ARCHITECTURE.md`; and the entry
 "Reject, don't clamp" of `docs/DECISIONS.md` if it still gives `set_active` or `SwapError` as an example.
+Two of those docs need more than a name taken out (found by st-62): the doc of `BattleEvent` in
+`types.rs` lists the variants the weather rules emit, and once they go only `StatusCured` is emitted;
+`ability.rs` speaks of pre-turn action-blocking checks in its module doc and in the doc of
+`apply_ability_modifiers`, and those checks are gone.
 
 The tester adds one test, ST63.3: the tests that held `active_monster` at a non-zero index drove the
 turn driver and went with line 4 (R-st-61-NOTEEBD5B3, LOW). Its one reader outside `game-core`,
