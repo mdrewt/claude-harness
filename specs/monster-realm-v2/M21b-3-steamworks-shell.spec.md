@@ -240,7 +240,7 @@ after: [rb-176]
 ### sws-6 — the overlay opening lets go of everything held
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, docs/refactors/client-platform.md, docs/refactors/desktop-shells.md, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/electron/src/overlaySignal.ts, desktop/electron/src/overlaySignal.test.ts, desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/overlay.spec.ts, desktop/e2e/shell.spec.ts, desktop/e2e/steam.spec.ts, docs/refactors/client-platform.md, docs/refactors/desktop-shells.md, docs/local-play.md, ARCHITECTURE.md
 after: [sws-9, sws-5, rb-176]
 
 - Contract: `overlaySignal.ts` turns the binding's `GameOverlayActivated` into one state, open or
@@ -267,7 +267,12 @@ after: [sws-9, sws-5, rb-176]
 - From rb-176's notes: no test imports `desktop/electron/src/main.ts`, so a handler's wiring there
   (its caller check included) is checked by the e2e or by reading. And
   `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
-  only: add `accountToken`, `worldTicket` and this slice's verb there.
+  only: add `accountToken`, `worldTicket` and this slice's verb there. Its list of the launcher's
+  bridge names `openWorld` only: list that bridge's functions there too.
+- `overlayOpen` is a top-level member of both bridges, whose keys `desktop/e2e/shell.spec.ts` (the
+  game page's and the launcher's) and `desktop/e2e/steam.spec.ts` (the game page's) assert: add it to
+  those lists and change nothing else in the two files. It has no handler and no `ipcMain.handle` line
+  (`docs/refactors/desktop-bridge.md` §5.5).
 - In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`. Suites that
   reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts`,
   `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
@@ -295,7 +300,7 @@ after: [sws-9, sws-5, rb-176]
 ### sws-7 — a pad types a name in the game with Steam's on-screen keyboard
 
 type: feature · tier: hard · size: M
-touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, desktop/e2e/steam.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
 after: [sws-9, sws-5, sws-6, rb-176]
 blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard types into the page takes a hand on a pad)
 
@@ -328,13 +333,22 @@ blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard ty
 - The Steam fake gains `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`. It answers
   `false` at once unless the control file says a keyboard is available; else it reports the overlay
   open, lets the test type, and settles `true` with the overlay closed when the control file closes it.
-- Contract: `steamKeyboard.ts` checks the caller with `senderIs`, checks the four numbers, converts
+- Contract: the handler in `steamKeyboard.ts` is told `trusted` first, as every built handler is, and
+  never asks `senderIs` itself; its `ipcMain.handle` line in `desktop/electron/src/main.ts` asks
+  `fromGame`, on a channel only the game page uses, and stands directly under the handler's
+  construction (in `gameBridge` once that function exists). That is the decision "`main` of the
+  Electron shell is an outline of named parts; a page's verbs are built and registered in that page's
+  part". The wrong-frame half of sws-7.4 is shown by the handler's unit test with `trusted` false and
+  by `senderIs`'s own tests; the line that joins them is checked by reading.
+- The handler checks the four numbers, converts
   them to the pixels above, and calls the floating keyboard in single-line mode.
   `padTyping.ts` exports `askForKeyboard(field)`, which asks only while a pad press is being routed;
   `shell/input.ts` knows that, and `lastSource` does not, because a pointer press leaves it alone.
   Its pending request is one more reason of the game's gate. `ProfileView` calls it through an
   optional callback for A on Name, which presses nothing today, and `BoxView` as the nickname row
   opens. `client/src/main.ts` passes the callbacks.
+- `showKeyboard` is a top-level member of the game page's bridge: add it to the key lists that
+  `desktop/e2e/shell.spec.ts` and `desktop/e2e/steam.spec.ts` assert.
 - Typed text reaches the field as ordinary key presses, so Enter commits as it does now.
 
 - **sws-7.1:** WHEN the player presses A with the pad on Profile's Name field, or opens the nickname row with it, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, and WHEN a key or the pointer opened the row or pressed the field, SHALL not ask.
@@ -350,11 +364,15 @@ blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard ty
 ### sws-8 — a pad types in the launcher, so a first world needs no keyboard
 
 type: feature · tier: routine · size: S
-touches: desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/electron/src/channels.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, docs/local-play.md, ARCHITECTURE.md
 after: [sws-7]
 
-- Contract: `LauncherBridge` gains `showKeyboard`, answered by sws-7's handler for the launcher's
-  window. `padKeys.ts` asks for it for A on a text field, in place of sws-5.2's nothing, and its
+- Contract: `LauncherBridge` gains `showKeyboard`, on a channel of its own with its own
+  `ipcMain.handle` line behind `fromLauncher`: no registration answers two pages. Both lines call
+  sws-7's one handler, which holds the one pending request, so it is built in `main` itself and handed
+  to each page's part where those exist. `steamKeyboard.ts` changes only if the handler must be told
+  which window's scale converts the rectangle. The launcher's key lists in `desktop/e2e/shell.spec.ts`
+  gain the member. `padKeys.ts` asks for it for A on a text field, in place of sws-5.2's nothing, and its
   gate gains the pending request as a reason. Enter from Steam's keyboard submits the form, as a
   typed Enter does.
 
