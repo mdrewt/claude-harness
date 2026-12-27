@@ -3476,6 +3476,9 @@ after: []
   - `ARCHITECTURE.md:2570` and the header comment of `scripts/e2e-shard-union.mjs` (`:18-22`) say "one
     `::warning` annotation naming each failed setup"; the script emits one per test
     (`scripts/e2e-shard-union.mjs:189-191`).
+- np1.1 is the rule as first built. Since ci-fix-20261226T2204 (monster-realm#1129) the
+  consecutive-tick check also reads the tile that starts each gap and needs every named gap
+  explained; the game's `docs/DECISIONS.md` states the rule in force.
 - **wr261204-np1.1:** WHEN a held walk's stream fails a check that names a gap's ending tile (the
   missed-two-ticks and consecutive-tick checks), THE SYSTEM SHALL repeat the setup only if
   `heldStepArrivals` shows a step at or past `SERVER_STEP_MS`, a `≤50` or a `?` on a tile that check
