@@ -372,7 +372,8 @@ not a ranking tool).
 Revisited 2026-12-11 (monster-realm#980), when three plans listed extractions and none still moved
 code out of `main.ts`: plans are sectioned in file order. A later plan's independent line is
 interleaved ahead of its turn only when the work it would unblock is blocked and the loop has
-nothing else to launch (operator).
+nothing else to launch (operator). The plans `st-58` to `st-60` write are sectioned after
+`test-pins.md` in the order those slices merged, not in file order (claude-harness#486).
 Function-shape work enters the same way, by a reader: a spec author's structure pass, the
 restructure sectioned with a move, or a build's `structure:` note that the supervisor sections or
 declines when the slice merges, after reading the function whole. A list of large or branchy
