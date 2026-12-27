@@ -117,8 +117,10 @@ Shared by the slices that name them. Each follows an existing pattern.
   frames, so the gate cannot see that the pad was away. `padWindowFocused` (`shell/input.ts`,
   desktop shell only, on `window`'s `focus`) and the launcher's `windowFocused` (`padKeys.ts`) let
   go of everything held. The launcher also acts on nothing for its first 30 pad reads
-  (`SETTLE_READS`, a guess that sws-2 checks). The game's page has no such rule: a direction
-  already held when A is let go on a world is a press there once the page lists the pad.
+  (`SETTLE_READS`, a guess that sws-2 checks; a read is an animation frame, so 30 are 0.21 s at the
+  operator's 144 frames a second. If they prove too few, the fix counts time, not reads). The game's
+  page has no such rule: a direction already held when A is let go on a world is a press there once
+  the page lists the pad.
 - **The bridge verbs** follow `openExternal`: a port under `client/src/platform/` holds the
   browser's answer, `readShellHost` lists the verb, `gamePreload.ts` implements it, and the check
   behind it is in `desktop/electron/src/`. They are Electron's alone, as `accountToken` is, so
@@ -217,6 +219,7 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 type: design · tier: hard · size: M
 touches: docs/local-play.md, docs/DECISIONS.md, docs/refactors/client-platform.md
 after: [rb-176]
+blocked: operator-steam-machine (monster-realm#1131: no pad answered on the host on 2026-12-27. The probe and the script are on the host in `C:\dev\mr-sws2`; the record, its pad cells unmeasured, is monster-realm#1138, open. Lifted when the operator runs `C:\dev\mr-sws2\tools\operator-pad-page.ps1` and gives its summary; the slice then resumes on that branch)
 
 - The decision rule is fixed above, before the measurement, so no judge scores alternatives here.
 - Needs the operator's Windows host with a physical pad connected ("The host").
