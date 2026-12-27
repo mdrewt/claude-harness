@@ -15,6 +15,125 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
+### rb-179 — client shell behaviours no test holds (rv-20261227t0600z cluster 2; from st-30 NOTE7794C5)
+`touches: client/src/shell/movement.test.ts, client/src/shell/input.test.ts, client/src/shell/battleFrame.test.ts, client/src/shell/account.test.ts, client/src/shell/menu.test.ts, client/src/shell/commands.test.ts`
+`after:` — · source: st-30 · residual: R-st-30-NOTE7794C5
+`category: netcode-determinism · severity: LOW`
+
+type: feature · tier: routine · size: S
+closes: R-st-30-NOTE7794C5, R-wr261204-x2-NOTE152D2C, R-wr261204-x2-NOTE0A8548, R-st-37-NOTECC9537, R-st-24-NOTEF4C359, R-st-26-NOTEAFB8A0, R-st-27-NOTEF726EF
+
+Tests only: no file outside the tests changes. The code is right today. Each row names a behaviour that
+could break with every test green: the review made each break at `661140fc` and saw that happen. sws-6 and then sws-7 will edit
+`client/src/shell/input.ts` and `client/src/shell/input.test.ts`
+(their `touches:` in `M21b-3-steamworks-shell.spec.md`), so the input tests are worth
+having first, and this slice cannot run beside either.
+
+Each criterion lists its breaks, 13 in all. **A new test counts only when it fails with its break made
+and passes without it.** Four more breaks also passed every test, but nobody could notice them, so they
+are left out: the baseline's time, the two of the IME Escape block, and the outcome-edge clear of
+R-st-28-NOTE25403B. The table in
+`memory/projects/residual-reviews/rv-20261227t0600z.md` says why.
+
+EARS:
+- **C2.1** (R-st-30-NOTE7794C5) WHEN a frame is drawn, THE SYSTEM SHALL read the held keys at the frame's
+  time, pass a snap on to the resolver, and record a slide along either axis and keep that record;
+  and WHEN a reconcile fails inside, THE SYSTEM SHALL log the fault and not throw it.
+  Breaks: `held.committedActive(performance.now())` (`client/src/shell/movement.ts:504`); `snapped: false`
+  (`client/src/shell/movement.ts:949`); the record reading x only, and the record cleared again by a whole
+  tile (`client/src/shell/movement.ts:969-971`); a rethrow in the outer catch
+  (`client/src/shell/movement.ts:769`). The record is read only by the test hooks and
+  `client/e2e/golden.spec.ts`.
+- **C2.2** (R-wr261204-x2-NOTE152D2C) WHEN a frame's first drain has begun a move, THE SYSTEM SHALL
+  not begin in that frame a move sent in it. Break: `p.drain(now)` without its condition
+  (`client/src/shell/movement.ts:509`).
+- **C2.3** (R-wr261204-x2-NOTE0A8548) WHEN a second zone is asked for while a zone switch is held, THE
+  SYSTEM SHALL switch to the second one. Break: keep the first zone's id
+  (`client/src/shell/movement.ts:640`). The content has two zones, so the test
+  gives the module a third one, or checks which id was tried and that the first zone was not entered.
+- **C2.4** (R-st-37-NOTECC9537) WHEN a menu accelerator is pressed over a frame the pop cannot take, THE
+  SYSTEM SHALL open no menu; and WHEN a bindable key or Escape is pressed while a Pad cell of Controls
+  waits for a button, THE SYSTEM SHALL cancel that key's repeats until it is released. Breaks: the length
+  guard removed (`client/src/shell/input.ts:248`); `noteNavHeld` removed
+  (`client/src/shell/input.ts:412`). For the first, put Help above a dialogue and press Y: with the
+  break, the menu opens over the dialogue. A conversation normally drops the player's frames, so the
+  test sets that stack itself. For the second, use PageDown: a movement key's repeats are already
+  cancelled (`client/src/shell/input.ts:391`).
+- **C2.5** (R-st-24-NOTEF4C359) WHEN the save of a data export does not start, THE SYSTEM SHALL keep the
+  export so that a second try can save it; and WHEN the store row is picked while a world's gate is up,
+  THE SYSTEM SHALL open the store page. Breaks: the export dropped after the save
+  (`client/src/shell/account.ts:171-185`); the store opened only with no gate up
+  (`client/src/shell/menu.ts:217-219`).
+- **C2.6** (R-st-26-NOTEAFB8A0) WHEN the player cancels a queued action in a battle, THE SYSTEM SHALL send
+  `cancelQueue` with that battle and unit. Break: `onCancelQueue` emptied
+  (`client/src/shell/battleFrame.ts:685-686`).
+- **C2.7** (R-st-27-NOTEF726EF) WHEN a Decline of a trade request is refused because the player is in a
+  battle, THE SYSTEM SHALL keep the request in the notices. Break: `markAnswered` for
+  `cancelTradeSession` moved above the battle refusal (`client/src/shell/commands.ts:91-95`).
+Tests: the six files in `touches` are the tests. Lenses: `reviewer`, `verifier` (makes each of the 13
+breaks again).
+
+### rb-178 — a world's host keeps nothing of the app open, and a quit that leaves processes says which and why (rv-20261227t0600z cluster 1; from lpw-14 QUITFLAKE2)
+`touches: desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/e2e/host.spec.ts, desktop/e2e/friends.spec.ts`
+`after:` — · source: lpw-14 · residual: R-lpw-14-QUITFLAKE2
+`category: loop-ops · severity: MED`
+
+type: feature · tier: routine · size: S
+closes: R-lpw-14-QUITFLAKE2, R-lpw-14-QUITFLAKE
+
+**This slice does not claim to end the red.** It fixes the fault that leaves two extra processes, and
+makes the next red say why the app had not stopped its host. That cause is not known yet.
+
+Measured at `661140fc`, on Linux only:
+
+- **The two reds are one failure.** Runs 51952797072 and 52027489294 both timed out in `quit()`
+  (`desktop/e2e/friends.spec.ts:539`) with three processes left. That wait is 20 s and starts once the
+  app has ended or was ended by force, so up to 40 s after the quit was asked for.
+- **Which three, by a local run** (the CI logs give only process ids): when the app's main process is
+  ended by force while a world is open, exactly three processes are left. They are Electron's network
+  process, the launcher window's renderer and the world's host, and they are still there 5 s later.
+  With only the launcher open, nothing is left. The gap between the renderer's and the host's process ids was 11 in one local run, as in both reds.
+- **Why the two others stay:** the host inherits the app's open files. It had 90 open, 16 of them
+  sockets or pipes it shares with the main process, and the browser profile's files among the rest.
+  Ending the host ends the other two at once. The app starts it with a plain `spawn`
+  (`desktop/electron/src/host.ts:918`, `desktop/electron/src/host.ts:934`), which closes none of them.
+- **So on CI the main process most likely ended without stopping its host.** At least four ways lead
+  there: the test ended it by force after 20 s (`desktop/e2e/friends.spec.ts:81`,
+  `desktop/e2e/friends.spec.ts:520-528`), it crashed, it stopped waiting for the host after 12 s
+  (`desktop/electron/src/main.ts:195`, `desktop/electron/src/main.ts:945-962`), or the host outlived
+  both stop signals (`desktop/electron/src/host.ts:669-684`). The logs do not say which.
+- **Not reproduced:** 229 local quits all ended with exit code 0, the slowest in 895 ms. They include
+  runs on one CPU, with a friend connected, and after an upgrade. The gate in front of the host
+  closed within 3 ms in 1,424 of 1,424 tries with clients connecting.
+- **A way that works:** a scratch build started the host through Electron run as Node
+  (`ELECTRON_RUN_AS_NODE`), closed the inherited files there, and replaced itself with the host by
+  `process.execve`. The host then had 18 files open and shared none, and it alone was left when the
+  main process was ended by force. The process id stays the same.
+- **Three cautions for that way.** The record of a host holds its executable
+  (`desktop/electron/src/host.ts:317-342`) and is written right after the start
+  (`desktop/electron/src/host.ts:757-765`), so it must wait for the replacement. The host must not
+  inherit `ELECTRON_RUN_AS_NODE`. And a failed `process.execve` aborts the process instead of throwing,
+  so a missing host program must be found before the start: a test expects no process id then
+  (`desktop/electron/src/host.test.ts:1937-1941`). The app sets no Electron fuse that turns the mode
+  off, and the script can be passed inline, so `build.mjs` need not change.
+- `spawnHost` has one caller, `nodeHostDeps` (`desktop/electron/src/host.ts:1045`), which the app and
+  the server's command line both use (`desktop/electron/src/serverCli.ts:359`).
+- The existing test that ends the main process by force looks only at the host
+  (`desktop/e2e/host.spec.ts:638-667`). An orphaned host is by design: the next start stops it.
+
+EARS:
+- **C1.1** (R-lpw-14-QUITFLAKE2) WHEN the Electron app's main process ends in any way on Linux while a
+  world it hosts is open, THE SYSTEM SHALL leave no process of the app but the world's host, and the host SHALL hold
+  none of the app's sockets, pipes or profile files open.
+- **C1.2** (R-lpw-14-QUITFLAKE) WHEN a quit in `friends.spec.ts` leaves a process that holds the user
+  data directory, or the app had to be ended by force, THE SYSTEM SHALL fail with a message that says how long the main
+  process took to end, its exit code or signal, whether the test forced it, and the process id, kind
+  and parent of each process left. A forced quit that leaves nothing passes today; failing it is meant.
+Tests: `desktop/e2e/host.spec.ts` for C1.1 (end the main process by force with a world open, then read
+the processes and the host's open files); `desktop/electron/src/host.test.ts` for the start of the
+host; for C1.2, the message is built by one small function with a test of its own in the same spec
+file. Lenses: `reviewer`, `red-team`.
+
 ### rb-174 — a player in a battle cannot open or complete a trade (rv-20261226t1139z cluster 1; from wr261204-j NOTE8D5F7E)
 `touches: server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, ARCHITECTURE.md, docs/DECISIONS.md`
 `after:` [rb-171] · source: wr261204-j · residual: R-wr261204-j-NOTE8D5F7E

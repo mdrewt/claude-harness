@@ -1,7 +1,7 @@
 # Spec: M-postgate-client-coverage — extract the client shell's inline decision logic into tested pure cores
 
 **Status:** specced 2026-09-30 · **re-scoped 2026-10-01** by the operator's controls redesign
-(`M-postgate-console-controls.spec.md`, PLAN §9 item 1) · build-ready: pgcc-a runs FIRST, before the
+(M-postgate-console-controls, built) · build-ready: pgcc-a runs FIRST, before the
 controls milestone's ctl-1; pgcc-c and pgcc-d run after its ctl-15, re-verifying every Evidence
 bullet at build time · **Project:** monster-realm (client only) ·
 **Surveyed against:** monster-realm master `efd3f3a0` (symbols cited below; line numbers are

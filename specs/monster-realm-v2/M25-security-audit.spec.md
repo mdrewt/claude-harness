@@ -90,6 +90,7 @@ the UI's error copy changes), `client/e2e/trade-zz-negative.spec.ts`.
   change, adjudicated by the human ratification of this spec, because the old behaviour is the leak.
 
 ### S2 — `battle_challenge` payload split (the 2026-08 spec's residual 2, still valid)
+Closes `R-wr261211-b-NOTE8D14E1` (MED, security-privacy; still real at `661140fc`).
 `challenger_party_ids` is public on every pending challenge. The client never reads it (only
 `net/rowConvert.ts` copies it), and the server reads it at accept (`pvp.rs`). A flat participant-scoped
 view would break `buildPvpChallengeViewModel`'s busy-set (`client/src/ui/pvpModel.ts`), which legitimately
