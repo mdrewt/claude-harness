@@ -20,10 +20,10 @@ player who holds a pad or opens the overlay:
 1. **The game cannot tell that the overlay opened** (built: sws-6, monster-realm#1142). The page gets no `blur` and no `keyup`, so a
    direction held when Shift+Tab opens the overlay stays held and the character walks on
    (measured, `docs/local-play.md` §2, "What the page sees when the overlay opens").
-2. **Nobody has measured what a pad does under Steam.** The client reads pads through the
-   browser's Gamepad API. Steam Input presents a pad to a game as an Xbox pad. Whether the page
-   sees that pad, or sees it beside the physical one, is unmeasured, and two pads that report one
-   press count as two presses today (`gamepadSource.test.ts`, "two pads").
+2. **Nobody had measured what a pad does under Steam** (measured: sws-2, monster-realm#1138). The
+   client reads pads through the browser's Gamepad API. Started from the Steam library with Steam
+   Input on, the page listed one Xbox pad and one press gave one press. Two pads that report one
+   press count as two presses (`gamepadSource.test.ts`, "two pads"); no start has shown that case.
 3. **A pad cannot type**, and it cannot work the launcher at all: the launcher's pages read keys
    only, so a player on the pad never reaches a world.
 
@@ -72,16 +72,22 @@ holds it.
 
 **One press must never count twice**, in two parts:
 
-- _Two pads, one press._ Today each pad's press counts. sws-2 measures whether Steam shows the
-  page two pads for one press. If it does, the table's second row builds the fix, and this milestone
-  stays open until that slice has merged.
+- _Two pads, one press._ Each pad's press counts. sws-2's run listed one pad, so the table's second
+  row did not fire and no fix is owed; the rule is neither confirmed nor reversed.
 - _Two routes, one press._ The client reads pads from one place. If a bridge read is ever built
   (the table's fourth row), it replaces `navigator.getGamepads` in both the game's `getPads` and the
   launcher's; the two are never merged.
 
-sws-2 measures the route and decides by this table. The start from the Steam library with Steam
-Input on decides; the other starts are recorded beside it. sws-2 writes the section of any slice
-the table asks for as a spec note, and the supervisor sections it.
+**Decided by sws-2 (monster-realm#1138): the first row.** The start from the Steam library with
+Steam Input on decided; the other starts are recorded beside it. The record is the game's
+`docs/local-play.md` §2, "What a pad looks like to the page under Steam", and the decision its
+`docs/DECISIONS.md`, "Under Steam the game reads the pad through the browser's Gamepad API, and the
+app calls no Steam Input API". Its limits: one pad model (an Amazon Luna pad, vendor 0x1949), on a
+non-Steam shortcut whose Steam Input setting the operator forced by hand, so neither Steam's default
+for an entry nor a Steam app's own entry was read; and only A, B, Down on the D-pad, the left stick
+pushed down, the right stick with its click, and the triggers were pressed. Outside Steam and with
+Steam Input off the page listed no pad, but the logs do not show that ten presses were made there
+(`R-sws-2-sws-2.1`). The other rows stay as the answer to a pad that behaves otherwise.
 
 | What sws-2 finds under Steam | Outcome |
 | --- | --- |
@@ -122,8 +128,10 @@ Shared by the slices that name them. Each follows an existing pattern.
   frames, so the gate cannot see that the pad was away. `padWindowFocused` (`shell/input.ts`,
   desktop shell only, on `window`'s `focus`) and the launcher's `windowFocused` (`padKeys.ts`) let
   go of everything held. The launcher also acts on nothing for its first 30 pad reads
-  (`SETTLE_READS`, a guess that sws-2 checks; a read is an animation frame, so 30 are 0.21 s at the
-  operator's 144 frames a second. If they prove too few, the fix counts time, not reads). The game's
+  (`SETTLE_READS`; a read is an animation frame, so 30 are 0.21 s at the operator's 144 frames a
+  second). In sws-2's start with Steam Input on, three pages of three opened under a held button
+  listed the pad at read 1 with the button down, so 30 were enough there and the rule is needed. If
+  they prove too few elsewhere, the fix counts time, not reads. The game's
   page has no such rule: a direction already held when A is let go on a world is a press there once
   the page lists the pad.
 - **The bridge verbs** follow `openExternal`: a port under `client/src/platform/` holds the
@@ -142,7 +150,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 | --- | --- |
 | Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (on the Windows host the answer was read as each window's own, over two starts of the app: `docs/local-play.md` §2, "The overlay opening in the app") |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
-| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1 and sws-6 (built), sws-2 and sws-7.7 |
+| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2 and sws-6 (built), and sws-7.7 |
 
 **The host.** A slice that needs the operator's Windows host has lpw-10's allowance
 (M-local-play): the run drives it from WSL through interop, builds in a scratch directory under
@@ -159,7 +167,7 @@ no other milestone waits on it but the closed beta.
 
 | Deferred | Target | Why |
 | --- | --- | --- |
-| An action set of the game's own (per-action rebinding in Steam, Steam's glyphs), an official controller configuration, and the pad check repeated on the game's own app id | Follow-up row `R-m21b3-spec-NOTE3AE36C` | Each needs the game's own app (acs-11) and a page of the Steamworks site only the operator can edit |
+| An action set of the game's own (per-action rebinding in Steam, Steam's glyphs), an official controller configuration, and the pad check repeated on the game's own app id, with what sws-2's run could not show: a pad the page lists without Steam Input (an Xbox pad), its ten presses made in all three starts, whether the page then lists it beside Steam's pad, and the first `navigator.getGamepads()` after a covered window is shown again | Follow-up row `R-m21b3-spec-NOTE3AE36C` | Each needs the game's own app (acs-11) and a page of the Steamworks site only the operator can edit |
 | The overlay, the pad and the keyboard on Linux, the Steam Deck and macOS | The same row | No such machine is available; `docs/local-play.md` §2 lists them as unmeasured |
 | Answering the shell's native windows with a pad: the box that asks before a world is deleted, the save dialog, and the box that says why a world closed or did not open | Follow-up row `R-m21b3-spec-NOTEB02A8E` | They are the operating system's windows, and moving them into the pages is work of its own. sws-5.3 keeps the pad from opening the first |
 | The pad's keycaps staying up while Steam's keyboard types | None, by design | Its key presses look like any keyboard's, so the hint bar shows key names until the next pad press puts it right |
@@ -172,13 +180,14 @@ no other milestone waits on it but the closed beta.
 On `master` once the last slice has merged: `just ci`, `just desktop-test`, `just desktop-e2e
 electron` and `just desktop-e2e tauri` are green; the bindings are unchanged (no slice touches the
 module); the e2e journeys of sws-5 to sws-8 pass in one run; `docs/local-play.md` §2 holds a row
-for each live criterion; and any slice sws-2's table asked for has merged.
+for each live criterion.
 
 ## Risks and decisions
 
-- `decision-defaulted:sws-steam-input-route=browser-gamepad-path`. Reversed by sws-2's table.
-- `decision-defaulted:sws-two-pads=each-pad-counts-until-measured`. Reversed by the second row of
-  sws-2's table.
+- `decision-defaulted:sws-steam-input-route=browser-gamepad-path`. Confirmed by sws-2 (row 1); the
+  game's `docs/DECISIONS.md` holds it and what reopens it.
+- `decision-defaulted:sws-two-pads=each-pad-counts-until-measured`. Stands: one pad was listed, so
+  sws-2's run neither confirmed nor reversed it. A start that shows two takes the table's second row.
 - `decision-defaulted:sws-unfocused-window=pad-ignored`, in the desktop shell only. The launcher
   can stand beside a game window, and one press would otherwise act in both. A browser tab is
   unchanged.
@@ -205,8 +214,9 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   81 for a native module of our own. What reopens it is in the game's `docs/DECISIONS.md`, "The Steam
   overlay's state comes from Steam's callback, through the project's own build of the binding".
 - **A desktop layout.** Started outside Steam, or with Steam's desktop layout active, a pad may
-  also send keys and mouse moves. The page cannot tell those from a real keyboard. sws-2 records
-  whether it happens.
+  also send keys and mouse moves. The page cannot tell those from a real keyboard. In
+  sws-2's run it did not happen with Steam Input on. A `keyup` with `key` "Unidentified" and mouse
+  moves reached the page in the start outside Steam, and no log names their sender.
 - **The bridge grows.** The operator allowed it for the verbs the plan names (#892). PLAN §9 asks
   for both capabilities; neither verb hands the page a Steam object, and the page sends four
   numbers at most.
@@ -223,43 +233,13 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   review, and so do sws-6's three, all LOW: `R-sws-6-NOTEB9A01B` (a touch begun before the overlay opens
   still presses B), `R-sws-6-NOTE6B0BE2` (Enter held as the overlay closes presses the focused button at
   each repeat) and `R-sws-6-NOTEA5CA14` (one start with its launcher beside its game was not read, nor
-  which of the two windows the overlay draws over). The rest are LOW.
+  which of the two windows the overlay draws over), and sws-2's `R-sws-2-NOTEAAD023` (LOW: a pad button
+  held as the overlay opens read as let go 15 ms before the page was told, so sws-6's pause does not
+  cover it, and in the launcher A presses the focused control and B is Escape; whether Steam or the
+  thumb let go is not logged). The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
 
 ## Slices
-
-### sws-2 — what a pad looks like to the page under Steam (design)
-
-type: design · tier: hard · size: M
-touches: docs/local-play.md, docs/DECISIONS.md, docs/refactors/client-platform.md
-after: [rb-176]
-
-- The decision rule is fixed above, before the measurement, so no judge scores alternatives here.
-- Needs the operator's Windows host with a physical pad connected ("The host"). **The operator made
-  the run on 2026-12-27** (monster-realm#1131, run `op-20261227T162938`, a Luna pad, vendor 0x1949; its
-  summary and logs are in `C:\dev\mr-sws2\out`), and the slice resumes on monster-realm#1138 to
-  record it. From the Steam library with Steam Input on, the page listed one `standard` pad and each
-  press came once, from that pad, with no key or mouse event. With Steam Input off, and outside Steam,
-  the page listed no pad; that is this pad model on this host, not shown for others.
-- Three starts: outside Steam with Steam running, which the run makes itself; and from the Steam
-  library with Steam Input on for the game, and with it off. A library entry is the operator's
-  step, so the run records what it can and then parks for those two unless the entry is there.
-- One press cannot set a window, so every kind of press is made ten times, slow ones included.
-- Three readings the launcher takes from the pad source unchanged (sws-5), to confirm or reverse
-  from the record: each pad's press counts, so two pads that report one press move the focus two
-  controls, and with two worlds listed Down never rests on the second; a pad that goes away with a
-  button down has let go of it, so its A presses the focused control and its B is Escape; and B
-  let go while a join is pending closes the launcher, as the Escape key does.
-- Record how many reads after a page opens it first lists a pad whose button is already down. That
-  number checks the launcher's `SETTLE_READS`: listed later than that, a held B closes the
-  launcher when it is let go. A wrong value is a spec note.
-- Record whether the first `navigator.getGamepads()` after a covered window is shown again holds the
-  pad's state of that moment (sws-6 had no pad to read it with). With no pad connected the host lists
-  three controllers, two flight sticks and rudder pedals, none with the `standard` mapping.
-
-- **sws-2.1:** WHEN the probe has run, THE SYSTEM SHALL state in `docs/local-play.md` §2, for each kind of start: every pad `navigator.getGamepads()` lists (its `id`, `mapping` and count); the pad edges, key events and mouse events that ten presses of A, ten D-pad presses and ten stick pushes gave the page, with the pad each edge came from and the largest gap between two edges of one press; and whether a new page sees the pad before its first press.
-- **sws-2.2:** WHEN the record is complete, THE SYSTEM SHALL name the outcome row of this spec's table "Steam Input: one route at a time" that the record supports, record the route in `docs/DECISIONS.md` and in the pad's row of `docs/refactors/client-platform.md` §1.4, and give the section text of any slice that row asks for as a spec note.
-- DoD: sws-2.1 and sws-2.2, checked by reading; `just ci` green.
 
 ### sws-7 — a pad types a name in the game with Steam's on-screen keyboard
 
@@ -268,12 +248,12 @@ touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desk
 after: [sws-9, sws-5, sws-6, rb-176, sws-2]
 
 - **Measured by the operator's pad run** (2026-12-27, monster-realm#1131; runs `op-20261227T1657-pad`
-  and `-decline` in `C:\dev\mr-sws1\out`; sws-2 records them in `docs/local-play.md` §2), started
+  and `-decline` in `C:\dev\mr-sws1\out`; recorded in `docs/local-play.md` §2, "The operator's pad run"), started
   outside Steam with Steam in Big Picture mode:
   - What the keyboard types reaches the page as trusted key events. A letter: `keydown`, `keypress`,
     `keyup`, `code` `KeyQ`. An accented letter: `keydown` and `keypress` with the letter as `key`, an
-    empty `code`, `keyCode` 231 at the `keydown` and no `keyup`. Backspace and Enter: with the `key`
-    and `code` of a keyboard's.
+    empty `code`, `keyCode` 231 at the `keydown`, 233 at the `keypress`, and no `keyup`. Backspace
+    and Enter: with the `key` and `code` of a keyboard's, Backspace with no `keypress`.
   - Enter closes the keyboard by itself, and so does the player's own dismissal: each time the
     dismissal callback and the overlay's `closed` came within 40 ms of each other, in either order. So
     the app need not close the keyboard, the binding's patch gains no call, and sws-1's decision stands.

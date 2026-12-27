@@ -123,13 +123,12 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
 7. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 7
    `sws-` slices) — what M-local-play's Electron app still lacks under Steam, against App ID 480
    until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
-   Input reaches the virtual buttons with one press counted once (sws-2 measures it and sections a
-   fix if it fails), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
-   and the launcher's text fields (there is no box search field). sws-1, sws-4,
+   Input reaches the virtual buttons with one press counted once (sws-2 measured it: it does, and no
+   fix is owed), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
+   and the launcher's text fields (there is no box search field). sws-1, sws-2, sws-4,
    sws-5, sws-6 (the overlay's opening) and sws-9 (the project's own build of the Steam binding, with
    the overlay's callback) are built.
-   The operator's pad run is made (monster-realm#1131, 2026-12-27): sws-2 resumes to record it
-   (monster-realm#1138), then the keyboard, sws-7 and sws-8. The Steam
+   Still to build: the keyboard, sws-7 and then sws-8. The Steam
    sign-in moved to M-account-service (acs-12).
 8. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
