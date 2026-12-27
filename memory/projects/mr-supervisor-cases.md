@@ -1,12 +1,10 @@
 # SUPERVISOR CASES — rules for rarer situations
 
-Part of the supervisor doctrine (`mr-supervisor-prompt-native.md`, which every tick reads). Each
-section below is read when a line of that prompt names it: read that section before acting, in
-the same tick. The prompt's rules still bind; a section here only adds what to do in its case.
+Part of the supervisor doctrine (`mr-supervisor-prompt-native.md`). Read a section when a line of
+that prompt names it, before acting, in the same tick. The prompt's rules still bind.
 
 ## Hold flag
-The hold flag = `$MEM/.native-supervisor-disabled`, managed ONLY via `mr-hold` (never
-create/touch/chmod/mv/rm/redirect it). Unattributed = OPERATOR = never self-clearable; found
+The hold flag is managed ONLY via `mr-hold`. Unattributed = OPERATOR = never self-clearable; found
 mid-tick → stand down (the wrapper raises the issue). Only `mr-hold set/clear --by supervisor`
 for your own holds. `MR_FORCE=1` is the operator's escape hatch, never yours. Read state via
 `mr-hold status`; when TICK PROVENANCE says `src=manual forced=1` the operator invoked THIS run
@@ -54,18 +52,26 @@ also, in every corpus section whose `blocked:` names that plan's file (`docs/ref
 adds that slice's id (or the plan's last sectioned `st-` id) to `after:` and deletes the `blocked:` line.
 
 ## Harness slice
-**Anti-reaccretion:** a supervisor-launched HARNESS slice may not touch `standards/`,
+A supervisor-launched HARNESS slice may not touch `standards/`,
 `.claude/`, the prompt, CASES, `mr-brief-template.md`, or `build-loop-prompt.md` without a prior
 `mr-ask-drew` approval. A harness slice's gate is `mr-selfcheck` + the touched tools'
 `--selftest`, NOT harness `just ci`.
 
 ## Red checks
-- `master` CI red (or cancelled, none newer) → attempt 1 on a PR-green tree (`headSha^{tree}` =
-  `pull/<n>/head^{tree}`, n from the squash subject): ONE `gh run rerun <id> --failed` +
-  `mr-ci-watch --run <id>` (flake → residual); else launch a `ci-fix-<utc>` rooted run (hard;
+- `master` CI red (or cancelled, none newer) → attempt 1 on a PR-green tree (`headSha` differs from
+  `pull/<n>/head`, n from the squash subject, in nothing but `*.md`: `git diff --name-only`): ONE
+  `gh run rerun <id> --failed` + `mr-ci-watch --run <id>` (passes → a flake, below); else launch a `ci-fix-<utc>` rooted run (hard;
   routine when dependency-only; revert-first; touches/target from the failing area).
-- PR checks red on an infra/flaky step → the same ONE rerun + watch + flake residual; attempt 2
+- PR checks red on an infra/flaky step → the same ONE rerun; attempt 2
   red there → escalate.
+- A flake → its open row, by test name (`mr-gates residuals list --json`): none → `residuals add`, the
+  test in the title; one → `residuals seen --id R --reason <run>`, never a second row, and promote it
+  as the next free tick's action, any severity (refused → fold into an unbuilt slice). Its fix closes it only if the PR
+  shows the failure reproduced before the fix and gone after.
+
+## Needs
+Run a slice's `needs:` command (`standards/spec-driven.md` §Rules) just before any launch. It fails →
+not ready (no `held=`): one non-blocking `mr-ask-drew` says what to connect; pick the next.
 
 ## Merge conflict
 Conflicting PRs park, EXCEPT a conflict set ⊆ doc set (resolve: union/append; DECISIONS.md
@@ -97,7 +103,7 @@ Milestone built (in `closable_milestones[]`) → `close-<milestone>`: routine, h
 touches its spec F + PLAN.md + `structure.spec.md`. target_desc: `mr-gates notes fold` per slice,
 then `notes harvest --spec-file F` rc 0; lasting decisions present in the owning repo's
 `docs/DECISIONS.md` (missing → PR body; you ship them as a game doc-only PR at merge); its
-`prune_close` section appended to `structure.spec.md`; delete F (or only its built slices if PLAN
+`prune_close` section (if any) appended to `structure.spec.md`; delete F (or only its built slices if PLAN
 §9 names unbuilt scope in F) and uncited `$MEM/monster-realm-<slice>-*`; PLAN §9 → §Built.
 
 ## Credit stop
@@ -111,5 +117,5 @@ then `notes harvest --spec-file F` rc 0; lasting decisions present in the owning
   merge a stopped/`wip:` branch.
 
 ## Mutex takeover
-Takeover of the chain-owner mutex needs ALL of: stale heartbeat, no live rooted-run pid, no
-un-merged `.done`. Take it ONLY via `$MEM/mr-lock take` (prompt, Execution model step 3).
+Needs ALL of: stale heartbeat, no live rooted-run pid, no
+un-merged `.done`. ONLY via `$MEM/mr-lock take` (prompt, step 3).

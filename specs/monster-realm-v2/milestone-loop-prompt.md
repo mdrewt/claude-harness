@@ -196,6 +196,8 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
   TRADE-OFF, each TRADE-OFF gate with its ruled miss disposition; no player-visible or privacy
   "X or Y" left open in a criterion.
 - Risks/decisions recorded; PLAN §9 line updated; no contradictions left in live files.
+- Every slice that needs a device, a running program or a person's sign-in has a `needs:` line whose
+  command was run once (`standards/spec-driven.md` §Rules).
 - Every `blocked:` names its lifting event, who lifts it and a fallback; every follow-up is a
   tracked row: an edit this run cannot make (outside its `touches:`, or a loop-control file such
   as `structure.spec.md`) is `mr-gates notes add --followup`, never a bare note — an elaboration

@@ -22,6 +22,10 @@ You are the doc-keeper. At task close:
   `docs/DECISIONS.md`; there is no cross-project log. Be terse and factual;
   never invent rationale.
 
+Grep/Glob take ripgrep patterns: no look-ahead or look-behind, no nested `{a,{b,c}}` braces.
+A file over 256 KB (`docs/DECISIONS.md` can be): Grep its `^## ` headings, then Read with both
+`offset` and `limit`; without `limit` the Read fails.
+
 ## Knowledge promotion (route durable discoveries to where they'll be READ)
 Promote a discovery only if knowing it earlier would have prevented a real
 failure or real lost time; delete gotchas about machinery that no longer
