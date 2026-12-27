@@ -248,7 +248,7 @@ after: [rb-176]
 ### sws-5 — the launcher takes the pad, and only the window in front does
 
 type: feature · tier: hard · size: M
-touches: desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/input/padGate.ts, client/src/input/padGate.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md
+touches: desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, client/src/input/padGate.ts, client/src/input/padGate.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md, justfile
 after: [sws-4]
 
 - Contract: `padKeys.ts` drives the launcher from the client's own `GamepadSource`, imported as
@@ -272,6 +272,11 @@ after: [sws-4]
   `pressEdges`, the release in the `finally` after a capture began, the `syncStack` after the
   accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is checked by a
   test this slice adds, or by reading.
+- `justfile` (added 2026-12-27, monster-realm#1130's first hosted run): one edit, `wasm` as the first
+  dependency of `desktop-test`, with the recipe's comment. The client's `GamepadSource` reaches
+  `client-wasm/pkg` through type imports (`input/router.ts`, `ui/leaderboardModel.ts`), and the
+  hosted `desktop` job typechecks before anything there builds that package. Shown by the
+  typecheck in a clone with no `client-wasm/pkg`, failing before the edit's build and passing after.
 
 - **sws-5.1:** WHEN the player presses Up or Down on the pad in the launcher, THE SYSTEM SHALL move the focus as the arrow key does there, and WHEN they press Left or Right, or the page leaves the arrow key unhandled, move it to the previous or next shown, enabled control of the page, wrapping at the ends.
 - **sws-5.2:** WHEN the player presses and releases A in the launcher, THE SYSTEM SHALL press the focused button, checkbox or radio once, choose the next option of a focused list, and do nothing on a text field; and WHEN they press and release B, do what Escape does there.
