@@ -303,7 +303,7 @@ except Exception: print('')" 2>/dev/null)
     DONE_WAIT=1
     CIW=$(cat "/tmp/mr_ciwatch_$SLICE.lock.d/pid" 2>/dev/null)
     if [ -n "$CIW" ] && grep -q mr-ci-watch "/proc/$CIW/cmdline" 2>/dev/null \
-       && [ -n "$(find "/tmp/mr_ciwatch_$SLICE.lock.d/pid" -mmin -45 2>/dev/null)" ]; then CI_WAIT="$CI_WAIT $SLICE"; else UNWATCHED=1; fi
+       && [ -n "$(find "/tmp/mr_ciwatch_$SLICE.lock.d/pid" -mmin -60 2>/dev/null)" ]; then CI_WAIT="$CI_WAIT $SLICE"; else UNWATCHED=1; fi
   elif [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null; then UNWATCHED=1; fi   # a dead run with no .done needs a session
 done
 PENDING=$(ls -A "$MEM/pending-events" 2>/dev/null | grep -v "^archive$" | grep -v "^\." | head -1)   # dotfiles never count: a stray rename must not defeat the FREE fastpath forever   # archive/ lives inside this dir — excluding it restores the FREE fastpath (bug 2026-07-26: every live-chain standdown was a paid spawn since first archival)
@@ -364,7 +364,7 @@ done
 if [ "$LIVE" -eq 1 ] && [ "$DONE_WAIT" -eq 0 ] && [ -z "$PENDING" ] && [ "${CGATE#DUE }" = "${CGATE:-}" ]; then log "STANDDOWN live-chain:$LIVE_SLICES"; exit 0; fi
 # Every finished run's PR is watched by a live mr-ci-watch, whose event is the next thing to act on:
 # an hourly tick in between only paid to say so. Cron only; a dead run, an unwatched `.done` or a
-# watch over 45 min old (CI takes ~7; the watcher itself gives up only after ~2h50m) passes.
+# watch over an hour old (CI takes 22 to 31 min; the watcher itself gives up only after ~2h50m) passes.
 if [ "$SRC" = "cron" ] && [ "${MR_FORCE:-0}" != "1" ] && [ -n "$CI_WAIT" ] && [ "$UNWATCHED" -eq 0 ] && [ -z "$PENDING" ] && [ "${CGATE#DUE }" = "${CGATE:-}" ]; then log "STANDDOWN ci-watched:$CI_WAIT"; exit 0; fi
 
 # gate 2: rate-limit reset-time from mr-state.json

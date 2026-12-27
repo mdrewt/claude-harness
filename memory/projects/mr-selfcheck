@@ -4043,7 +4043,7 @@ with tempfile.TemporaryDirectory(prefix="mr-selfcheck-tick.") as root:
                 pidf = box + "/tmp/mr_ciwatch_s-a.lock.d/pid"
                 put(pidf, str(sleeper.pid))
                 if old:
-                    os.utime(pidf, (time.time() - 3600,) * 2)
+                    os.utime(pidf, (time.time() - 3700,) * 2)
             if dead:
                 put(box + "/mem/.harness-runner.s-b.lock", "{}")
             if pending:
@@ -4068,6 +4068,36 @@ with tempfile.TemporaryDirectory(prefix="mr-selfcheck-tick.") as root:
 
     ck("orphan-live-log", orphan('{"type":"assistant"}'), True)
     ck("orphan-finished-log", orphan('{"total_cost_usd":1,"type":"result"}'), False)
+
+    # mr-ci-watch: a cancelled push run (100) that a newer one (200) replaced hands its watch over
+    def handover(*flags, newest=200):
+        box = sandbox()
+        os.makedirs(box + "/bin")
+        old, new = "a" * 40, "b" * 40
+        put(box + "/bin/gh", """#!/bin/bash
+case "$*" in
+  *"run list"*"-c %s"*) echo 100;;
+  *"run list"*"-c %s"*) echo 200;;
+  *"run list"*"-b master"*) echo "%d %s";;
+  *"run view 100"*headBranch*) echo "master push";;
+  *"run view 100"*conclusion*) echo "completed 1 cancelled";;
+  *"run view 200"*conclusion*) echo "completed 1 success";;
+esac
+""" % (old, new, newest, new))
+        os.chmod(box + "/bin/gh", 0o755)
+        watch = open(os.path.join(MEM, "mr-ci-watch")).read().replace("/tmp/mr_", box + "/tmp/mr_")
+        lines = ["MEM=%s/mem" % box if l.startswith("MEM=") else l for l in watch.split("\n")]
+        # the watch that takes over runs in the foreground, so its event is there on return
+        put(box + "/mem/mr-ci-watch", "\n".join(lines).replace('"${NEXT[@]}" >/dev/null 2>&1 &', '"${NEXT[@]}" >/dev/null 2>&1;'))
+        put(box + "/mem/mr-native-tick.sh", "true\n")
+        subprocess.run(["bash", box + "/mem/mr-ci-watch", "--sha", old] + list(flags), capture_output=True, timeout=60,
+                       env=dict(os.environ, PATH=box + "/bin:" + os.environ["PATH"], MR_NO_EVENT_BRIDGE="0"))
+        return [(e.split(".")[0][:7], open(box + "/mem/pending-events/" + e).readline().split("state=")[1].split()[0])
+                for e in sorted(os.listdir(box + "/mem/pending-events"))]
+
+    ck("cancelled-hands-over", handover(), [("sha-bbb", "green")])
+    ck("cancelled-hands-over-quiet", handover("--quiet-green"), [])
+    ck("cancelled-newest-fires", handover("--quiet-green", newest=100), [("sha-aaa", "cancelled")])
 
     # the drain: rc, which events are there, which the session read, written before or after its start
     def dr(rc, read, late, n=0, read_at=-60):
