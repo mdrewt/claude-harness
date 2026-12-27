@@ -15,67 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-178 — a world's host keeps nothing of the app open, and a quit that leaves processes says which and why (rv-20261227t0600z cluster 1; from lpw-14 QUITFLAKE2)
-`touches: desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/e2e/host.spec.ts, desktop/e2e/friends.spec.ts`
-`after:` — · source: lpw-14 · residual: R-lpw-14-QUITFLAKE2
-`category: loop-ops · severity: MED`
-
-type: feature · tier: routine · size: S
-closes: R-lpw-14-QUITFLAKE2, R-lpw-14-QUITFLAKE
-
-**This slice does not claim to end the red.** It fixes the fault that leaves two extra processes, and
-makes the next red say why the app had not stopped its host. That cause is not known yet.
-
-Measured at `661140fc`, on Linux only:
-
-- **The two reds are one failure.** Runs 51952797072 and 52027489294 both timed out in `quit()`
-  (`desktop/e2e/friends.spec.ts:539`) with three processes left. That wait is 20 s and starts once the
-  app has ended or was ended by force, so up to 40 s after the quit was asked for.
-- **Which three, by a local run** (the CI logs give only process ids): when the app's main process is
-  ended by force while a world is open, exactly three processes are left. They are Electron's network
-  process, the launcher window's renderer and the world's host, and they are still there 5 s later.
-  With only the launcher open, nothing is left. The gap between the renderer's and the host's process ids was 11 in one local run, as in both reds.
-- **Why the two others stay:** the host inherits the app's open files. It had 90 open, 16 of them
-  sockets or pipes it shares with the main process, and the browser profile's files among the rest.
-  Ending the host ends the other two at once. The app starts it with a plain `spawn`
-  (`desktop/electron/src/host.ts:918`, `desktop/electron/src/host.ts:934`), which closes none of them.
-- **So on CI the main process most likely ended without stopping its host.** At least four ways lead
-  there: the test ended it by force after 20 s (`desktop/e2e/friends.spec.ts:81`,
-  `desktop/e2e/friends.spec.ts:520-528`), it crashed, it stopped waiting for the host after 12 s
-  (`desktop/electron/src/main.ts:195`, `desktop/electron/src/main.ts:945-962`), or the host outlived
-  both stop signals (`desktop/electron/src/host.ts:669-684`). The logs do not say which.
-- **Not reproduced:** 229 local quits all ended with exit code 0, the slowest in 895 ms. They include
-  runs on one CPU, with a friend connected, and after an upgrade. The gate in front of the host
-  closed within 3 ms in 1,424 of 1,424 tries with clients connecting.
-- **A way that works:** a scratch build started the host through Electron run as Node
-  (`ELECTRON_RUN_AS_NODE`), closed the inherited files there, and replaced itself with the host by
-  `process.execve`. The host then had 18 files open and shared none, and it alone was left when the
-  main process was ended by force. The process id stays the same.
-- **Three cautions for that way.** The record of a host holds its executable
-  (`desktop/electron/src/host.ts:317-342`) and is written right after the start
-  (`desktop/electron/src/host.ts:757-765`), so it must wait for the replacement. The host must not
-  inherit `ELECTRON_RUN_AS_NODE`. And a failed `process.execve` aborts the process instead of throwing,
-  so a missing host program must be found before the start: a test expects no process id then
-  (`desktop/electron/src/host.test.ts:1937-1941`). The app sets no Electron fuse that turns the mode
-  off, and the script can be passed inline, so `build.mjs` need not change.
-- `spawnHost` has one caller, `nodeHostDeps` (`desktop/electron/src/host.ts:1045`), which the app and
-  the server's command line both use (`desktop/electron/src/serverCli.ts:359`).
-- The existing test that ends the main process by force looks only at the host
-  (`desktop/e2e/host.spec.ts:638-667`). An orphaned host is by design: the next start stops it.
-
-EARS:
-- **C1.1** (R-lpw-14-QUITFLAKE2) WHEN the Electron app's main process ends in any way on Linux while a
-  world it hosts is open, THE SYSTEM SHALL leave no process of the app but the world's host, and the host SHALL hold
-  none of the app's sockets, pipes or profile files open.
-- **C1.2** (R-lpw-14-QUITFLAKE) WHEN a quit in `friends.spec.ts` leaves a process that holds the user
-  data directory, or the app had to be ended by force, THE SYSTEM SHALL fail with a message that says how long the main
-  process took to end, its exit code or signal, whether the test forced it, and the process id, kind
-  and parent of each process left. A forced quit that leaves nothing passes today; failing it is meant.
-Tests: `desktop/e2e/host.spec.ts` for C1.1 (end the main process by force with a world open, then read
-the processes and the host's open files); `desktop/electron/src/host.test.ts` for the start of the
-host; for C1.2, the message is built by one small function with a test of its own in the same spec
-file. Lenses: `reviewer`, `red-team`.
-
 ### rb-174 — a player in a battle cannot open or complete a trade (rv-20261226t1139z cluster 1; from wr261204-j NOTE8D5F7E)
 `touches: server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, ARCHITECTURE.md, docs/DECISIONS.md`
 `after:` [rb-171] · source: wr261204-j · residual: R-wr261204-j-NOTE8D5F7E

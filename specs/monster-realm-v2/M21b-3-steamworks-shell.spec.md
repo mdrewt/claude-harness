@@ -205,7 +205,7 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
   into a pinned friends server) concerns `bindingStore.ts`, which no slice touches.
   `R-wr261225-a-NOTE8A4EC2` (MED) concerns the release ordinal. Both stay with the residual review.
-  `R-lpw-14-QUITFLAKE` (MED, a friends-server test) is rb-178's. `R-sws-1-NOTE9F3936` (MED, the abort above) is fixed (#1134).
+  `R-lpw-14-QUITFLAKE` (MED, a friends-server test) is closed (#1136). `R-sws-1-NOTE9F3936` (MED, the abort above) is fixed (#1134).
   `R-sws-1-NOTE60B5D7` (LOW, Shift+Tab types a tab into a focused field on Windows) stays with the
   review. The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
