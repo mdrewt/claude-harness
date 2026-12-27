@@ -67,10 +67,11 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 - **Plan order (operator decision claude-harness#410, 2026-12-22: the recommendation taken).**
   When several `docs/refactors/` plans list extractions, sectioning keeps file order after the
   `client/src/main.ts` rule: `combat-carried-rules.md` next (its extractions that depend on
-  nothing first), then `test-pins.md`. Three plans listing extractions asks no further ranking
-  question while this order holds. The plans written by `st-58` to `st-60` are sectioned after
-  `test-pins.md`, in the order those slices merged and not in file order (set by the structure
-  pass of 2026-12-26).
+  nothing first), then `test-pins.md`. Three or more plans listing extractions ask no further
+  ranking question while this order holds. The plans written by `st-58` to `st-60` are sectioned
+  after `test-pins.md`, in the order those slices merged and not in file order (set by the
+  structure pass of 2026-12-26); a row of theirs that restructures a function or changes an
+  interface is sectioned as an extraction is, one of the next three a tick sections.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for lines 4 to 7 of `combat-carried-rules.md`:
   - Whoever sections line 4 or 6 gives the slice these comments in test code, which describe the 1v1
     flow as live: the "FINDING 7" banner of `taming/rules_tests.rs`, and the M7b-5, R-04 and R-09
@@ -114,8 +115,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
     asserts it; an edited assertion, an added or widened module mock, or a test deleted without
     its named survivor.
   - Each plan reads the earlier plans' decisions and says where it follows them and where it
-    differs. A plan whose choice needs no slice lists none, says why, and is retired by the
-    supervisor once `st-60` is built.
+    differs. A plan whose choice needs no slice lists none and says why; the doc-only PR that
+    deletes `st-60`'s section retires it, before it deletes this bullet.
   - A `structure:` note on a function one of these sections names is declined with that section
     named while it is open.
 
@@ -320,10 +321,10 @@ after: [st-59]
   `#menuRows` once a frame, where menu mode runs it twice, changes anything a caller can
   observe (no test counts its calls); where the hint for a screen's own button lives, which
   ts-6b-5 put in `ScreenHost.monstersQuickMove` and `ui/hintBarModel.ts`; whether its answer
-  covers `helpScreen.onButton` and `controlsScreen.onButton` (in `ui/screens/optionsScreen.ts`),
-  the same shape in small. A copy of the prompt that answers a held arrow unlike the others,
-  and `#atomic` restoring `#clearHoldable` but not `#hint` though `#commit` writes both, are
-  reported as findings and never fixed in a reshape.
+  covers `helpScreen.onButton` (`ui/screens/helpScreen.ts`) and `controlsScreen.onButton`
+  (`ui/screens/optionsScreen.ts`), the same shape in small. A copy of the prompt that answers a
+  held arrow unlike the others, and `#atomic` restoring `#clearHoldable` but not `#hint` though
+  `#commit` writes both, are reported as findings and never fixed in a reshape.
 - Left alone: the `onButton` of `shopScreen`, `tradeSessionScreen`, `bagScreen`,
   `journalScreen`, `dialogueScreen` and `healScreen` (one or two slices each, for one feature;
   (d) would touch only a Yes/No prompt in them); `act`, `moveOf`, `commandOf` and `questionOf`
