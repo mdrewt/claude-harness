@@ -233,10 +233,14 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 type: design · tier: hard · size: M
 touches: docs/local-play.md, docs/DECISIONS.md, docs/refactors/client-platform.md
 after: [rb-176]
-blocked: operator-steam-machine (monster-realm#1131: no pad answered on the host on 2026-12-27. The probe and the script are on the host in `C:\dev\mr-sws2`; the record, its pad cells unmeasured, is monster-realm#1138, open. Lifted when the operator runs `C:\dev\mr-sws2\tools\operator-pad-page.ps1` and gives its summary; the slice then resumes on that branch)
 
 - The decision rule is fixed above, before the measurement, so no judge scores alternatives here.
-- Needs the operator's Windows host with a physical pad connected ("The host").
+- Needs the operator's Windows host with a physical pad connected ("The host"). **The operator made
+  the run on 2026-12-27** (monster-realm#1131, run `op-20261227T162938`, a Luna pad, vendor 0x1949; its
+  summary and logs are in `C:\dev\mr-sws2\out`), and the slice resumes on monster-realm#1138 to
+  record it. From the Steam library with Steam Input on, the page listed one `standard` pad and each
+  press came once, from that pad, with no key or mouse event. With Steam Input off, and outside Steam,
+  the page listed no pad; that is this pad model on this host, not shown for others.
 - Three starts: outside Steam with Steam running, which the run makes itself; and from the Steam
   library with Steam Input on for the game, and with it off. A library entry is the operator's
   step, so the run records what it can and then parks for those two unless the entry is there.
@@ -261,16 +265,29 @@ blocked: operator-steam-machine (monster-realm#1131: no pad answered on the host
 
 type: feature · tier: hard · size: M
 touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, desktop/e2e/steam.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, ARCHITECTURE.md
-after: [sws-9, sws-5, sws-6, rb-176]
-blocked: operator-steam-machine (monster-realm#1131: whether Steam's keyboard types into the page takes a hand on a pad)
+after: [sws-9, sws-5, sws-6, rb-176, sws-2]
 
-- What lifts the block: the operator runs
-  `powershell -ExecutionPolicy Bypass -File C:\dev\mr-sws1\tools\operator-pad.ps1` with a pad connected
-  and Steam in Big Picture mode, and `docs/local-play.md` §2 records the events and `code` of a letter,
-  an accented letter, Backspace and Enter, whether Enter closes the keyboard, what the player's own
-  dismissal reports, and a dismissal after a declined call. If the keyboard does not type into the
-  field, sws-7 and sws-8 are retired with that as the reason. If the app must close the keyboard
-  itself, the binding's patch gains a dismissal call and sws-1's decision is scored again.
+- **Measured by the operator's pad run** (2026-12-27, monster-realm#1131; runs `op-20261227T1657-pad`
+  and `-decline` in `C:\dev\mr-sws1\out`; sws-2 records them in `docs/local-play.md` §2), started
+  outside Steam with Steam in Big Picture mode:
+  - What the keyboard types reaches the page as trusted key events. A letter: `keydown`, `keypress`,
+    `keyup`, `code` `KeyQ`. An accented letter: `keydown` and `keypress` with the letter as `key`, an
+    empty `code`, `keyCode` 231 at the `keydown` and no `keyup`. Backspace and Enter: with the `key`
+    and `code` of a keyboard's.
+  - Enter closes the keyboard by itself, and so does the player's own dismissal: each time the
+    dismissal callback and the overlay's `closed` came within 40 ms of each other, in either order. So
+    the app need not close the keyboard, the binding's patch gains no call, and sws-1's decision stands.
+  - **Not measured: text in a field.** The probe had no world to connect to and Profile never opened:
+    no field had the focus (the events' target was the canvas), the rectangle sent was all zeros, and
+    the field's value stayed empty. That is no sign that the keyboard fails to type into a field.
+    sws-7.7 is the check. If it shows that a focused field gets no text, sws-7 and sws-8 are retired
+    with that as the reason.
+  - **Not established: a dismissal after a declined call.** The app outlived that run, but no overlay
+    callback was logged in it, so nothing shows that a keyboard was opened and closed. sws-9's build
+    removes the fault read in the source.
+- sws-7.7 needs a hand on a pad. The run proves what it can without one, leaves one script on the host
+  that opens a connected world and asks for the keyboard only once the field has the focus, and asks the
+  operator for that sitting. A synthesized key does not meet the criterion.
 - Measured by sws-1, and binding on the contract:
   - Started outside Steam the keyboard shows only in Big Picture mode, and no call tried tells the app
     beforehand: on a desktop `unavailable` is the usual answer.
