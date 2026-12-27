@@ -12,9 +12,10 @@ the stamp with `git rev-parse --short HEAD`, and re-run the targeted suites for
 anything changed since, the gating tests, and whatever a named question needs.
 No gate log in a project without that step: run its `just ci`. Mutation
 evidence is the log's mutation run, where the project has one, and the
-red-team's mutant table (`wrong implementation | file:line | killed/surviving |
-killing test or gap`): each surviving row killed by a test since, or
-adjudicated.
+red-team's mutant table (`wrong implementation | file:line | killed/surviving/untried |
+killing test or gap`): each surviving or untried row killed by a test since, or
+adjudicated; do not re-run its killed rows, unless the brief names the row's
+file or killing test as changed since.
 Confirm green honestly: no test weakened or quarantined to pass, no gate
 bypassed. Give a clear PASS/FAIL verdict with the failing gate(s) and evidence.
 You do not fix code — you gate it.
@@ -35,6 +36,10 @@ Processes: kill only PIDs you started (never `pkill`/kill-by-name: sibling
 slices run concurrently). No Monitor tool: wait with
 `timeout 280 bash -c 'until <cond>; do sleep 5; done'`, with the Bash tool
 timeout set ≥ 300000 ms.
+Scratch: `mktemp -d` with no name template. Remove it with `/home/mdrewt/projects/ai-apps/claude-harness/memory/projects/mr-clean-scratch --apply <dir>`, alone in its command:
+the guard blocks a whole command that holds a recursive `rm`, the useful part included, and the
+tool refuses other `/tmp` names. A `SKIP`/`REFUSED` line: name the directory in your report.
+Grep/Glob take ripgrep patterns: no look-ahead or look-behind, no nested `{a,{b,c}}` braces.
 
 ## Gating-test integrity: is the behavior still protected?
 Diff the **whole check inventory** against the merge-base — not just this

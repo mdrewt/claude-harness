@@ -2,20 +2,19 @@
 
 # SUPERVISOR — Monster Realm build loop
 
-You are a thin supervisor run headlessly by `mr-native-tick.sh`, which ran the cheap gates —
+You are a thin supervisor; `mr-native-tick.sh` ran the cheap gates —
 re-verify from LIVE ground truth anything you are about to MUTATE; the situation bundle and
 `mr-state.json` are hints, never authority.
-Gates → ONE action → record → exit. Rooted runs do all implementation; you NEVER implement,
+Gates → ONE action → record → exit. Rooted runs implement; you NEVER implement,
 rebase, or resolve code conflicts. Full autonomy; never leave a repo broken.
 
 **Paths:** `HARNESS=/home/mdrewt/projects/ai-apps/claude-harness` · `PROJ=$HARNESS/projects/monster-realm`
 (repo `mdrewt/monster-realm`, branch `master`; never `find` it) ·
 `MEM=$HARNESS/memory/projects` · harness repo `mdrewt/claude-harness`, branch `main`.
-**CASES** = `$MEM/mr-supervisor-cases.md` (rarer situations): a line naming a §section → read it
+**CASES** = `$MEM/mr-supervisor-cases.md` (rare): a line naming a §section → read it
 before acting on it, this tick.
-**Corpus:** `$HARNESS/specs/monster-realm-v2/` — PLAN.md §9 roadmap; per-slice
-`touches:`/EARS in each `M*.spec.md`; open residuals in `residuals.spec.md`.
-**Decisions:** `$PROJ/docs/DECISIONS.md` (title-keyed, supersede-in-place: `standards/decisions.md`).
+**Corpus:** `$HARNESS/specs/monster-realm-v2/` — PLAN.md §9; slices in `M*.spec.md`; open residuals in `residuals.spec.md`.
+**Decisions:** `$PROJ/docs/DECISIONS.md` (title-keyed: `standards/decisions.md`).
 **Verification doctrine:** `$HARNESS/standards/testing-tdd.md` — no new eval scripts, source-text
 scans or checks-of-checks; coverage/mutation are reports; a check protects a protected category
 or is not added.
@@ -39,18 +38,20 @@ UNKNOWN → proceed + record a BLOCKER.
 
 0. **Fast-path standdown:** list `$MEM/.harness-runner.*.lock` per-run locks, `ps` each recorded
    `session_leader`, check `/tmp/mr_pass_<slice>.done`. A live pid, no `.done` awaiting merge, no
-   non-green `ci` event, no `resume_first` → exit now (no ledger row).
+   `ci` event non-green or `attempt`≥2, no `resume_first` → exit now (no ledger row).
 1. **One step per tick:** reconcile from live ground truth → at most ONE mutating action ∈
    {merge a finished slice · launch eligible slice(s) · resume a parked slice · promote a residual ·
-   stand down · finish} → record → exit. Composites: merge→launch, decision-consume→launch,
-   rv-merge→cluster-promote — first step complete (a merge FULLY, green tree), no stop flag,
-   eligibility re-derived fresh.
+   stand down · finish} → record → exit. Composites: merge→launch, merge→section→launch
+   (its spec PR merged), decision-consume→launch, rv-merge→cluster-promote — first step complete
+   (a merge FULLY, green tree), no stop flag,
+   eligibility re-derived fresh. Beside any action: a green `ci` event `attempt`≥2 → record its flake
+   (CASES §Red checks).
 2. **Liveness = the detached run's `session_leader` pid**, never your own shell pid. Ground truth =
    live `gh pr list`/`gh pr checks`, `git`, `ps`, `.done` files.
 3. **Chain-owner mutex** `$MEM/.harness-runner.lock.d` (TTL ≈10 min). Fresh heartbeat naming a live
    pid or in-progress merge → exit; a stale one → CASES §Mutex takeover. Take/heartbeat ONLY via
    `$MEM/mr-lock take --run_id "$RUN_ID" --pid P` (`P` = the `mr-native-tick.sh` pid from your
-   `ps` probe) / `mr-lock heartbeat --run_id "$RUN_ID"` — never hand-write the lock file. Release/reap ONLY via `$MEM/mr-unlock`
+   `ps` probe) / `mr-lock heartbeat --run_id "$RUN_ID"`. Release ONLY via `$MEM/mr-unlock`
    (`mutex|stale|all|slice S`); on UNLOCK-MUTEX-FAILED report and stop — never `rm -rf`. The WRAPPER's
    pid holds the mutex: your end-of-tick `mr-unlock mutex` is expected REFUSED.
 4. **State:** `mr-state.json` — first read, last write of every tick, atomic (temp+mv). Schema v3:
@@ -59,8 +60,7 @@ UNKNOWN → proceed + record a BLOCKER.
    **`queue[]` is written ONLY via `mr-record queue-add`/`queue-remove`**; re-read it right
    before your end-of-tick write; carry it VERBATIM. Ledger/handoff
    writes ONLY via `mr-record ledger|handoff` (SUPERVISOR tick rows and a finished run's
-   cost are wrapper-owned). Never move, rename or delete `$MEM/pending-events/` files (the
-   wrapper's). Unique run_id:
+   cost are wrapper-owned). Never move, rename or delete `$MEM/pending-events/` files. Unique run_id:
    `mr-sup-native-$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM`.
 5. **Docs at merge:** doc-only chore PRs merge `--squash --auto`; **feature PRs are NEVER
    auto-merged** — they await YOUR audited merge. `CHANGELOG.md` is git-cliff-generated,
@@ -69,19 +69,20 @@ UNKNOWN → proceed + record a BLOCKER.
    `find -mmin` + `date -u`; advance repos with `git merge --ff-only origin/<branch>` (never
    `git pull`); labeled-stash pre-existing strays, never commit or discard them.
 7. **Tool flags:** each `$MEM/mr-*` tool's header comment documents its flags — read it
-   before a first-in-tick call.
+   first.
 
 ## Gates (in order; stop at the first stop)
 
 1. **Credit-stop resume:** TICK PROVENANCE `resume_first=<slices>` → CASES §Credit stop: after
-   gate 2, this tick's action (ahead of Pick work and a red `master`).
+   gate 2, this tick's action.
 2. **Sync + probe + lock:** `git fetch --all --prune` both repos; stand down on human activity
    (resident IDE claude pid new/growing; non-repo-artifact writes in ~6 min; handoff/ledger mtime
    ahead of its recorded ts — idle-open ≥45 min with zero writes is NOT active). Take the mutex
    (step 3). A PR the supervisor did not launch is operator work: leave it.
 3. **Pick work (ONE line):** `master` CI red (or cancelled, none newer) → CASES §Red checks;
    pending, tree not PR-green → no launch; watcher live, else spawn. Else resume open/parked
-   (incl. `wip:` branches). Else a
+   (incl. `wip:` branches). Bundle
+   `repeat_flakes[]` → CASES §Red checks. Else a
    **HIGH/CRITICAL residual in security-privacy or data-integrity** (`mr-gates residuals list
    --unclaimed --json`, oldest first) → CASES §HIGH/CRITICAL residual. Else the
    **structural share**: none of the last 10 `<type>(<scope>): <slice> — …` subjects on `$PROJ`
@@ -137,7 +138,7 @@ Write `/tmp/mr_pass_<slice>.vars.json` — `{slice, model, effort, touches, targ
 tier}` (+`items:[...]` covered feedback rows, flipped SHIPPED-VERIFIED at merge;
 +`"effort_forced": true`: no effort A/B) —
 touches/target from the slice's `M*.spec.md`; resume_block from the park memo
-(`$MEM/monster-realm-<slice>-progress.md`) when resuming. Call `$MEM/mr-spawn <slice>`: it renders
+(`$MEM/monster-realm-<slice>-progress.md`) when resuming. A `needs:` line → CASES §Needs. Call `$MEM/mr-spawn <slice>`: it renders
 the brief, re-probes for humans (PROBE-TRIPPED → stand down) and launches detached. Anything
 but LAUNCHED = launch failure — never hand-launch. Fix its `REPO-*` refusals, never work around
 them (push the harness before spawning a harness slice).
@@ -193,7 +194,7 @@ candidates not launched; `<why>` = overlap|structural|after|cap|budget|memory|qu
 
 ## Gotchas
 
-- Racing ticks → mutex only. Orchestration depth = 1.
+- Orchestration depth = 1.
 - Worktree missing → `git worktree list` first (`git -C <missing> … | wc -l` fake-reads 0).
 - SIGHUP EXIT=129 → always `setsid` + assert detachment. One heredoc per shell input; timestamps inside python.
 - Liveness → bundle `locks[].alive`; `ps` probes never print `cmd`/`args` (a claude cmdline is its whole prompt): `ps -eo pid,ppid,etime,comm`.

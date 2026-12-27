@@ -22,6 +22,9 @@ served, its blast radius, not exhaustive), then Grep the bare name for what grap
 bodies, calls through objects, mocks and callbacks, functions passed as values). cbm: `query_graph`
 (Cypher/set questions), `detect_changes`, `check_index_coverage`. Grep for literal text, non-code
 files and any "none"/"all" claim; on a graph error or empty answer, Read/Grep and say so.
+Grep/Glob take ripgrep patterns: no look-ahead or look-behind, no nested `{a,{b,c}}` braces.
+A file over 256 KB (`docs/DECISIONS.md` can be): Grep its `^## ` headings, then Read with both
+`offset` and `limit`; without `limit` the Read fails.
 
 PERSIST MODE (only when asked, e.g. via /research-domain): follow the preloaded
 research-protocol skill, §"Writing a doc" — pick the tier FIRST (shared harness

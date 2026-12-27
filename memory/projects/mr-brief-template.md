@@ -5,7 +5,7 @@ Build exactly ONE mergeable Monster Realm v2 slice — `<SLICE>` (<TARGET_DESC>)
 **`type: refactor` slice:** `standards/spec-driven.md` §Refactor slices binds (PR title `refactor(<scope>): <SLICE> — …`; `moved-tests:` rows; whole or parked, no DEFER, no `mr-touches`); the Boy Scout cap never limits the declared work.
 **Only a `ci-fix-*` slice fixes/reverts a red `master`** (over scope and Boy Scout); others keep building.
 
-**Facts:** `$MEM` = `/home/mdrewt/projects/ai-apps/claude-harness/memory/projects`; the spec corpus: `$MEM/../../specs/monster-realm-v2/`. Decisions live in `docs/DECISIONS.md` only; an `ADR-NNNN` in a comment names nothing. `mr-*` flags: each tool's header comment (no `--help`). Scratch/PoC: a `mktemp -d` sandbox; recursive deletes are guard-blocked: leave it, name it in the report, never retry.
+**Facts:** `$MEM` = `/home/mdrewt/projects/ai-apps/claude-harness/memory/projects`; the spec corpus: `$MEM/../../specs/monster-realm-v2/`. Decisions live in `docs/DECISIONS.md` only; an `ADR-NNNN` in a comment names nothing. `mr-*` flags: each tool's header comment (no `--help`). Scratch: plain `mktemp -d`, removed by `$MEM/mr-clean-scratch --apply <dir>` as its own command (refused: report it); `rm -r` is blocked.
 
 **Worktree:** <WORKTREE_MODE> From the main checkout (left on its branch), `git worktree add <WT_ROOT>/<SLICE>` from the latest `origin/<BASE_BRANCH>`, then `$MEM/mr-cg-index <WT_ROOT>/<SLICE>` (re-run it after each edit batch and before a querying subagent; a FAILED/REFUSED line: Read/Grep, in `not-verified:`); read symbols via `codegraph_node`, not grep+Read; unsure? CodeGraph first. NEVER run mutating git (`stash`, `checkout`, `commit`, `reset`, …) on the main checkout. Cwd resets between tool calls: run repo commands and `mr-gates check` as `cd <WT_ROOT>/<SLICE> && …`.
 
@@ -21,7 +21,7 @@ Build exactly ONE mergeable Monster Realm v2 slice — `<SLICE>` (<TARGET_DESC>)
 `DEFER: <gate-id> -> <slice id | backlog | wontfix> [category/SEVERITY] — <reason>` is the only other legal exit; deferring more than half is a sizing failure.
 Put `mr-gates render --slice <SLICE> --format pr` output in the PR body.
 
-**Definition of done:** this slice's gate (REPO above) green, honestly, per `testing-tdd.md` · review lenses closed (small findings on your new code: fix, don't file) · comments/docs you add or touch state current behaviour, never history (once committed, `$MEM/mr-comment-scan --repo <WT_ROOT>/<SLICE>`: CLEAN or each finding answered under PR-body `comment-scan:`) · spec gaps/follow-ups: `$MEM/mr-gates notes add`, never a main-checkout edit. **Never trade a lens for cost.**
+**Definition of done:** this slice's gate (REPO above) green, honestly, per `testing-tdd.md` · review lenses closed (small findings on new code: fix) · comments/docs you add or touch state current behaviour, never history (once committed, `$MEM/mr-comment-scan --repo <WT_ROOT>/<SLICE>`: CLEAN or each finding answered under PR-body `comment-scan:`) · spec gaps/follow-ups: `$MEM/mr-gates notes add`, never a main-checkout edit. **Never trade a lens for cost.**
 
 **Merge is supervisor-owned:** gate green locally, open the PR on `<PR_REPO>`, STOP; `gh pr merge` is FORBIDDEN to you. After ~4–5 red→fix cycles without local green, PARK (commit + push, PR left open, blocker documented).
 
