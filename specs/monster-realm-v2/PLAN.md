@@ -125,8 +125,8 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
    Input reaches the virtual buttons with one press counted once (sws-2 measures it and sections a
    fix if it fails), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
-   and the launcher's text fields (there is no box search field). sws-1, sws-4
-   and sws-5 are built. sws-9 builds the Steam binding with the overlay's callback, ahead of sws-6.
+   and the launcher's text fields (there is no box search field). sws-1, sws-4,
+   sws-5 and sws-9 (the project's own build of the Steam binding, with the overlay's callback) are built.
    sws-2 measures on the operator's Windows host with a pad connected, and parks
    `blocked:operator-steam-machine` if it cannot; the keyboard (sws-7, sws-8) waits on the operator's
    pad run (monster-realm#1131). The Steam

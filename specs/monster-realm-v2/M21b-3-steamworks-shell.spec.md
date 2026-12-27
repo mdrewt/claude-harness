@@ -37,9 +37,9 @@ the binding's `main` branch adds no overlay callback either.
 
 | Capability | In the binding we ship | What the source shows |
 | --- | --- | --- |
-| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`, in the revision the binding pins too, and the binding does not expose it. sws-9 builds the binding with it. The Tauri app gets it from the same crate, 0.13.1 (measured) |
-| On-screen keyboard | **Yes:** `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`, and `utils.showGamepadTextInput(…)`, which Valve documents as needing Big Picture | Valve says the floating keyboard sends OS key presses to the game window, so no text would cross the binding; not measured. Started outside Steam it draws only while Steam is in Big Picture mode (measured): in desktop mode Steam declines, and the promise settles `false` within 1 ms. A shown keyboard's promise stayed unsettled for the 10.2 s it was watched, until Big Picture mode was left. A second call rejects the first (`Error: Panic in async function`) and the app stays up. After a decline the callback stays registered with nobody listening, so by the source a later dismissal panics (`tx.send(true).unwrap()`) in the main process, which also hosts the player's world; not reproduced, and sws-9's patch removes it. The binding has no call that dismisses the keyboard |
-| Steam started again | **With a fault** | When `init` is called again after Steam has gone, the callback pump runs with no client and the process aborts (measured in a script under Node, not in the app). `steamTickets` makes that call after a failed ticket. sws-9's patch removes it |
+| Overlay opened or closed | **No.** `SteamCallback` has ten members, none of them the overlay's | The Rust crate under it has `GameOverlayActivated`, in the revision the binding pins too, and the binding does not expose it. The build the app loads on Linux x64 and Windows x64 lists it (sws-9, monster-realm#1134); nothing registers for it yet. The Tauri app gets it from the same crate, 0.13.1 (measured) |
+| On-screen keyboard | **Yes:** `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`, and `utils.showGamepadTextInput(…)`, which Valve documents as needing Big Picture | Valve says the floating keyboard sends OS key presses to the game window, so no text would cross the binding; not measured. Started outside Steam it draws only while Steam is in Big Picture mode (measured): in desktop mode Steam declines, and the promise settles `false` within 1 ms. A shown keyboard's promise stayed unsettled for the 10.2 s it was watched, until Big Picture mode was left. A second call rejects the first (`Error: Panic in async function`) and the app stays up. After a decline the callback stays registered with nobody listening, so by the source a later dismissal panics (`tx.send(true).unwrap()`) in the main process, which also hosts the player's world; not reproduced, and sws-9's patch (built) removes it. The binding has no call that dismisses the keyboard |
+| Steam started again | **With a fault** | When `init` is called again after Steam has gone, the callback pump runs with no client and the process aborts (measured in a script under Node, not in the app). `steamTickets` makes that call after a failed ticket. sws-9's patch (built) removes it |
 | Steam Input actions | **In part:** `input.init`, `getControllers`, `getActionSet`, `getDigitalAction`, `isDigitalActionPressed` and the analog pair | No `SetInputActionManifestFilePath`, no button glyphs, and `init` drops its result. `getControllers` reads its handles through a pointer to an array that has already gone out of scope, so what it answers cannot be relied on |
 
 Valve's documentation, read the same day: a game that calls no Steam Input API gets an emulated
@@ -184,9 +184,10 @@ for each live criterion; and any slice sws-2's table asked for has merged.
   pointer press, which the page does not get while the overlay is open (sws-6.4). The keyboard's
   also ends when the field loses the focus (sws-7.3). Steam's answer to a shown keyboard cannot be
   counted on (sws-1), so sws-7's pending request ends on the overlay's `closed` and on a bound too.
-- **The published binding can take the app down** ("What exists", the last two rows). sws-9 ships a
-  build without the two faults, and sws-7.4 never asks twice. The build's keyboard fix has been read
-  and never run, and nobody has seen the patched build outlive Steam inside the app.
+- **The published binding can take the app down** ("What exists", the last two rows). sws-9
+  (built) replaced it on Linux x64 and Windows x64 with a build without the two faults; macOS keeps
+  it. sws-7.4 never asks twice. The build's keyboard fix has been read and never run, and nobody has
+  seen the patched build outlive Steam inside the app.
 - `decision-defaulted:sws-overlay-signal=patched-binding`: sws-1's judge put it at 85 of 105 against
   81 for a native module of our own. What reopens it is in the game's `docs/DECISIONS.md`, "The Steam
   overlay's state comes from Steam's callback, through the project's own build of the binding".
@@ -204,50 +205,12 @@ for each live criterion; and any slice sws-2's table asked for has merged.
 - **Residuals on these paths.** `R-lpw-18-NOTEA9B9E4` (MED, key bindings do not follow a player
   into a pinned friends server) concerns `bindingStore.ts`, which no slice touches.
   `R-wr261225-a-NOTE8A4EC2` (MED) concerns the release ordinal. Both stay with the residual review.
-  `R-lpw-14-QUITFLAKE` (MED, a friends-server test) is rb-178's. `R-sws-1-NOTE9F3936` (MED, the abort above) is sws-9's.
+  `R-lpw-14-QUITFLAKE` (MED, a friends-server test) is rb-178's. `R-sws-1-NOTE9F3936` (MED, the abort above) is fixed (#1134).
   `R-sws-1-NOTE60B5D7` (LOW, Shift+Tab types a tab into a focused field on Windows) stays with the
   review. The rest are LOW.
 - **Test census** (2026-12-26): no duplicate, orphan or protected-churn row on these paths.
 
 ## Slices
-
-### sws-9 — the Electron app ships our own build of the Steam binding
-
-type: feature · tier: hard · size: M
-touches: desktop/electron/steamworks/**, justfile, .github/workflows/ci.yml, desktop/electron/build.mjs, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [sws-1]
-
-- The mechanism sws-1 chose (monster-realm#1132): the source of `steamworks.js` at `fa6c6af` with one
-  patch, kept under `desktop/electron/steamworks/`. The patch adds `GameOverlayActivated` to the
-  `SteamCallback` list, makes `run_callbacks` do nothing while there is no client, and makes the
-  keyboard's dismissal closure ignore a receiver that has gone. As measured it is two diffs on the
-  operator's host, `C:\dev\mr-sws1\patched\overlay-callback.patch` and
-  `C:\dev\mr-sws1\hardened\hardening.patch` (from WSL under `/mnt/c/dev/mr-sws1/`; the second applies
-  over the first). Only the Hardened build has all three edits.
-- A `justfile` recipe fetches the pinned commit, applies the patch, builds with
-  `cargo build --release --locked` and puts the binary where `require('steamworks.js')` loads it, over
-  the published one. It runs when that binary is absent or older than the patch, and again after an
-  `npm ci`, which brings the published one back. `desktop-build` runs it, so an app built on Linux or
-  Windows holds our build. macOS keeps the published binary. Measured cost: about 20 s once the crates
-  are fetched.
-- No npm dependency is added: `desktop/package.json` and its lock file stay as they are. The fetched
-  source and the built binary are gitignored or outside the tree, and nothing of the Steamworks SDK is
-  committed. Steam's own library beside the binary stays the published package's.
-- CI runs the recipe and sws-9.2's check on a Linux and a Windows runner, in a job of its own or in one
-  that has both. `cargo audit` reads the binding's own lock file; an advisory it already carries is
-  ignored by id with the reason, as the `rust` job does.
-- The hosted e2e loads the Steam fake and never this binary, so sws-9.2 is what covers it. No Windows
-  host and no Steam client are needed: Steam absent is the case under test.
-- It registers no callback and changes nothing a player sees: that is sws-6. It closes
-  `R-sws-1-NOTE9F3936`. The decision entry says "None of it is built yet": this slice corrects it, and
-  the binding rows of `docs/local-play.md` §2.
-
-- **sws-9.1:** WHEN the recipe runs on Linux or Windows, THE SYSTEM SHALL build the binding from the pinned commit with the patch and its lock file, and leave it as the binary the built app's main process loads.
-- **sws-9.2:** WHEN the built binary is loaded with no Steam client running, THE SYSTEM SHALL list `GameOverlayActivated` among its callbacks, throw from `init`, and still be running half a second after the callback pump is called once; the same check run on the published binary on Linux SHALL fail.
-- **sws-9.3:** IF the pinned source cannot be fetched, the patch does not apply or the build fails, THEN THE SYSTEM SHALL fail the recipe with the cause and not leave the published binary to pass for ours.
-- **sws-9.4:** WHEN CI runs, THE SYSTEM SHALL check the binding's lock file with `cargo audit`.
-- DoD: sws-9.1 to sws-9.4 green on both runners; `just ci`, `just desktop-test` and
-  `just desktop-e2e electron` green.
 
 ### sws-2 — what a pad looks like to the page under Steam (design)
 
@@ -296,6 +259,11 @@ after: [sws-9, sws-5, rb-176]
   that drops the re-registration fails.
 - `docs/refactors/client-platform.md` (the row "the overlay opened") and `docs/local-play.md` (near "The
   comparison questioned") say the binding has no such callback: correct both.
+  The published package still has none, and macOS keeps that one; the build the app loads on Linux x64
+  and Windows x64 lists it (sws-9).
+- Only `desktop/e2e/steam.spec.ts` starts the app with the Steam fake today. Every other desktop e2e
+  spec starts the real app, which loads the real binding and runs without Steam whether or not that
+  load works.
 - From rb-176's notes: no test imports `desktop/electron/src/main.ts`, so a handler's wiring there
   (its caller check included) is checked by the e2e or by reading. And
   `docs/refactors/desktop-shells.md` lists the game page's bridge as `openExternal` and `saveFile`
