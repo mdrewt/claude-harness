@@ -60,7 +60,8 @@ try:
         row("R-b-1", "targeted"), row("R-b-2", "unpromoted"),          # j1#2: owned by a target
         row("R-c-1", "unpromoted"),                                      # p0#1: named in a spec
         row("R-d-1", "unpromoted"), row("R-d-1", "closed"),              # p0#2: closed (folded)
-        row("R-e-1", "unpromoted"),                                      # j2#1: pending, supersedes j1#3
+        row("R-e-1", "unpromoted", sightings=[{"at": "x", "where": "y"}]), row("R-b-1", "targeted", sightings=[{"at": "x", "where": "y"}]),
+                                            # j2#1: pending, supersedes j1#3
         row("R-f-1", "unpromoted"),                                      # j1#3: superseded
         row("R-g-1", "unpromoted"),                                      # j2#2: declined
         row("R-h-1", "unpromoted"),                                      # j2#3: named only in dead sections
@@ -77,13 +78,13 @@ try:
     git = lambda *a: subprocess.run(["git", "-C", game, "-c", "user.email=t@t", "-c", "user.name=t"] + list(a), check=True, capture_output=True)
     git("init", "-q")
     for sub in ("feat(x): s-git — done (#1)", "feat(x): s-park — half (#2)", "fix: s-fin — done (#3)", "docs(specs): s-talk merged — x",
-                "feat: s-late — a part (#4)", "feat: s-back — done (#5)", "revert: s-back — undone (#6)", "feat: s-busy — done (#7)"):
+                "feat: s-late — a part (#4)", "feat: s-back — done (#5)", "Revert \"feat: s-back — done (#5)\" (#6)", "feat: s-pr — part one (#8)", "feat: s-busy — done (#7)"):
         git("commit", "-q", "--allow-empty", "-m", sub)
     git("update-ref", "refs/remotes/origin/master", "HEAD")
     sec = lambda s, line="": "### %s — t\n%s\n" % (s, line)
     for name, body in (("M-done", sec("s-row") + sec("s-git") + sec("s-fin") + sec("s-dead", "blocked: wontfix — replaced")),
                        ("M-open", sec("s-row") + sec("s-park")), ("M-talk", sec("s-row") + sec("s-talk")),
-                       ("M-late", sec("s-late")), ("M-back", sec("s-back")), ("M-busy", sec("s-busy")),
+                       ("M-late", sec("s-late")), ("M-back", sec("s-back")), ("M-busy", sec("s-busy")), ("M-pr", sec("s-pr")),
                        ("M-dead", sec("s-gone", "blocked: wontfix — replaced"))):
         open(os.path.join(corpus, name + ".spec.md"), "w").write("# x\n\n## Slices\n\n" + body)
     open(os.path.join(mem, ".harness-runner.s-busy.lock"), "w").write('{"slice": "s-busy"}')
@@ -109,6 +110,7 @@ try:
     open(os.path.join(rr, "rv-20261129t0000z.md"), "w").write("# r\n\nclusters were proposed in prose only\n\nchecked 3, clusters 2\n")
     gh = os.path.join(bindir, "gh")
     open(gh, "w").write("#!/bin/bash\ncase \"$1 $2\" in\n  \"issue list\") case \"$*\" in *monster-realm*) cat \"%s/issues.json\";; *) echo '[]';; esac;;\n"
+                        "  \"pr list\") case \"$*\" in *headRefName*) echo '[{\"number\": 9, \"headRefName\": \"slice/s-pr\"}]';; *) echo '[]';; esac;;\n"
                         "  *) echo '[]';;\nesac\n" % root)
     os.chmod(gh, 0o755)
     json.dump([{"number": 7, "title": "DECISION(x): q", "comments": [
@@ -137,6 +139,7 @@ try:
           "closable-counts-git-merges-and-skips-wontfix", b.get("closable_milestones"))
     check(sorted(x["slice"] for x in b.get("ready_slices") or [] if isinstance(x, dict)) == ["s-back", "s-late", "s-park", "s-talk"],
           "ready-leaves-out-git-merges", b.get("ready_slices"))
+    check(b.get("repeat_flakes") == ["R-e-1"], "repeat-flakes-unowned-only", b.get("repeat_flakes"))
     rv = b.get("residual_review") or {}
     pc = rv.get("pending_clusters")
     check(isinstance(pc, list) and [c.get("cluster") for c in pc] == ["rv-20261201t0000z#1", "rv-20261202t0000z#1",
@@ -174,7 +177,7 @@ try:
           and rv.get("pending_clusters_more") == 5, "cap-shape", json.dumps(rv)[:400])
 finally:
     shutil.rmtree(root, ignore_errors=True)
-print("SITUATION-SELFTEST-FAIL %d" % len(fails) if fails else "SITUATION-SELFTEST-OK 13")
+print("SITUATION-SELFTEST-FAIL %d" % len(fails) if fails else "SITUATION-SELFTEST-OK 14")
 sys.exit(1 if fails else 0)
 PYSELF
     exit $? ;;
@@ -497,7 +500,8 @@ def ledger_slices():
     is "built" for both lists below. A merge is a MERGED row, or, for a slice the loop holds no
     open business on (no row, or a latest row FINISHED before the merge), a `<type>(<scope>): <slice> — …` subject on
     the game's origin/master that is not its revert: slices merged outside the loop get no row (2026-12-27: eleven of one
-    milestone, which could therefore never read as closable)."""
+    milestone, which could therefore never read as closable). One subject is enough, so a slice merged
+    outside the loop in several PRs reads as built from its first: the close slice checks each."""
     merged,last={},{}
     for l in open(os.path.join(MEM,"monster-realm-usage-ledger.jsonl"),errors="replace"):
         try: d=json.loads(l)
@@ -511,10 +515,11 @@ def ledger_slices():
                             "log","origin/master","--format=%ct %s"],capture_output=True,text=True,timeout=20).stdout
     except Exception: log=""
     newest={}    # git log is newest first: only a slice's latest subject counts
-    for ct,typ,sl in re.findall(r"(?m)^(\d+) ([a-z]+)(?:\([^)\n]*\))?!?: ([\w.-]+) — ",log): newest.setdefault(sl,(ct,typ))
-    for sl,(ct,typ) in newest.items():
+    for ct,undo,typ,sl in re.findall(r"(?m)^(\d+) (Revert \")?([a-z]+)(?:\([^)\n]*\))?!?: ([\w.-]+) — ",log):
+        newest.setdefault(sl,(ct,undo or typ=="revert"))
+    for sl,(ct,undone) in newest.items():
         at=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(int(ct)))
-        if sl in merged or typ=="revert": continue
+        if sl in merged or undone: continue
         if sl not in last or (last[sl][1].upper().startswith("FINISHED") and last[sl][0]<at): merged[sl]=at
     return merged,{k:v[1] for k,v in last.items()}
 def spec_slices(text):
@@ -585,6 +590,13 @@ def ready_slices():
                 entries.append({"milestone":name[:-len(".spec.md")],"slice":i,"after":deps,"last":last.get(i)})
     return entries
 out["ready_slices"]=safe(ready_slices,"")
+# Open residuals seen more than once (`mr-gates residuals seen`) that no slice owns yet: CASES §Red
+# checks promotes them, oldest first, ahead of the residual share.
+def repeat_flakes():
+    mrg=gates_lib()
+    rows=[r for r in mrg.open_residuals(mrg.residual_rows(MEM+"/mr-residuals.jsonl")) if r.get("sightings") and r.get("status")=="unpromoted"]
+    return [r["id"] for r in sorted(rows,key=lambda r:r.get("disclosed_at") or "")]
+out["repeat_flakes"]=safe(repeat_flakes,[])
 # The residual review's cadence (operator item 8, 2026-11-26; mr-residual-review-playbook.md): DUE
 # once `every_merges` slices have merged since the last merged rv-* review (or since `since`, before
 # the first), while at least `min_unreviewed` open rows carry no rv verdict yet and no rv-* run or PR
