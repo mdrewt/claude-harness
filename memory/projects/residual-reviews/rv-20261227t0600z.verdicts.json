@@ -1,5 +1,5 @@
 {
-  "reviewed_at": "2026-12-27T06:23:36Z",
+  "reviewed_at": "2026-12-27T06:39:53Z",
   "verdicts": {
     "R-close-M-test-pruning-X7": "STILL-REAL",
     "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
@@ -35,7 +35,7 @@
     "R-st-42-NOTE7CA8CC": "STILL-REAL",
     "R-st-43-NOTE679F8E": "STILL-REAL",
     "R-st-43-NOTEABBA96": "STILL-REAL",
-    "R-wr261204-y5-wr261204-y5.1": "FIXED",
+    "R-wr261204-y5-wr261204-y5.1": "STILL-REAL",
     "R-wr261204-y6-NOTE2DF066": "FIXED",
     "R-wr261204-y6-NOTEB8922F": "STILL-REAL",
     "R-wr261204-z1-NOTE25070C": "STILL-REAL",
@@ -71,12 +71,11 @@
         "R-st-37-NOTECC9537",
         "R-st-24-NOTEF4C359",
         "R-st-26-NOTEAFB8A0",
-        "R-st-27-NOTEF726EF",
-        "R-st-28-NOTE25403B"
+        "R-st-27-NOTEF726EF"
       ],
       "severity": "LOW",
-      "proposed_slice_tier": "hard",
-      "rationale": "Seventeen known breaks of the client shell pass every client test; tests only, and worth having before sws-7 edits input.ts."
+      "proposed_slice_tier": "routine",
+      "rationale": "Thirteen known breaks of the client shell pass every client test; tests only, and the input tests are worth having before sws-6 edits input.ts."
     }
   ]
 }
