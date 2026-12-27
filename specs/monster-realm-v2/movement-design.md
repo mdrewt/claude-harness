@@ -317,21 +317,32 @@ row's `held = false` is the watcher's signal, and the watcher never continues af
     - A player's zone always ticks, so "An empty zone does no work" still holds.
     - Rules 5 and 9 apply at once only when the slot starts within `EFFECT_LEAD_MS` of now.
 
-13. **Range checks are dated like effects** (added 2026-12-06; lands with `wr261204-x`). Today
-    range checks read the public `character` row (`characters_in_interact_range` in
-    `server-module/src/guards.rs`); after `wr261204-x` that row can be up to `TOO_EARLY` (about 3
-    tiles, estimate) ahead of the present. A range-gated action (NPC talk and its conversation
-    steps, a PvP challenge, a trade, a shop or heal reach) reads both parties' private positions
-    through rule 10's helper. The tick's live-conversation check reads them too, and while either
-    party's latest slot starts more than `EFFECT_LEAD_MS` after now it keeps the conversation
-    and does not judge range. While either
-    party's latest slot starts more than `EFFECT_LEAD_MS` after now it is refused `"moving"`
-    through `log_reject`; otherwise it uses those positions. This is rule 12's timing applied to a check, so no action acts
-    on a tile further ahead of the present than a door may. The cost: a walker who presses talk
-    mid-walk, or within about 400 ms of releasing, is refused (estimate); `wr261204-x` records the
-    honest refusal rate, and a stopped walker is never refused. The refusal is the default design; a
-    builder who finds a cheaper way to meet the same bound (for example the position at the
-    server's present from the schedule) records it as a `plan-delta:`.
+13. **Range checks are dated like effects** (added 2026-12-06; lands with `wr261204-x`; the
+    other-player half amended by `rb-171`, monster-realm#1143). The public `character` row can be a
+    few tiles behind the private walk, by the tile changes accepted since the last tick: 1 to 3 for
+    an honest walker, up to 5 for a hostile burst (a model of the dating rules, not measured on a
+    host). So a range-gated action reads the private positions through rule 10's helper, and no
+    action acts on a tile further ahead of the present than a door may (rule 12's timing applied to
+    a check). Two predicates in `server-module/src/guards.rs` read the private walk:
+    - **A character's own reach** (a shop, a heal, an NPC talk and its conversation steps;
+      `standing_for_reach`) is refused `"moving"` through `log_reject` while its latest slot, of any
+      kind, starts more than `EFFECT_LEAD_MS` after now, or it owes a warp or an encounter
+      countdown; otherwise range is judged on its private tile.
+    - **An action one player aims at another** (`challenge_pvp`, `open_trade_session`) judges range
+      first, on both private tiles, so a caller out of range gets the range refusal whatever either
+      walk is doing. In range it is refused `"moving"` while either character's tile is early
+      (`either_tile_is_early`): the slot of the latest accepted move that changed its tile
+      (`move_intent.tile_slot_start_ms`) starts more than `EFFECT_LEAD_MS` after now, or it owes a
+      warp or a countdown. Turns, bumps and jumps in place never write that column, so a player
+      standing on one tile cannot use them to stay `"moving"` to others. `last_position` carries the
+      column too, so a rejoin neither hides an unarrived step nor makes turns count.
+    - **The tick's live-conversation check** keeps a conversation only while its owner is in the
+      NPC's zone, and there while the owner's tile is early or it stands in talk range.
+
+    The cost: a walker who presses talk mid-walk, or within about 400 ms of releasing, is refused
+    (estimate); `wr261204-x` records the honest refusal rate, and a stopped walker is never refused.
+    A player who takes a real step at least every 399 ms reads `"moving"` to others for as long as it
+    walks, and keeps a conversation in its own zone at any distance: an unarrived step still counts.
 
 The server never walks by itself. It takes no step it did not receive (§12).
 

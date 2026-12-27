@@ -1280,14 +1280,18 @@ after: [wr261204-w]
   AND with a second connection still live SHALL delete no row (native-host tests in
   `server-module/src/lifecycle_tests.rs`).
 
-- **wr261204-x.16:** WHEN a range-gated action (NPC talk or a conversation step, a PvP challenge, a
-  trade, a shop or heal reach) is called while either party's latest slot starts more than
-  `EFFECT_LEAD_MS` after now, THE SYSTEM SHALL refuse it `"moving"`, AND SHALL never refuse it when
-  both parties' latest slots have started, AND otherwise SHALL judge range on both parties' private
-  positions (native-host tests, injected time, one per caller of the range check), AND the tick's
-  live-conversation check SHALL keep a conversation while either party is moving and judge range
-  on private positions otherwise, AND the A0 rig
-  SHALL record honest `"moving"` refusals per walk.
+- **wr261204-x.16** (its other-player half amended by `rb-171`, monster-realm#1143; the rule is
+  `movement-design.md` §4 rule 13): WHEN a character's own reach (NPC talk or a conversation step, a
+  shop or heal reach) is asked for while its latest slot starts more than `EFFECT_LEAD_MS` after now,
+  THE SYSTEM SHALL refuse it `"moving"`, AND otherwise SHALL judge range on its private position; AND
+  WHEN a PvP challenge or a trade session is aimed at another player, THE SYSTEM SHALL judge range
+  first, on both private positions, and in range SHALL refuse it `"moving"` while the latest slot that
+  changed either party's tile starts more than `EFFECT_LEAD_MS` after now; AND SHALL never refuse
+  either kind `"moving"` when the parties' latest slots have started and they owe no warp or
+  encounter countdown (native-host tests, injected
+  time, one per caller of the range check), AND the tick's live-conversation check SHALL keep a
+  conversation only while the owner is in the NPC's zone and either its tile is early in that sense or
+  it stands in talk range, AND the A0 rig SHALL record honest `"moving"` refusals per walk.
 - DoD: x.1–x.16 green; the rig and bot numbers recorded in `docs/remote-timeline.md` and
   `docs/send-pipeline-depth.md`; `just ci` green. Kill criterion: any of x.8, x.10–x.12 or x.14 worse
   than its bound. The slice then merges only with `MOVE_APPLY = tick`, or parks with the numbers. The true
