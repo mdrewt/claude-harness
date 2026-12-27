@@ -12,6 +12,7 @@ LOG=$MEM/mr-native-tick.log
 SUP_MODEL=${SUP_MODEL:-opus}
 SUP_EFFORT=${SUP_EFFORT:-medium}
 SRC=${MR_EVENT_SRC:-cron}
+DRAIN_N=${MR_DRAIN_N:-0}; unset MR_DRAIN_N   # set only by the end-of-tick drain; no child inherits it
 EVFILE="${1:-}"
 TS(){ date -u +%Y-%m-%dT%H:%M:%SZ; }
 log(){ echo "$(TS) pid=$$ src=$SRC $*" >> "$LOG"; }
@@ -290,7 +291,7 @@ fi
 # (debounce removed 2026-07-26 — 0 fires in 60+ production ticks; flock + durable-event requeue cover the class. Rollback: restore from git history if paired cron+event spawns ever double-run.)
 
 # gate 1: fast-path — live rooted run and no .done awaiting merge and no pending events -> standdown
-LIVE=0; DONE_WAIT=0; LIVE_SLICES=""; LIVE_BARE=""
+LIVE=0; DONE_WAIT=0; LIVE_SLICES=""; LIVE_BARE=""; CI_WAIT=""; UNWATCHED=0
 for L in "$MEM"/.harness-runner.*.lock; do
   [ -e "$L" ] || continue
   SLICE=$(basename "$L"); SLICE=${SLICE#.harness-runner.}; SLICE=${SLICE%.lock}
@@ -298,7 +299,12 @@ for L in "$MEM"/.harness-runner.*.lock; do
 try: print(json.load(open('$L')).get('session_leader') or '')
 except Exception: print('')" 2>/dev/null)
   if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then LIVE=1; LIVE_SLICES="$LIVE_SLICES $SLICE($PID)"; LIVE_BARE="$LIVE_BARE $SLICE"; fi
-  [ -f "/tmp/mr_pass_${SLICE}.done" ] && DONE_WAIT=1
+  if [ -f "/tmp/mr_pass_${SLICE}.done" ]; then
+    DONE_WAIT=1
+    CIW=$(cat "/tmp/mr_ciwatch_$SLICE.lock.d/pid" 2>/dev/null)
+    if [ -n "$CIW" ] && grep -q mr-ci-watch "/proc/$CIW/cmdline" 2>/dev/null \
+       && [ -n "$(find "/tmp/mr_ciwatch_$SLICE.lock.d/pid" -mmin -45 2>/dev/null)" ]; then CI_WAIT="$CI_WAIT $SLICE"; else UNWATCHED=1; fi
+  elif [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null; then UNWATCHED=1; fi   # a dead run with no .done needs a session
 done
 PENDING=$(ls -A "$MEM/pending-events" 2>/dev/null | grep -v "^archive$" | grep -v "^\." | head -1)   # dotfiles never count: a stray rename must not defeat the FREE fastpath forever   # archive/ lives inside this dir — excluding it restores the FREE fastpath (bug 2026-07-26: every live-chain standdown was a paid spawn since first archival)
 # WATCHER liveness — keyed on a LIVE per-slice lock, NOT on vars.json. Nothing anywhere deletes
@@ -314,6 +320,8 @@ for LS in $LIVE_BARE; do
   CW=$(cat "/tmp/mr_costwatch_$LS.lock.d/pid" 2>/dev/null)
   { [ -n "$CW" ] && kill -0 "$CW" 2>/dev/null; } || log "WATCHER-DEAD costwatch missing for live slice $LS (SPEND-ALERT remains the post-hoc net)"
 done
+# The log's last line tells a finished run from a live one: a session ends on its `result` event, and
+# the supervisor deletes `.done` and the lock at merge while the log is still fresh.
 # ORPHAN-RUN — retains the one class the vars.json predicate genuinely covered. mr-spawn writes
 # vars.json and launches at :62 but only writes the lock at :97-109, after sleep 4 + up to 90s of
 # model-assert polling (doubled on retry), so a PAID run can be live with no lock at all — and if
@@ -327,7 +335,7 @@ for LK in /tmp/mr_pass_*.vars.json; do
   RLAGE=$(( $(date +%s) - $(stat -c %Y "$RL" 2>/dev/null || echo 0) ))
   # age must be in [0,600): a FUTURE mtime (clock skew, a restored/copied file) would otherwise
   # satisfy "< 600" forever and recreate exactly the always-on false alarm this pass removed.
-  [ "$RLAGE" -ge 0 ] && [ "$RLAGE" -lt 600 ] \
+  [ "$RLAGE" -ge 0 ] && [ "$RLAGE" -lt 600 ] && ! tail -n 1 "$RL" 2>/dev/null | grep -q '"type":"result"' \
     && log "ORPHAN-RUN $LS: live pass-log but no lock (mr-spawn died between launch and lock?) — verify by hand"
 done
 # lp-01 RATE-LIMIT TELEMETRY, site (a) — LIVE-STANDDOWN sampler. It sits HERE, above the gate-1
@@ -354,6 +362,10 @@ for LS in $LIVE_BARE; do
   esac
 done
 if [ "$LIVE" -eq 1 ] && [ "$DONE_WAIT" -eq 0 ] && [ -z "$PENDING" ] && [ "${CGATE#DUE }" = "${CGATE:-}" ]; then log "STANDDOWN live-chain:$LIVE_SLICES"; exit 0; fi
+# Every finished run's PR is watched by a live mr-ci-watch, whose event is the next thing to act on:
+# an hourly tick in between only paid to say so. Cron only; a dead run, an unwatched `.done` or a
+# watch over 45 min old (CI takes ~7; the watcher itself gives up only after ~2h50m) passes.
+if [ "$SRC" = "cron" ] && [ "${MR_FORCE:-0}" != "1" ] && [ -n "$CI_WAIT" ] && [ "$UNWATCHED" -eq 0 ] && [ -z "$PENDING" ] && [ "${CGATE#DUE }" = "${CGATE:-}" ]; then log "STANDDOWN ci-watched:$CI_WAIT"; exit 0; fi
 
 # gate 2: rate-limit reset-time from mr-state.json
 # (ACCEPTED DUPLICATION: mr-situation also surfaces rate_limit_resets_at as data; THIS gate is the sole
@@ -404,7 +416,10 @@ WRITES=$(find "$HARNESS" "$PROJ" -type f \
   -not -path '*/.claude/worktrees/*' \
   -not -path "$HARNESS/.codegraph/*" "${CG_SKIP[@]}" \
   -not -path "$HARNESS/projects/monster-scraper/*" \
-  -not -path "$HARNESS/memory/*" -mmin -6 2>/dev/null | head -1)
+  -not -path "$HARNESS/memory/*" -mmin -6 -print0 2>/dev/null \
+  | { timeout 60 "$MEM/mr-human-writes" "$HARNESS=origin/main" "$PROJ=origin/master" || echo "(probe helper failed — failing closed)"; })
+# (mr-human-writes drops the files a merge wrote: tracked, and equal to the repo's origin branch.
+# Everything else in this list still trips, the .codegraph writes below included.)
 # (worktrees are AGENT-owned by design — sibling fan-out writes are not human activity; retro 2026-07-24)
 # DELIBERATE DIVERGENCE from mr-spawn:35, which additionally excludes '*/.codegraph/*' (added
 # 2026-07-31, commit 8082e5c) — narrowed 2026-11-27 by the operator to "only while no agent was
@@ -499,14 +514,15 @@ PROMPTF="/tmp/mr_tick_prompt_$RID.md"
 cat "$MEM/mr-supervisor-prompt-native.md" > "$PROMPTF"
 { echo; echo "## TICK PROVENANCE"; echo "src=$SRC forced=${MR_FORCE:-0} invoked_at=$(TS) rid=$RID${RESUME_FIRST:+ resume_first=$RESUME_FIRST}"; } >> "$PROMPTF"
 { echo; echo "## LIVE SITUATION (HINTS-ONLY — mechanically generated; re-verify anything you are about to mutate; governor state: $GSTATE$([ "$GSTATE" = UNKNOWN ] && echo ' — BUDGET UNCOMPUTABLE, flag this as a BLOCKER in your records'))"; echo '```json'; echo "$SIT"; echo '```'; } >> "$PROMPTF"
-CONSUMED=""
+CONSUMED=""; declare -A EVM=()   # EVM[file] = its mtime when read; another mtime later = rewritten, not read
 for EV in "$MEM"/pending-events/*.md; do
   [ -e "$EV" ] || continue
+  EVM[$EV]=$(stat -c %.Y "$EV" 2>/dev/null)
   { echo; echo "## EVENT ($(basename "$EV"))"; cat "$EV"; } >> "$PROMPTF"
   CONSUMED="$CONSUMED $EV"
 done
 if [ -n "$EVFILE" ] && [ -f "$EVFILE" ]; then
-  case "$CONSUMED" in *"$EVFILE"*) : ;; *) { echo; echo "## EVENT (direct)"; cat "$EVFILE"; } >> "$PROMPTF"; CONSUMED="$CONSUMED $EVFILE";; esac
+  case "$CONSUMED" in *"$EVFILE"*) : ;; *) EVM[$EVFILE]=$(stat -c %.Y "$EVFILE" 2>/dev/null); { echo; echo "## EVENT (direct)"; cat "$EVFILE"; } >> "$PROMPTF"; CONSUMED="$CONSUMED $EVFILE";; esac
 fi
 TLOG="/tmp/mr_native_tick_${RID}.log"
 if [ "${MR_TICK_DRYRUN:-0}" = "1" ]; then
@@ -637,7 +653,8 @@ if [ "$RC" -eq 0 ]; then
   rm -f "$MEM/.native-supervisor-last-failure" "$MEM/.native-supervisor-last-failure-epoch"
   date -u +%s > "$MEM/.native-supervisor-heartbeat"
   mkdir -p "$MEM/pending-events/archive"
-  for EV in $CONSUMED; do [ -f "$EV" ] && mv "$EV" "$MEM/pending-events/archive/$(date -u +%s).$(basename "$EV")" 2>/dev/null; done
+  # An event rewritten since the session started (same slice, same source) was not read: it stays.
+  for EV in $CONSUMED; do [ -f "$EV" ] && [ "${EVM[$EV]:-}" = "$(stat -c %.Y "$EV" 2>/dev/null)" ] && mv "$EV" "$MEM/pending-events/archive/$(date -u +%s).$(basename "$EV")" 2>/dev/null; done
   MR_RECORD_WRAPPER=1 "$MEM/mr-record" ledger --run_id "$RID" --slice SUPERVISOR --outcome "tick-ok src=$SRC" \
     ${COST:+--cost "$COST"} --model "$TICKMODEL" --notes "governor=$GSTATE" >> "$LOG" 2>&1 || true
   # Sync supervisor state commits to origin so local main never drifts ahead (the old
@@ -752,4 +769,24 @@ log "${CIU:-CI-USAGE no-output}"
 EAB=$(timeout 120 "$MEM/mr-effort-ab" conclude 2>/dev/null | tail -1)
 log "${EAB:-EFFORT-AB no-output}"
 rm -f "$PROMPTF"
+# END-OF-TICK DRAIN. An event that fired while this tick held the flock was requeued, and nothing
+# read it before the next cron tick or event (2026-12-27: ten events waited up to 67 min). One new
+# tick is started for them. Only after a session that succeeded, and only for a file it did not read.
+# A session can cause its own next event (a rerun that never requeues fires red within a minute), so
+# at most DRAIN_MAX ticks follow each other this way; past that the events wait for cron.
+DRAIN_MAX=2
+if [ "$RC" -eq 0 ]; then
+  LATE=""
+  for EV in "$MEM"/pending-events/*.md; do
+    [ -f "$EV" ] || continue
+    [ "${EVM[$EV]:-}" = "$(stat -c %.Y "$EV" 2>/dev/null)" ] && continue
+    LATE="$LATE $(basename "$EV")"; LSRC=${EV%.md}; LSRC=${LSRC##*.}
+  done
+  if [ -n "$LATE" ] && [ "$DRAIN_N" -ge "$DRAIN_MAX" ]; then
+    log "DRAIN-CAPPED rid=$RID after $DRAIN_N drained tick(s); left for cron:$LATE"
+  elif [ -n "$LATE" ]; then
+    log "DRAIN rid=$RID src=$LSRC n=$((DRAIN_N+1)) events:$LATE"
+    env -u MR_FORCE -u MR_SLICE -u MR_TICK_DRYRUN MR_EVENT_SRC="$LSRC" MR_DRAIN_N=$((DRAIN_N+1)) setsid /bin/bash -c "exec 9>&-; sleep 5; exec /bin/bash '$MEM/mr-native-tick.sh'" </dev/null >/dev/null 2>&1 &
+  fi
+fi
 exit 0

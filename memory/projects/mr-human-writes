@@ -1,0 +1,118 @@
+#!/usr/bin/python3
+''''exec /usr/bin/python3 "$0" "$@" # '''
+# ^ POLYGLOT INTERPRETER GUARD (mr-selfcheck enforces it on every python mr-* tool).
+USAGE = """mr-human-writes — which of these recently written files could be a human's?
+
+    find ... -print0 | mr-human-writes REPO=REF [REPO=REF ...]     first such path, or nothing
+    mr-human-writes --selftest
+
+Gate 3 of mr-native-tick.sh finds files written in the last minutes. The loop writes some itself:
+fast-forwarding a main checkout after a merge rewrites every file the merge changed (2026-12-27:
+five stand-downs in a day, one of which held three launches for an hour). Such a file is tracked
+and equals REF (the repo's `origin/<default branch>`), so it is dropped. Everything else is
+printed: an edited or untracked file, a git-ignored one (the caller's find decides which of those
+count), one committed here but not on REF, and any file of a repo git cannot answer for (fails
+closed). Accepted: a person whose git work in a main checkout leaves only files equal to REF (a pull,
+a pushed commit) is not seen here. A path belongs to the innermost REPO that holds it.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+
+def _paths(repo, *args):
+    r = subprocess.run(("git", "-C", repo, "--no-optional-locks") + args, capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise OSError("git rc=%d" % r.returncode)
+    return {p for p in r.stdout.split(b"\0") if p}
+
+
+def first_human(paths, repos):
+    """The first of <paths> (bytes, absolute) not explained by a merge; None when all are."""
+    roots = sorted(((os.fsencode(os.path.realpath(d)), ref) for d, ref in repos),
+                   key=lambda x: -len(x[0]))
+    merged = {}
+    for p in paths:
+        root, ref = next(((d, r) for d, r in roots if p.startswith(d + b"/")), (None, None))
+        if root is None:
+            return p
+        if root not in merged:
+            repo = os.fsdecode(root)
+            try:
+                # "H <path>" is a plain tracked file; any other tag (assume-unchanged,
+                # skip-worktree, a conflict) hides an edit from `git diff`, so it is not trusted.
+                plain = {e[2:] for e in _paths(repo, "ls-files", "-v", "-z") if e[:2] == b"H "}
+                merged[root] = plain - _paths(
+                    repo, "diff", "--name-only", "--no-renames", "-z", ref, "--")
+            except (OSError, subprocess.TimeoutExpired):
+                merged[root] = set()
+        if p[len(root) + 1:] not in merged[root]:
+            return p
+    return None
+
+
+def selftest():
+    bad = []
+
+    def ck(name, got, want):
+        if got != want:
+            bad.append("HUMAN-WRITES-SELFTEST-FAIL %s (got %r want %r)" % (name, got, want))
+
+    with tempfile.TemporaryDirectory(prefix="mr-human-writes-st.") as t:
+        t = os.path.realpath(t)
+        outer, inner = t + "/h", t + "/h/projects/g"
+
+        def g(cwd, *a):
+            subprocess.run(("git", "-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t") + a,
+                           check=True, capture_output=True)
+
+        def put(path, text):
+            with open(path, "w") as f:
+                f.write(text)
+            return os.fsencode(path)
+
+        for repo in (outer, inner):
+            os.makedirs(repo)
+            g(repo, "init", "-q", "-b", "main")
+            put(repo + "/.gitignore", "projects/\n*.db\n")
+            a = put(repo + "/a b.txt", "merged\n")
+            g(repo, "add", ".")
+            g(repo, "commit", "-q", "-m", "merge")
+            g(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        repos = [(outer, "origin/main"), (inner, "origin/main")]
+        ck("merged-file-dropped", first_human([a], repos), None)
+        ck("merged-outer-dropped", first_human([os.fsencode(outer + "/a b.txt"), a], repos), None)
+        for name in ("new.txt", "index.db"):                       # untracked, git-ignored
+            p = put(inner + "/" + name, "x")
+            ck("kept-" + name, first_human([a, p], repos), p)
+        g(inner, "update-index", "--assume-unchanged", "a b.txt")
+        ck("hidden-from-status-kept", first_human([a], repos), a)
+        g(inner, "update-index", "--no-assume-unchanged", "a b.txt")
+        put(inner + "/a b.txt", "edited\n")
+        ck("edited-kept", first_human([a], repos), a)
+        g(inner, "commit", "-q", "-am", "a human's local commit")
+        ck("local-commit-kept", first_human([a], repos), a)
+        ck("unknown-ref-fails-closed", first_human([a], [(inner, "origin/none")]), a)
+        ck("outside-kept", first_human([b"/elsewhere/x"], repos), b"/elsewhere/x")
+    for line in bad:
+        print(line)
+    print("HUMAN-WRITES-SELFTEST-%s" % ("FAIL" if bad else "OK"))
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv == ["--selftest"]:
+        return selftest()
+    if not argv or any("=" not in a or a.startswith("-") for a in argv):
+        sys.stderr.write(USAGE)
+        return 2
+    hit = first_human([p for p in sys.stdin.buffer.read().split(b"\0") if p],
+                      [a.rsplit("=", 1) for a in argv])
+    if hit is not None:
+        print(os.fsdecode(hit).encode("utf-8", "replace").decode())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
