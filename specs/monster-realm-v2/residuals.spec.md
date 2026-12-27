@@ -15,64 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-179 — client shell behaviours no test holds (rv-20261227t0600z cluster 2; from st-30 NOTE7794C5)
-`touches: client/src/shell/movement.test.ts, client/src/shell/input.test.ts, client/src/shell/battleFrame.test.ts, client/src/shell/account.test.ts, client/src/shell/menu.test.ts, client/src/shell/commands.test.ts`
-`after:` — · source: st-30 · residual: R-st-30-NOTE7794C5
-`category: netcode-determinism · severity: LOW`
-
-type: feature · tier: routine · size: S
-closes: R-st-30-NOTE7794C5, R-wr261204-x2-NOTE152D2C, R-wr261204-x2-NOTE0A8548, R-st-37-NOTECC9537, R-st-24-NOTEF4C359, R-st-26-NOTEAFB8A0, R-st-27-NOTEF726EF
-
-Tests only: no file outside the tests changes. The code is right today. Each row names a behaviour that
-could break with every test green: the review made each break at `661140fc` and saw that happen. sws-6 and then sws-7 will edit
-`client/src/shell/input.ts` and `client/src/shell/input.test.ts`
-(their `touches:` in `M21b-3-steamworks-shell.spec.md`), so the input tests are worth
-having first, and this slice cannot run beside either.
-
-Each criterion lists its breaks, 13 in all. **A new test counts only when it fails with its break made
-and passes without it.** Four more breaks also passed every test, but nobody could notice them, so they
-are left out: the baseline's time, the two of the IME Escape block, and the outcome-edge clear of
-R-st-28-NOTE25403B. The table in
-`memory/projects/residual-reviews/rv-20261227t0600z.md` says why.
-
-EARS:
-- **C2.1** (R-st-30-NOTE7794C5) WHEN a frame is drawn, THE SYSTEM SHALL read the held keys at the frame's
-  time, pass a snap on to the resolver, and record a slide along either axis and keep that record;
-  and WHEN a reconcile fails inside, THE SYSTEM SHALL log the fault and not throw it.
-  Breaks: `held.committedActive(performance.now())` (`client/src/shell/movement.ts:504`); `snapped: false`
-  (`client/src/shell/movement.ts:949`); the record reading x only, and the record cleared again by a whole
-  tile (`client/src/shell/movement.ts:969-971`); a rethrow in the outer catch
-  (`client/src/shell/movement.ts:769`). The record is read only by the test hooks and
-  `client/e2e/golden.spec.ts`.
-- **C2.2** (R-wr261204-x2-NOTE152D2C) WHEN a frame's first drain has begun a move, THE SYSTEM SHALL
-  not begin in that frame a move sent in it. Break: `p.drain(now)` without its condition
-  (`client/src/shell/movement.ts:509`).
-- **C2.3** (R-wr261204-x2-NOTE0A8548) WHEN a second zone is asked for while a zone switch is held, THE
-  SYSTEM SHALL switch to the second one. Break: keep the first zone's id
-  (`client/src/shell/movement.ts:640`). The content has two zones, so the test
-  gives the module a third one, or checks which id was tried and that the first zone was not entered.
-- **C2.4** (R-st-37-NOTECC9537) WHEN a menu accelerator is pressed over a frame the pop cannot take, THE
-  SYSTEM SHALL open no menu; and WHEN a bindable key or Escape is pressed while a Pad cell of Controls
-  waits for a button, THE SYSTEM SHALL cancel that key's repeats until it is released. Breaks: the length
-  guard removed (`client/src/shell/input.ts:248`); `noteNavHeld` removed
-  (`client/src/shell/input.ts:412`). For the first, put Help above a dialogue and press Y: with the
-  break, the menu opens over the dialogue. A conversation normally drops the player's frames, so the
-  test sets that stack itself. For the second, use PageDown: a movement key's repeats are already
-  cancelled (`client/src/shell/input.ts:391`).
-- **C2.5** (R-st-24-NOTEF4C359) WHEN the save of a data export does not start, THE SYSTEM SHALL keep the
-  export so that a second try can save it; and WHEN the store row is picked while a world's gate is up,
-  THE SYSTEM SHALL open the store page. Breaks: the export dropped after the save
-  (`client/src/shell/account.ts:171-185`); the store opened only with no gate up
-  (`client/src/shell/menu.ts:217-219`).
-- **C2.6** (R-st-26-NOTEAFB8A0) WHEN the player cancels a queued action in a battle, THE SYSTEM SHALL send
-  `cancelQueue` with that battle and unit. Break: `onCancelQueue` emptied
-  (`client/src/shell/battleFrame.ts:685-686`).
-- **C2.7** (R-st-27-NOTEF726EF) WHEN a Decline of a trade request is refused because the player is in a
-  battle, THE SYSTEM SHALL keep the request in the notices. Break: `markAnswered` for
-  `cancelTradeSession` moved above the battle refusal (`client/src/shell/commands.ts:91-95`).
-Tests: the six files in `touches` are the tests. Lenses: `reviewer`, `verifier` (makes each of the 13
-breaks again).
-
 ### rb-178 — a world's host keeps nothing of the app open, and a quit that leaves processes says which and why (rv-20261227t0600z cluster 1; from lpw-14 QUITFLAKE2)
 `touches: desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/e2e/host.spec.ts, desktop/e2e/friends.spec.ts`
 `after:` — · source: lpw-14 · residual: R-lpw-14-QUITFLAKE2
