@@ -1,0 +1,82 @@
+{
+  "reviewed_at": "2026-12-27T06:23:36Z",
+  "verdicts": {
+    "R-close-M-test-pruning-X7": "STILL-REAL",
+    "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+    "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+    "R-gp-2-NOTE025DE2": "STILL-REAL",
+    "R-lpw-43-NOTE741038": "STILL-REAL",
+    "R-lpw-24-NOTE4F1CBB": "STILL-REAL",
+    "R-lpw-36-NOTE8B3F8A": "STILL-REAL",
+    "R-lpw-37-NOTEA129E8": "STILL-REAL",
+    "R-st-24-NOTEF4C359": "STILL-REAL",
+    "R-st-25-NOTEBF5A0F": "STILL-REAL",
+    "R-st-26-NOTEAFB8A0": "STILL-REAL",
+    "R-st-26-NOTE55ECFA": "STILL-REAL",
+    "R-st-27-NOTEF726EF": "STILL-REAL",
+    "R-st-28-NOTE25403B": "STILL-REAL",
+    "R-st-30-NOTE7794C5": "STILL-REAL",
+    "R-st-36-NOTE834E74": "STILL-REAL",
+    "R-st-37-NOTE12B9E1": "STILL-REAL",
+    "R-st-37-NOTEA7A2CB": "STILL-REAL",
+    "R-st-37-NOTECC9537": "STILL-REAL",
+    "R-wr261204-y1-wr261204-y1.7": "STILL-REAL",
+    "R-wr261204-x2-NOTEDBF88D": "STILL-REAL",
+    "R-wr261204-x2-NOTE0A8548": "STILL-REAL",
+    "R-wr261204-x2-NOTE152D2C": "STILL-REAL",
+    "R-wr261211-b-NOTE8D14E1": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.12": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.17": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.8": "STILL-REAL",
+    "R-wr261204-l-NOTE19F7F0": "STILL-REAL",
+    "R-wr261204-l-NOTE778FF8": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.4": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.6": "STILL-REAL",
+    "R-st-42-NOTE7CA8CC": "STILL-REAL",
+    "R-st-43-NOTE679F8E": "STILL-REAL",
+    "R-st-43-NOTEABBA96": "STILL-REAL",
+    "R-wr261204-y5-wr261204-y5.1": "FIXED",
+    "R-wr261204-y6-NOTE2DF066": "FIXED",
+    "R-wr261204-y6-NOTEB8922F": "STILL-REAL",
+    "R-wr261204-z1-NOTE25070C": "STILL-REAL",
+    "R-wr261204-y9-wr261204-y9.6": "STILL-REAL",
+    "R-wr261204-y9-wr261204-y9.7": "STILL-REAL",
+    "R-lpw-14-QUITFLAKE2": "STILL-REAL",
+    "R-lpw-14-QUITFLAKE": "STILL-REAL",
+    "R-ts-6b-9-NOTEF3F0DB": "STILL-REAL",
+    "R-ts-6b-9-NOTE1867C5": "STILL-REAL",
+    "R-st-57-NOTEEC5FD9": "STILL-REAL",
+    "R-wr261225-d-NOTE89B5BD": "STILL-REAL",
+    "R-ci-fix-20261226T1710-NOTE896DB0": "STILL-REAL"
+  },
+  "clusters": [
+    {
+      "id": 1,
+      "title": "a world's host keeps nothing of the app open, and a quit that leaves processes says which and why",
+      "rows": [
+        "R-lpw-14-QUITFLAKE2",
+        "R-lpw-14-QUITFLAKE"
+      ],
+      "severity": "MED",
+      "proposed_slice_tier": "routine",
+      "rationale": "The host inherits the app's open files, so two app processes outlive a main process that ended without stopping it; this failure has turned master red twice, and nothing in the logs says why the app had not stopped its host."
+    },
+    {
+      "id": 2,
+      "title": "client shell behaviours no test holds",
+      "rows": [
+        "R-st-30-NOTE7794C5",
+        "R-wr261204-x2-NOTE152D2C",
+        "R-wr261204-x2-NOTE0A8548",
+        "R-st-37-NOTECC9537",
+        "R-st-24-NOTEF4C359",
+        "R-st-26-NOTEAFB8A0",
+        "R-st-27-NOTEF726EF",
+        "R-st-28-NOTE25403B"
+      ],
+      "severity": "LOW",
+      "proposed_slice_tier": "hard",
+      "rationale": "Seventeen known breaks of the client shell pass every client test; tests only, and worth having before sws-7 edits input.ts."
+    }
+  ]
+}
