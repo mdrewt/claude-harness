@@ -126,10 +126,11 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    Input reaches the virtual buttons with one press counted once (sws-2 measures it and sections a
    fix if it fails), the launcher takes the pad, and Steam's on-screen keyboard types in the game's
    and the launcher's text fields (there is no box search field). sws-1, sws-4,
-   sws-5 and sws-9 (the project's own build of the Steam binding, with the overlay's callback) are built.
+   sws-5, sws-6 (the overlay's opening) and sws-9 (the project's own build of the Steam binding, with
+   the overlay's callback) are built.
    sws-2 is parked `blocked: operator-steam-machine` (no pad was connected; monster-realm#1138 is
    its open record); it and the keyboard (sws-7, sws-8) wait on the operator's pad run, one
-   sitting for both (monster-realm#1131). sws-6 waits on neither. The Steam
+   sitting for both (monster-realm#1131). The Steam
    sign-in moved to M-account-service (acs-12).
 8. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
