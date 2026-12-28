@@ -86,7 +86,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   monster-realm#1159): `rain_boosts_water_damage_known_answer` in `combat/weather_tests.rs` says it catches
   the weather modifier applied before variance, and it cannot: its fixture's variance of 100 gives 3 in both
   orders. A wave that changes where the modifier applies adds a case whose variance tells the two apart.
-- **Carried from `st-57` (its section and notes; monster-realm#1119)**, for lines 7 and 8 of `test-pins.md`:
+- **Carried from `st-57` (its section and notes; monster-realm#1119)**, for line 8 of `test-pins.md`, its last:
   - The plan's counts are those of `485e8bca`, so a slice finds each site by what it asserts. A count
     of the same fact that a later slice added and no row names takes the disposition of the row like
     it, listed in the PR.
@@ -103,44 +103,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-Line 7 of `docs/refactors/test-pins.md`, measured at `9234c3c9`; line 6 is built (`st-65`, monster-realm#1160). The last line of
+None open. Line 7 of `docs/refactors/test-pins.md` is built (`st-66`, monster-realm#1162). The last line of
 `docs/refactors/combat-carried-rules.md` is built (`st-64`, monster-realm#1159): that file lists nothing to
-remove any more and keeps the values the tactical weather and entry-ability waves start from. After line
-7: line 8 of `test-pins.md`, then `client-join.md`'s one slice, `desktop-bridge.md`'s and
+remove any more and keeps the values the tactical weather and entry-ability waves start from. To section
+next: line 8 of `test-pins.md`, then `client-join.md`'s one slice, `desktop-bridge.md`'s and
 `tactics-content.md`'s.
-
-### st-66 — client tests: the menu's root rows and the accelerators have one owner each
-
-type: refactor · tier: hard · size: M
-touches: client/src/ui/menuModel.test.ts, client/src/ui/screens/mainMenuScreen.test.ts, client/src/ui/menuView.test.ts, client/src/main.menu.test.ts, client/src/ui/reachability.test.ts, client/src/input/router.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
-after: [st-65]
-
-Line 7 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Five files write the eight
-root keys out, and one of them the ten accelerators as well. The slice takes every row of "Menu root rows" and
-"Menu accelerators" and the title changes they name; `ROOT_KEYS` in `menuModel.test.ts` and `EXPECTED_PATHS`
-in `router.test.ts` stay hand-written and are the two owners. `st-65`, which edited the same plan file, is merged.
-All the rows still match their tests by title and count.
-
-One word in `main.menu.test.ts` bounds a loop and is no pin: `i < 8` walks the cursor at most once round the
-root, and becomes `ROOT_KEYS.length`. The press counts stay (the bound of 7, the 8 without the Close rule, 4
-for `Y`): they are the behaviour. So do the hand-written tables of titles, descriptions and targets (the
-plan's rule 3).
-
-Pins: the open acceptance ledgers under the harness's `memory/projects/gates/` are searched for each title
-before it changes. Survivors: each row names its own. The facts are protected (keyboard reachability), so the
-tester re-creates both sections' defects on a scratch copy and the PR shows each named survivor red; someone
-other than the tester adjudicates.
-
-The slice deletes line 7 of the plan and the two sections it took, and brings what is left of the plan in
-line.
-
-- **ST66.1:** WHEN the six files run (`npx vitest run src/ui/menuModel.test.ts
-  src/ui/screens/mainMenuScreen.test.ts src/ui/menuView.test.ts src/main.menu.test.ts
-  src/ui/reachability.test.ts src/input/router.test.ts` in `client/`) IT SHALL pass with every row of the
-  plan's two sections applied.
-- **ST66.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client recipes of
-  `just ci`) IT SHALL pass with no other test file edited.
-
-Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted assertion has its
-row and its survivor at the head; no press count and no value in a hand-written table changes; the plan's
-line 7 is gone.
