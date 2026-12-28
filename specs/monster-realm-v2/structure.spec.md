@@ -94,66 +94,143 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next is line 6 of `docs/refactors/combat-carried-rules.md`, measured at `75a345a2` (lines 4 and 5,
-`st-61` and `st-62`, are built: monster-realm#1146 and #1147): the plan's test rows match the test files
-name for name, and no test it keeps, or gives to line 7, calls a function it removes. It is a deletion
-of whole items with whole tests. Nothing outside `game-core` calls any of them, and neither does a test
-or a bench outside `game-core/src`.
+Line 7 of `docs/refactors/combat-carried-rules.md`, its last (lines 4 to 6, `st-61` to `st-63`, are built:
+monster-realm#1146, #1147 and #1155), then lines 6 and 7 of `docs/refactors/test-pins.md`, all measured at
+`9234c3c9`. After them: line 8 of `test-pins.md`, then `client-join.md`'s one slice and `desktop-bridge.md`'s.
 
-### st-63 — game-core: the 1v1 entry abilities, weather chip and active-slot helpers go
+### st-64 — game-core: `tick_status` takes one status and one roll, and the 1v1 event type goes
 
 type: refactor · tier: hard · size: M
-touches: game-core/src/combat/ability.rs, game-core/src/combat/weather.rs, game-core/src/combat/types.rs, game-core/src/combat/mod.rs, game-core/src/lib.rs, game-core/src/combat/status.rs, game-core/src/combat/battle_0hp_tests.rs, game-core/src/combat/ability_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/content.rs, game-core/src/world.rs, .cargo/mutants.toml, docs/DECISIONS.md, ARCHITECTURE.md, docs/refactors/combat-carried-rules.md
-after: [st-62]
+touches: game-core/src/combat/status.rs, game-core/src/combat/status_tests.rs, game-core/src/combat/types.rs, game-core/src/combat/mod.rs, game-core/src/combat/ability.rs, game-core/src/combat/ability_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/monster/battle_redteam_tests.rs, game-core/src/lib.rs, game-core/src/tactics/upkeep.rs, .cargo/mutants.toml, README.md, docs/DECISIONS.md, ARCHITECTURE.md, docs/refactors/combat-carried-rules.md, docs/refactors/tactics-content.md
+after: [st-63]
 
-Line 6 of the plan. From `ability.rs`: `apply_entry_ability`, `apply_ability_modifiers`,
-`AbilityStore` and `StatusKind::matches`. From `weather.rs`: `apply_weather_damage`, `tick_weather`,
-`sandstorm_immune`, `hail_immune`, `WEATHER_DEFAULT_TURNS`, `WeatherEffect::from_kind`,
-`WeatherEffect::kind` and `WeatherEffect::turns_remaining`. From `types.rs`:
-`BattleSide::active_monster_mut`, `next_conscious_index`, `set_active` and `SwapError`. 55 tests go:
-`battle_0hp_tests.rs` with its last one, 23 in `ability_tests.rs`, 15 in `weather_tests.rs`, 2 in
-`battle_core_tests.rs`, and inline 9 in `types.rs` and 5 in `weather.rs`. The private helpers, test
-helpers and imports nothing else reads go too, with `mod battle_0hp_tests` and the names in the two
-`pub use` lists.
+An interface change, line 7 of the plan. `tick_status` becomes
+`tick_status(status: StatusEffect, freeze_thaw_roll: u8) -> Option<StatusEffect>`, the status after one
+end-of-round tick: Sleep counts down and cures at 1 or 0 turns left, Freeze thaws on a roll of 80 or more,
+every other status is returned as it is. Its match stays exhaustive. Its one production caller,
+`run_upkeep` in `tactics/upkeep.rs`, calls it directly in place of the one-slot store and the six-field
+variance it builds today. The roll it passes, the order of its draws and the events it pushes do not change.
 
-What stays: `StatusKind`, `AbilityEffect`, `WeatherKind`, `WeatherEffect` and
-`weather_attack_modifier`, with every stored type's fields and variants as they are, and `StatusKind`
-in `ability.rs`. The plan's section "Values the removed weather and ability rules produce" is not
-touched: the two tactical waves take their expected values from it.
+What goes: `BattleStatusStore`, `StatusVariance`, `tick_one_slot`, `combat::types::BattleEvent`, the
+`StatusEffect` re-export in `combat/status.rs`, and their names in the two `pub use` lists. The server's
+`battle_event` row type `BattleEvent` (`server-module/src/schema.rs`) and the client's are other types and
+stay. `SideId` and `Effectiveness` stay: other production paths use them.
 
-Text that names a removed item is corrected: the module docs of `ability.rs`, `weather.rs`, `types.rs`
-and `status.rs`; the doc of `status_token_key` in `content.rs` (`StatusKind::matches`); the comment in
-`world.rs` that gives `SwapError` as its pattern; the `combat` row of `ARCHITECTURE.md`; and the entry
-"Reject, don't clamp" of `docs/DECISIONS.md` if it still gives `set_active` or `SwapError` as an example.
-Two of those docs need more than a name taken out (found by st-62): the doc of `BattleEvent` in
-`types.rs` lists the variants the weather rules emit, and once they go only `StatusCured` is emitted;
-`ability.rs` speaks of pre-turn action-blocking checks in its module doc and in the doc of
-`apply_ability_modifiers`, and those checks are gone.
+Tests, edited by the tester. Ten go, each with its reason in the plan's section "The tests": 7 in
+`status_tests.rs`, `battle_event_switch_new_active_is_u32` in `battle_core_tests.rs`, and the two
+`battle_event_*_serde_round_trip` in `types.rs`. Five in `status_tests.rs` stay
+(`m14a_sleep_turns_decrement_each_tick`, `m14a_sleep_cures_when_turns_reach_zero`,
+`m14a_freeze_thaws_when_roll_ge_80`, `m14a_freeze_persists_when_roll_lt_80`,
+`rt_s14_02_sleep_zero_turns_remaining_cures_without_underflow`): their call takes the new form, their
+assertions on the status after the tick keep their expected values, and their assertions on the returned
+events go with `BattleEvent`. Four `use` items point at `combat::types`. No test of
+`tactics/upkeep_tests.rs` is edited: those tests are the survivors, and reach the rule through `run_upkeep`.
 
-The tester adds one test, ST63.3: the tests that held `active_monster` at a non-zero index drove the
-turn driver and went with line 4 (R-st-61-NOTEEBD5B3, LOW). Its one reader outside `game-core`,
-`write_back_battle_results`, takes the loser's species from it. In `battle_core_tests.rs` the tester
-also corrects the comments and assertion messages that still describe the 1v1 turn flow (they name
-`submit_attack` or `ctx.random()`); no comparison changes.
+Text that names a removed item is corrected: the docs of `status.rs`, `types.rs`, `mod.rs`, `ability.rs`
+(`AbilityEffect` compares itself with `BattleEvent`) and `upkeep.rs` (the "scratch one-slot store"); in
+`battle_core_tests.rs` the M7b-10 finding and the file's opening line, and in `battle_redteam_tests.rs`
+finding 14, both about `BattleEvent` alone, go; the sentence of `ARCHITECTURE.md` that names
+`StatusVariance`, and its `combat` row; line 1 of the slices in `tactics-content.md`, which waits on lines of
+this plan. Four stale texts `st-63` found and left (its note n3) are corrected here too, comments, messages
+and prose only: `README.md` "What exists today" lists abilities and weather among the battle features, and
+neither has a rule that applies it; `battle_core_tests.rs` names the retired `start_battle` reducer;
+`ability_tests.rs` says `sync_content_inner` does not call `validate_abilities` (it does), gives
+`make_species` a doc that says `ability=None`, and has Regeneration messages that read as if the heal fires
+in play, and `weather_tests.rs` says "produces 5 instead of 7" where the test asserts 2 and 3; entry 4 of
+`.cargo/mutants.toml` says entries 1-3 are the permanent ones, and entry 2 is gone.
 
-Pins: entry 2 of `.cargo/mutants.toml` (its comment and its `exclude_re` row) goes with
-`apply_entry_ability`; the other entries keep their numbers and text, and the opening line's "entries
-1-17" stays true of those left. The ban on `serde(skip)` in `content.rs` reads `ability.rs` and
-`types.rs` as text and stays. Survivors: the plan's section "The tests".
+This is the plan's last line, so the slice does what "Extractions, in order" says of it: every section goes
+but "Values the removed weather and ability rules produce", which stays word for word (the two tactical waves
+take their expected values from it); the file's opening says what is left; and the decision entry "Battles run
+on one engine at a time" stops saying that the plan lists what is left to remove.
 
-The slice deletes line 6 of the plan and the rows that carry its number, and brings its test counts
-and **Order** paragraph in line. Line 7 stays, so the plan file does.
+Pins: no exclusion of `.cargo/mutants.toml` names a function or a line of these files. The `serde(skip)` ban
+in `content.rs` reads `ability.rs` and `types.rs` as text and stays. Survivors: the plan's section "The
+tests"; the red-team's two `BattleStatusStore::new` mutants of `st-63` (its note n2) go with the type.
 
-- **ST63.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only
-  the 55 tests the plan gives to line 6 removed, none renamed, none added but the one of ST63.3, and
-  no assertion edited.
-- **ST63.2:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`,
-  `just test`, `just wasm`) IT SHALL pass with none of the removed items defined and no `allow`
-  attribute added.
-- **ST63.3:** WHEN `BattleSide::active_monster` is read on a two-member side whose `active` is 1 THE
-  function SHALL return the second member (one inline test in `combat/types.rs`, seen red on a body that
-  returns the first member for every index in range).
+- **ST64.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only the
+  ten tests named above removed, none added or renamed, and no expected value changed.
+- **ST64.2:** WHEN each `cargo mutants` mutant of `tick_status` is run against `tactics/upkeep_tests.rs`
+  alone, with that file unedited, THE tests SHALL catch every viable one.
+- **ST64.3:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`, `just test`,
+  `just wasm`) IT SHALL pass with none of the removed items defined in `game-core` and no `allow` attribute
+  added.
 
-Confirmed in the diff at merge, not by a criterion: every item named above and
-`combat/battle_0hp_tests.rs` are gone, no body of a function that stays changes, no stored type
-changes, entry 2 and only entry 2 leaves `.cargo/mutants.toml`, and the plan's line 6 is gone.
+Confirmed in the diff at merge, not by a criterion: `run_upkeep` changes only where it calls `tick_status`,
+and draws a roll for Freeze alone, as before; no stored type changes; the plan holds its new opening and the
+one section, and that section's text is the base's.
+
+### st-65 — client tests: the subscription batch has one owner
+
+type: refactor · tier: routine · size: S
+touches: client/src/net/connection.runtime.test.ts, client/src/net/connection.test.ts, client/test-util/baseBatch.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: [st-64, rb-180]
+
+Line 6 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. The slice takes the rows
+of "Subscription batch" and the title changes they and the owner paragraph name. After `rb-180`, which edits
+`connection.runtime.test.ts`.
+
+The plan was measured before `rb-154`, and four things differ. The batch has 30 queries, not 29. The hand
+list is a function, `baseBatchQueries`, and both files hold a copy of it, word for word. In the runtime file
+two tests read that copy: the `zone_def` one compares the batch with it in order, and the one that finds the
+base batch by its contents among a build's subscribe calls. So the list moves, as it is, to
+`client/test-util/baseBatch.ts`, which both files import: a new subscription then edits one list. It stays
+hand-written and imports nothing from `client/src` (the plan's rule 4: a list read from the product would
+compare the batch with itself). Both comparisons in the runtime file stay. The bare counts of 30 in the three
+tests the plan's rows name and in the owner go, with the comments that break the 30 down. Five more sites in
+the runtime file, which no row names, check that a build's first subscribe call is the base set by counting 30
+queries: each compares that call with the shared list instead, which is the stronger check.
+
+Pins: the open acceptance ledgers under the harness's `memory/projects/gates/` are searched for each title
+before it changes. The fact is protected (privacy: what a client subscribes to is what it is sent), so the
+tester re-creates the section's four defects on a scratch copy and the PR shows the owner red on each;
+someone other than the tester adjudicates.
+
+The slice deletes line 6 of the plan and the section it took, and brings what is left of the plan in line
+("What the pins cost" has a row for the batch).
+
+- **ST65.1:** WHEN the two files run (`npx vitest run src/net/connection.test.ts
+  src/net/connection.runtime.test.ts` in `client/`) IT SHALL pass with every row of the plan's section
+  applied and one hand-written list of the batch between them.
+- **ST65.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client recipes of
+  `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; the moved list is the base's,
+query for query; each deleted assertion is a bare count and its survivor is at the head; the five other
+sites compare with the shared list; the plan's line 6 is
+gone.
+
+### st-66 — client tests: the menu's root rows and the accelerators have one owner each
+
+type: refactor · tier: hard · size: M
+touches: client/src/ui/menuModel.test.ts, client/src/ui/screens/mainMenuScreen.test.ts, client/src/ui/menuView.test.ts, client/src/main.menu.test.ts, client/src/ui/reachability.test.ts, client/src/input/router.test.ts, docs/refactors/test-pins.md, ARCHITECTURE.md
+after: [st-65]
+
+Line 7 of `docs/refactors/test-pins.md`: tests only, and the tester makes the edit. Five files write the eight
+root keys out, and one of them the ten accelerators as well. The slice takes every row of "Menu root rows" and
+"Menu accelerators" and the title changes they name; `ROOT_KEYS` in `menuModel.test.ts` and `EXPECTED_PATHS`
+in `router.test.ts` stay hand-written and are the two owners. After `st-65`, which edits the same plan file.
+All the rows still match their tests by title and count.
+
+One word in `main.menu.test.ts` bounds a loop and is no pin: `i < 8` walks the cursor at most once round the
+root, and becomes `ROOT_KEYS.length`. The press counts stay (the bound of 7, the 8 without the Close rule, 4
+for `Y`): they are the behaviour. So do the hand-written tables of titles, descriptions and targets (the
+plan's rule 3).
+
+Pins: as `st-65`. Survivors: each row names its own. The facts are protected (keyboard reachability), so the
+tester re-creates both sections' defects on a scratch copy and the PR shows each named survivor red; someone
+other than the tester adjudicates.
+
+The slice deletes line 7 of the plan and the two sections it took, and brings what is left of the plan in
+line.
+
+- **ST66.1:** WHEN the six files run (`npx vitest run src/ui/menuModel.test.ts
+  src/ui/screens/mainMenuScreen.test.ts src/ui/menuView.test.ts src/main.menu.test.ts
+  src/ui/reachability.test.ts src/input/router.test.ts` in `client/`) IT SHALL pass with every row of the
+  plan's two sections applied.
+- **ST66.2:** WHEN the client is type-checked and linted and its whole unit suite runs (the client recipes of
+  `just ci`) IT SHALL pass with no other test file edited.
+
+Confirmed in the diff at merge, not by a criterion: no production file changes; each deleted assertion has its
+row and its survivor at the head; no press count and no value in a hand-written table changes; the plan's
+line 7 is gone.
