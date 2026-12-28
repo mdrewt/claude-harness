@@ -391,6 +391,12 @@ blocked: operator-steamworks — lifted when the operator supplies the game's ow
   after 30 s and the next attempt sends the same refresh token again (`client/src/net/connection.ts`,
   `attemptBuild`). If the issuer had rotated the token and only its answer was late, it sees a spent token and
   revokes the session, so the player signs in again. It cannot happen before a build has a real issuer: decide it here.
+- **A page of the Electron app can still make Chromium look up a name** (`R-rb-181-DNSPREFETCH`, LOW). A script that
+  writes `<link rel=dns-prefetch>` has any name it likes looked up, so a hostile one could send text out in names. No directive
+  of the policy governs it; `X-DNS-Prefetch-Control: off` and the `dns-prefetch-disable` switch did not stop it (scratch app,
+  Electron 45.8.2, Linux; the game's `docs/local-play.md` section 2). A `Connection-Allowlist` naming the world's addresses did,
+  but it breaks the refusal of a navigation (`[lpw-11.2]`), and the operator kept the list that admits every address
+  (monster-realm#1157). Before the release build, look for another way or record that it stays open.
 
 - **acs-11.1:** WHEN the deployed production service is exercised with a real Steam ticket and a real browser sign-in by an owning account and by a non-owning account (the operator's two accounts), THE SYSTEM SHALL issue tokens only to the owner, recorded in the runbook.
 
