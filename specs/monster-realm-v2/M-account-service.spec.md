@@ -387,6 +387,10 @@ touches: docs/runbooks/account-service.md, docs/account-service.md, ops/auth/.en
 after: [acs-4, acs-6, acs-10]
 blocked: operator-steamworks — lifted when the operator supplies the game's own Steam app id and publisher Web API key (Valve is verifying the operator's identity as of 2026-11-23, about four weeks; App ID 480 stands in until then), and the operator names the production host and issuer domain (operator questions); fallback: none — early access waits on it.
 - Contract: the game's app id replaces 480 in `production` and in the shell's release build, and `checkAppOwnership` makes its first live call. acs-4's recipe with the `production` profile on the operator's production host; signing keys in its KMS through `oidc-provider`'s external signing; discovery and keys copied to a CDN on every key change. The release build's trusted issuer takes the real production value, and `audience_allowed` tightens to exact single-value equality, as that constant's sequencing note requires.
+- **A late answer can end a session** (`R-rb-180-LATEROTATION`, LOW). The client gives up on an unanswered renewal
+  after 30 s and the next attempt sends the same refresh token again (`client/src/net/connection.ts`,
+  `attemptBuild`). If the issuer had rotated the token and only its answer was late, it sees a spent token and
+  revokes the session, so the player signs in again. It cannot happen before a build has a real issuer: decide it here.
 
 - **acs-11.1:** WHEN the deployed production service is exercised with a real Steam ticket and a real browser sign-in by an owning account and by a non-owning account (the operator's two accounts), THE SYSTEM SHALL issue tokens only to the owner, recorded in the runbook.
 
