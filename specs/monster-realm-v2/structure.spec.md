@@ -66,8 +66,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 - The doc set (`ARCHITECTURE.md`, `docs/DECISIONS.md`) never counts toward a quiet window.
 - **Plan order (operator decision claude-harness#410, 2026-12-22: the recommendation taken).**
   When several `docs/refactors/` plans list extractions, sectioning keeps file order after the
-  `client/src/main.ts` rule: `combat-carried-rules.md` next (its extractions that depend on
-  nothing first), then `test-pins.md`. Three or more plans listing extractions ask no further
+  `client/src/main.ts` rule: `combat-carried-rules.md` first (all its lines are built), then
+  `test-pins.md`. Three or more plans listing extractions ask no further
   ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
   structure pass of 2026-12-26): `client-join.md`'s one slice, then `desktop-bridge.md`'s. Every row of
@@ -76,10 +76,16 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
+  `tactics-content.md` (`lpw-27`) also lists slices, and none is sectioned: no order named it while its
+  line 1 waited on the combat plan, whose last line is now built. Default, 2026-12-28: it comes last, after
+  `desktop-bridge.md`, in the order of its own table.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
-  wave's first test asserts the plan's values for them itself.
+  wave's first test asserts the plan's values for them itself. From `st-64` (its note n2;
+  monster-realm#1159): `rain_boosts_water_damage_known_answer` in `combat/weather_tests.rs` says it catches
+  the weather modifier applied before variance, and it cannot: its fixture's variance of 100 gives 3 in both
+  orders. A wave that changes where the modifier applies adds a case whose variance tells the two apart.
 - **Carried from `st-57` (its section and notes; monster-realm#1119)**, for lines 6 to 8 of `test-pins.md`:
   - The plan's counts are those of `485e8bca`, so a slice finds each site by what it asserts. A count
     of the same fact that a later slice added and no row names takes the disposition of the row like
@@ -94,71 +100,11 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-Line 7 of `docs/refactors/combat-carried-rules.md`, its last (lines 4 to 6, `st-61` to `st-63`, are built:
-monster-realm#1146, #1147 and #1155), then lines 6 and 7 of `docs/refactors/test-pins.md`, all measured at
-`9234c3c9`. After them: line 8 of `test-pins.md`, then `client-join.md`'s one slice and `desktop-bridge.md`'s.
-
-### st-64 — game-core: `tick_status` takes one status and one roll, and the 1v1 event type goes
-
-type: refactor · tier: hard · size: M
-touches: game-core/src/combat/status.rs, game-core/src/combat/status_tests.rs, game-core/src/combat/types.rs, game-core/src/combat/mod.rs, game-core/src/combat/ability.rs, game-core/src/combat/ability_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/combat/battle_core_tests.rs, game-core/src/monster/battle_redteam_tests.rs, game-core/src/lib.rs, game-core/src/tactics/upkeep.rs, .cargo/mutants.toml, README.md, docs/DECISIONS.md, ARCHITECTURE.md, docs/refactors/combat-carried-rules.md, docs/refactors/tactics-content.md
-after: [st-63]
-
-An interface change, line 7 of the plan. `tick_status` becomes
-`tick_status(status: StatusEffect, freeze_thaw_roll: u8) -> Option<StatusEffect>`, the status after one
-end-of-round tick: Sleep counts down and cures at 1 or 0 turns left, Freeze thaws on a roll of 80 or more,
-every other status is returned as it is. Its match stays exhaustive. Its one production caller,
-`run_upkeep` in `tactics/upkeep.rs`, calls it directly in place of the one-slot store and the six-field
-variance it builds today. The roll it passes, the order of its draws and the events it pushes do not change.
-
-What goes: `BattleStatusStore`, `StatusVariance`, `tick_one_slot`, `combat::types::BattleEvent`, the
-`StatusEffect` re-export in `combat/status.rs`, and their names in the two `pub use` lists. The server's
-`battle_event` row type `BattleEvent` (`server-module/src/schema.rs`) and the client's are other types and
-stay. `SideId` and `Effectiveness` stay: other production paths use them.
-
-Tests, edited by the tester. Ten go, each with its reason in the plan's section "The tests": 7 in
-`status_tests.rs`, `battle_event_switch_new_active_is_u32` in `battle_core_tests.rs`, and the two
-`battle_event_*_serde_round_trip` in `types.rs`. Five in `status_tests.rs` stay
-(`m14a_sleep_turns_decrement_each_tick`, `m14a_sleep_cures_when_turns_reach_zero`,
-`m14a_freeze_thaws_when_roll_ge_80`, `m14a_freeze_persists_when_roll_lt_80`,
-`rt_s14_02_sleep_zero_turns_remaining_cures_without_underflow`): their call takes the new form, their
-assertions on the status after the tick keep their expected values, and their assertions on the returned
-events go with `BattleEvent`. Four `use` items point at `combat::types`. No test of
-`tactics/upkeep_tests.rs` is edited: those tests are the survivors, and reach the rule through `run_upkeep`.
-
-Text that names a removed item is corrected: the docs of `status.rs`, `types.rs`, `mod.rs`, `ability.rs`
-(`AbilityEffect` compares itself with `BattleEvent`) and `upkeep.rs` (the "scratch one-slot store"); in
-`battle_core_tests.rs` the M7b-10 finding and the file's opening line, and in `battle_redteam_tests.rs`
-finding 14, both about `BattleEvent` alone, go; the sentence of `ARCHITECTURE.md` that names
-`StatusVariance`, and its `combat` row; line 1 of the slices in `tactics-content.md`, which waits on lines of
-this plan. Four stale texts `st-63` found and left (its note n3) are corrected here too, comments, messages
-and prose only: `README.md` "What exists today" lists abilities and weather among the battle features, and
-neither has a rule that applies it; `battle_core_tests.rs` names the retired `start_battle` reducer;
-`ability_tests.rs` says `sync_content_inner` does not call `validate_abilities` (it does), gives
-`make_species` a doc that says `ability=None`, and has Regeneration messages that read as if the heal fires
-in play, and `weather_tests.rs` says "produces 5 instead of 7" where the test asserts 2 and 3; entry 4 of
-`.cargo/mutants.toml` says entries 1-3 are the permanent ones, and entry 2 is gone.
-
-This is the plan's last line, so the slice does what "Extractions, in order" says of it: every section goes
-but "Values the removed weather and ability rules produce", which stays word for word (the two tactical waves
-take their expected values from it); the file's opening says what is left; and the decision entry "Battles run
-on one engine at a time" stops saying that the plan lists what is left to remove.
-
-Pins: no exclusion of `.cargo/mutants.toml` names a function or a line of these files. The `serde(skip)` ban
-in `content.rs` reads `ability.rs` and `types.rs` as text and stays. Survivors: the plan's section "The
-tests"; the red-team's two `BattleStatusStore::new` mutants of `st-63` (its note n2) go with the type.
-
-- **ST64.1:** WHEN the game-core suite runs (`cargo nextest run -p game-core`) IT SHALL pass with only the
-  ten tests named above removed, none added or renamed, and no expected value changed.
-- **ST64.2:** WHEN each `cargo mutants` mutant of `tick_status` is run against `tactics/upkeep_tests.rs`
-  alone, with that file unedited, THE tests SHALL catch every viable one.
-- **ST64.3:** WHEN the workspace is linted and its Rust suite and wasm build run (`just lint`, `just test`,
-  `just wasm`) IT SHALL pass with none of the removed items defined in `game-core` and no `allow` attribute
-  added.
-
-Confirmed in the diff at merge, not by a criterion: `run_upkeep` changes only where it calls `tick_status`,
-and draws a roll for Freeze alone, as before; no stored type changes; the plan holds its new opening and the
-one section, and that section's text is the base's.
+Lines 6 and 7 of `docs/refactors/test-pins.md`, measured at `9234c3c9`. The last line of
+`docs/refactors/combat-carried-rules.md` is built (`st-64`, monster-realm#1159): that file lists nothing to
+remove any more and keeps the values the tactical weather and entry-ability waves start from. After lines 6
+and 7: line 8 of `test-pins.md`, then `client-join.md`'s one slice, `desktop-bridge.md`'s and
+`tactics-content.md`'s.
 
 ### st-65 — client tests: the subscription batch has one owner
 
