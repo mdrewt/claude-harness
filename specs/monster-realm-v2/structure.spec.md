@@ -76,6 +76,9 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
+  `tactics-content.md` (`lpw-27`) also lists slices, and none is sectioned: no order named it while its
+  line 1 waited on the combat plan, whose last line is now built. Default, 2026-12-28: it comes last, after
+  `desktop-bridge.md`, in the order of its own table.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -100,7 +103,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 Lines 6 and 7 of `docs/refactors/test-pins.md`, measured at `9234c3c9`. The last line of
 `docs/refactors/combat-carried-rules.md` is built (`st-64`, monster-realm#1159): that file lists nothing to
 remove any more and keeps the values the tactical weather and entry-ability waves start from. After lines 6
-and 7: line 8 of `test-pins.md`, then `client-join.md`'s one slice and `desktop-bridge.md`'s.
+and 7: line 8 of `test-pins.md`, then `client-join.md`'s one slice, `desktop-bridge.md`'s and
+`tactics-content.md`'s.
 
 ### st-65 — client tests: the subscription batch has one owner
 
