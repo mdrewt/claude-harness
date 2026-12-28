@@ -226,7 +226,11 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   (en/fr) · **M25 S0** threat-model consolidation.
 - Client: **M-postgate-console-controls** (`ctl-*`; the virtual-button controls — one binding
   table, the context stack, D-pad screens, face-to-face interaction, remapping, the generated
-  hint bar, pointer and touch; design SSOT `console-controls-design.md`) · **M-postgate-client-coverage** (`pgcc-*`) ·
+  hint bar, pointer and touch; design SSOT `console-controls-design.md`) · **M-postgate-client-coverage**
+  (`pgcc-*`; decisions that sat inline in the game client's `main.ts`, as tested pure cores under
+  `client/src/ui/`: the one outcome line of a care, shop or rename call in `careAction.ts`, the
+  battle and ranked event latches in `battleEmitModel.ts`, the bait list in `battleModel.ts` and
+  the next-free-party-slot rule in `boxModel.ts`) ·
   **M-pre-playtest-polish** · **M-ui-foundation** (`wf-1`, `uif-*`; the shared menu kit — tokens,
   one scale authority, TabBar/ContextSheet/EmptyState/RowCard, four feedback channels — and the
   flattened menu IA; design SSOT `M-ui-foundation-wireframes.md`) · **M-gamepad** (`gp-*`; a
