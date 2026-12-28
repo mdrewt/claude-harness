@@ -116,12 +116,12 @@ Shared by the slices that name them. Each follows an existing pattern.
   and whether that has just begun. The game and the launcher each make their own. Both hold two
   reasons: a window without the focus (the game in the desktop shell only) and the open overlay
   (`overlayReason`, `client/src/platform/overlay.ts`, sws-6, monster-realm#1142). sws-7 (monster-realm#1153, merged)
-  added the game's pending keyboard request; sws-8 adds the launcher's.
+  added the game's pending keyboard request, and sws-8 (monster-realm#1163, merged) the launcher's.
 - **The overlay's state** is built (sws-6). Each preload keeps it (`watchOverlay`): the window's
   arguments, then the main process's messages. A key press that is no repeat, or a pointer press,
   that reaches the page while it reads open makes it closed until the page is next told open; the
   slices below call this the press rule. While a keyboard request of the window is pending a key press does
-  not count, so what Steam's keyboard types leaves the pause standing; a pointer press still ends it (sws-7).
+  not count, so what Steam's keyboard types leaves the pause standing; a pointer press still ends it (sws-7; the launcher's window too, sws-8).
 - **What a window does with it.** Every frame it asks the gate before anything else reads the pad.
   When the pause begins it lets go of everything held (`releaseOnFocusLoss` in the game). While it
   lasts it reads the pad and calls `releaseAll()`, so a button held as it ends acts only once
@@ -144,16 +144,19 @@ Shared by the slices that name them. Each follows an existing pattern.
 | Verb | Shape | Browser default | Slice |
 | --- | --- | --- | --- |
 | `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 (built) |
-| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 |
+| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 (built) |
 
 - **The page's own keyboard** (`client/src/ui/padKeyboard.ts`, built by sws-10, monster-realm#1161; sws-8
-  mounts it in the launcher): one module that both bundles
+  mounted it in the launcher): one module that both bundles
   import, with no import of a shell, a store or the catalog. The caller hands it the words it shows.
   Its header states what a caller owes it: `check` on every frame, `press` with the pad's edges ahead of
   whatever else reads them, and a `closed` that lets go of the pad. `docs/local-play.md` lists its buttons.
 - **An overlay that opened during a keyboard request is Steam's keyboard** (sws-10). No key press ends its
   pause, not even after the request's bound (`KEYBOARD_BOUND_MS`); the overlay reported closed or a pointer
-  press does. The launcher's preload passes `watchOverlay` no `typing` until sws-8.
+  press does. The launcher's preload passes `watchOverlay` the same `typing` since sws-8.
+- **After a keyboard of Steam's the launcher settles again** (sws-8). An answer of `closed` or `busy`, to a request
+  already given up too, makes it act on nothing for `SETTLE_READS` pad reads, counted from the first at which
+  the pad is its own. That a pad comes back with B down is a precaution, not a measurement.
 
 ## What each check can prove
 
@@ -258,32 +261,6 @@ for each live criterion.
 
 ## Slices
 
-### sws-8 — a pad types in any text field of the launcher, so a first world needs no keyboard
-
-type: feature · tier: routine · size: S
-touches: desktop/electron/src/channels.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, desktop/launcher/src/style.css, client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, docs/local-play.md, ARCHITECTURE.md
-after: [sws-7, sws-10]
-
-- Contract: `LauncherBridge` gains `showKeyboard`, on a channel of its own with its own
-  `ipcMain.handle` line behind `fromLauncher`: no registration answers two pages. Both lines call
-  sws-7's one handler, which holds the one pending request, so it is built in `main` itself and handed
-  to each page's part where those exist. The handler must be told which window
-  asked: sws-7's reads the scale of the game window alone (`main.ts`: its display's scale times its zoom),
-  and the launcher's rectangle is converted at the launcher's. The launcher's key lists in `desktop/e2e/shell.spec.ts`
-  gain the member. `padKeys.ts` asks for it for A on a text field, in place of sws-5.2's nothing, and its
-  gate gains the pending request as a reason. Enter from either keyboard submits the form, as a
-  typed Enter does. On `unavailable` the launcher opens sws-10's `padKeyboard.ts` (merged), styled in its own
-  sheet, with the default pad table, and feeds it the pad's edges ahead of the page's own. "Editable
-  text field" is sws-7's rule, so the read-only invite is none. Tauri's launcher has no such verb and
-  opens the page's keyboard.
-
-- **sws-8.1:** WHEN the player presses and releases A on an editable text field of the launcher, THE SYSTEM SHALL ask for Steam's keyboard with that field's rectangle, act on no pad press until the shell answers or the field loses the focus while its window keeps it, and on `unavailable` open the page's own keyboard for that field.
-- **sws-8.2:** WHEN the field is a password, THE SYSTEM SHALL pass the shell its rectangle and nothing else, show its text nowhere but masked in the field, and write no text of any field to a log.
-- **sws-8.3:** WHEN the Electron e2e, with a mocked pad, the Steam fake typing and no world yet, names a world in the launcher and creates it, THE SYSTEM SHALL open that world and the main menu on Start, with no key pressed but the fake's.
-- **sws-8.4:** WHEN the Electron e2e, with a mocked pad, no Steam and no key pressed, types in each of the launcher's five fields and creates a world, THE SYSTEM SHALL hold in each field what was typed and open that world.
-- DoD: sws-8.1 to sws-8.4 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
-  green.
-
 ### sws-11 — Steam's keyboard over the built app, and outside Big Picture, on the operator's host
 
 type: feature · tier: hard · size: M
@@ -312,6 +289,11 @@ closes: R-sws-7-sws-7.7, R-sws-7-sws-7.12
   starts from the library, so the same step can show whether a pad's A makes the game ask.
 - **The second sitting's script is not written.** The run that takes this slice writes one for the three
   routes below, tries what it can without a hand, and asks for the rest.
+- **To measure in that sitting, from sws-8** (its note n1; monster-realm#1163): one handler holds the one pending
+  request of both windows, and a request outlives the window that asked. If that window goes while Steam's
+  keyboard is up, A on a field of the next window is answered `busy`, and opens nothing, until Steam reports
+  the overlay closed or `KEYBOARD_BOUND_MS` (120 s) has passed. Read whether Steam reports a closing when the
+  asking window is destroyed. No pad in a hand has typed in the launcher either.
 - **Steam's desktop keyboard, measured 2026-12-27 on the operator's host** (Steam in desktop mode; the
   probe was in `C:\dev\mr-bpm1`, which was gone from the host on 2026-12-28; no pad was used):
   - `steam://open/keyboard?XPosition=&YPosition=&Width=&Height=&Mode=0` draws Steam's keyboard in a
