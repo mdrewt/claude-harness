@@ -1,9 +1,9 @@
 # Movement: steps applied at accept, input changes published at once, a held walk continued one tile — design record
 
-Status: proposed 2026-12-05 on PR mdrewt/claude-harness#336, which is open and unmerged. The
+Status: decided and built (proposed 2026-12-05 on PR mdrewt/claude-harness#336). The
 rulings in §1 are the operator's (Drew), given on decision issue mdrewt/monster-realm#954. On
 2026-12-05 the operator accepted the recommendations for the design's open items, with two caveats
-(ruling M7). What remains is the review of this PR and the provisional numbers named in §14.
+(ruling M7).
 Amended 2026-12-06 on decision issue mdrewt/monster-realm#963 (ruling M8, §1), after
 `wr261204-p` parked on its kill criterion: the clock merges with playback off and playback turns on
 in `wr261204-y2` (§6, §17); `Delta` is no longer claimed to be downlink-only (§6, §16); the run that
@@ -28,10 +28,8 @@ and A5 stand as built; A2 is amended (write stamps only); A3 and A4 are replaced
 Code base: monster-realm `master` @ `98bd43f2` (every `path:line` below is at that SHA; a builder
 re-measures at its own base, per `standards/spec-driven.md`'s measured-inventory rule, and folds
 drift in as `plan-delta:`).
-Slices: `M-weekly-review-2026-12-04.spec.md`, `wr261204-v`, `-p` (rewritten), `-w`, `-x`, `-x2`,
-`-y`, `-y2`, `-l` and `-m` (rewritten) and `-z`; they cite this file as "movement design §N". This
-file is deleted with the milestone spec once each decision lives in the project's
-`docs/DECISIONS.md`.
+Slices, all built (PLAN §Built; their spec is in git history at `e47f9f5`): `wr261204-v`,
+`-p` (rewritten), `-w`, `-x`, `-x2`, `-y`, `-y2`, `-l` and `-m` (rewritten) and `-z`; they cite this file as "movement design §N".
 
 How to read the numbers. Every number is labelled. **Measured** means the two-browser rig or the
 byte bot of `docs/remote-timeline.md` and `docs/send-pipeline-depth.md` (one WSL2 host).
@@ -896,7 +894,7 @@ three-arm night's verdict (`wr261204-z1`, z1.10) and do not by themselves keep t
 is switched on when that verdict favours it (`wr261204-y8`). A models ratio over 2× still goes to
 the operator before `wr261204-z`.
 
-## 17. Build order (slices in `M-weekly-review-2026-12-04.spec.md`)
+## 17. Build order (built; `wr261204-*`)
 
 Every rig gate runs on the local, 100 ms, 150 ms, 40–120 ms and 20–140 ms links and the stall
 rows, at 30 and 60 Hz. The previous behaviour stays behind a flag until the last slice, so each
