@@ -15,44 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-182 — the ticket race test passes when the disk syncs slowly (rv-20261228t0021z cluster 2; from sws-5 NOTE24831A)
-`touches: account-service/src/store/sqliteAdapter.test.ts`
-`after:` — · source: sws-5 · residual: R-sws-5-NOTE24831A
-`category: loop-ops · severity: LOW`
-
-type: feature · tier: routine · size: S
-closes: R-sws-5-NOTE24831A, R-sws-2-NOTE2D5768, R-st-60-NOTEDE2D85
-
-The three rows are one failure of one test, "every record is given to exactly one of them
-acs-14.3". The account service is not at fault.
-
-- **Cause.** Two workers take the same 200 records from one database file. Each take that removes a record
-  is a commit of its own, about four disk syncs. SQLite's wait for the lock is not a queue, so one worker
-  can wait for as long as the other keeps committing, and the wait ends at 5 s
-  (`account-service/src/store/sqliteAdapter.ts:90`).
-- **Reproduced**, with a delay added to each sync and the files in memory: 0 of 3 runs fail at 0 ms, 0 of 3
-  at 5 ms, 3 of 3 at 10 ms and 3 of 3 at 15 ms. sws-2's red runs were on a disk with syncs of about 10 ms.
-- **What works:** 40 records instead of 200. It passed every run at 10, 20 and 30 ms, in 10.4 s at the
-  slowest. The limit is about 31 ms a sync in all: 35 ms failed 3 of 3, and so did 30 ms added on a real
-  disk. 20 records passed at 50 ms, but caught the broken `take` below in only 8 of 10 runs on four cores.
-- **The test keeps its worth.** With `take` changed to read first and delete after, the test failed in 10
-  of 10 runs with 40 records, as it did with 200. On two cores it caught that in about half the runs,
-  with 40 records as with 200.
-- **What does not:** retrying when the wait runs out. It passes at 10 ms and then meets the test's own 30 s
-  limit at 20 ms (`account-service/vitest.config.ts:8`).
-- Leave the 5 s in the service alone: a wait that long needs another process that commits without a pause.
-
-EARS:
-
-- **C2.1** (R-sws-5-NOTE24831A) WHEN the test runs with its files in memory and 30 ms added to
-  each disk sync, THE SYSTEM SHALL pass with no "database is locked" error.
-- **C2.2** (R-sws-2-NOTE2D5768) WHEN `take` is changed to read a record and delete it in two statements,
-  THE SYSTEM SHALL fail the test in 10 runs of 10 on four or more cores.
-- **C2.3** (R-st-60-NOTEDE2D85) WHEN the test runs with its files in memory and 30 ms added to
-  each disk sync, THE SYSTEM SHALL finish in under half of the test's time limit.
-Tests: the file in `touches` is the test. The sync delay is a small preloaded library that sleeps in
-`fsync` and `fdatasync`; it is a check for the slice to run, not a file to commit. Lens: `reviewer`.
-
 ### rb-181 — a page in the Electron app reaches nothing over WebRTC, and the app asks the rules crate (rv-20261228t0021z cluster 1; from lpw-11 NOTEEE77E1)
 `touches: desktop/shell-core/src/lib.rs, desktop/shell-core/tests/vectors.rs, desktop/shell-core/tests/properties.rs, desktop/shell-core/vectors/answer_request.json, desktop/shell-core-wasm/src/lib.rs, desktop/shell-core-wasm/src/lib_tests.rs, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/appProtocol.ts, desktop/electron/src/appProtocol.test.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/bundleFiles.ts, desktop/electron/src/bundleFiles.test.ts, desktop/electron/src/main.ts, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/tauri/src-tauri/src/main.rs, desktop/tauri/src-tauri/src/lib.rs, desktop/tauri/src-tauri/tests/core.rs, desktop/e2e/shell.spec.ts, docs/local-play.md, docs/refactors/desktop-shells.md, docs/DECISIONS.md`
 `after:` — · source: lpw-11 · residual: R-lpw-11-NOTEEE77E1
