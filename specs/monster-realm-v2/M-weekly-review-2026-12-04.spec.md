@@ -3714,6 +3714,36 @@ after: [wr261204-y11]
   returns to `wr261204-y11`'s. The slice merges what holds (the replay tool and the values that pass)
   and DEFERs the rest with the measured figures.
 
+Build note (wr261204-y12): y12.1 to y12.4 carry no SHALL, so the ledger seeded no gate. y12.1's
+tests are tagged [wr261204-y12.1] in scripts/net-experiment/replay.test.mjs (the fidelity test on
+the committed excerpt scripts/net-experiment/replay-excerpt.fixture.json, the rebuild, the placing,
+the CLI) and in client/src/render/remoteTimeline.test.ts and renderResolver.test.ts (the watcher's
+values); y12.2's are tagged [wr261204-y12.2] in replay.test.mjs (poolScores, rankCandidates). The PR
+body gives the commands and counts. The replay reads B's frame times, clock columns and positions
+beside the inputs y9.6 lists: the run directory holds no move event's tile, direction, slot or
+arrival and no row's facing.
+
+Build note (wr261204-y12): y12.2 is met for the choice and not for its application; y12.3 is not
+run. The replay ranks a 100 ms watcher buffer first of the candidates not refused on both nights
+(confirmation night: c250 recoils 19.4 to 7.2 per 100 events at 60 Hz and 15.8 to 2.2 at 30 Hz; the
+remote's first pixel 79 ms later on every link); the client keeps 20 ms. Changing the default
+re-pins 33 existing watcher tests of renderResolver.test.ts and the recorded-trace fixture, and the
+later start is the operator's ruling (decision issue filed by this slice). The slice that applies
+the buffer requests the night against 20261221T172813-adf269f2.
+
+Build note (wr261204-y12): y12.1 is met in part. The replay rebuilds 4 of the plan's row kinds
+(press, turn, switch, x2.3: 3,444 of the confirmation night's 10,966 rows). At the night's values
+every measure is inside y9.6's tolerance in 28 of 38 cells of the confirmation night and 31 of 38 of
+the A/B night's W2 (23 and 26 with events at their model time), and in 7 of the excerpt's 9
+three-walk cells; the misses are on compressed_share, the overshoot share and recoils_3px on the
+c250 and drawn links. tap, the stall, door, encounter and crowd rows are not rebuilt.
+
+Build note (wr261204-y12): Of y9.7's values the replay scores the flat buffer and compress. compress
+is both the share of a late move's duration and the render clock's rate bounds, and a replay starts
+a clock at each walk, so no compress candidate is taken from it. The continuation's conditions,
+DELTA_PERCENTILE and y9.1 to y9.3's timing are not replayed at candidates: the rows that exercise
+them are not rebuilt and the clock's percentile changes the recorded Delta itself.
+
 ### wr261204-y13 — the server publishes a leave event when a character leaves a zone other than by a door
 
 type: feature · tier: hard · size: M
@@ -3814,6 +3844,54 @@ after: [wr261204-y12, wr261204-y13]
   merge." The supervisor's default (`decision-defaulted:#1078=80ms-stays-merge`; PR #1071 merged)
   is confirmed; the turn pauses stay with residual `R-wr261204-y14-NOTE5B61B8`, and no follow-up
   slice returns the buffer to 20 ms or runs a 40 or 60 ms night.
+
+Build note (wr261204-y14): y14.2 carries no SHALL, so the ledger seeded y14.1 and y14.3 alone. y14.2
+is the operator's night, requested by this slice's decision issue once the PR is open; y14.3's CHECK
+stays unmet until the night's figures are in docs/remote-timeline.md (a section headed 'The 80 ms
+buffer') and docs/DECISIONS.md 'The watcher'. y14.1's CHECK also replays 20261221T172813-adf269f2 at
+--try bufferMs=80 and compares the row with y12's in docs/remote-timeline.md.
+
+Build note (wr261204-y14): INTERP_FLAT_BUFFER_MS feeds both renderers (wr261204-y7, #1041), so at 80
+ms the adaptive delay (a frame with no clock reading, or the watcher off) is 280 ms with no jitter
+and reaches its 500 ms bound at a jitter estimate of 110 ms, and the interpolation-gap metric under
+the watcher is Delta + 80. The spec names both WATCHER_VALUES.bufferMs and INTERP_FLAT_BUFFER_MS at
+80, so the constant is not split; y14.1's 'the watcher tests' is read as every test that pins the
+buffer: 83 tests failed at 80 in client/src/render/remoteTimeline.test.ts (15),
+renderResolver.test.ts (60, the adaptive renderer's 45 among them), interpolation.test.ts (3),
+shell/devHooks.test.ts (4) and shell/movement.test.ts (1), the last three widened on that red run,
+and one in scripts/net-experiment/replay.test.mjs. After the re-pin 54 client tests fail at 20 ms,
+the 16 tagged [wr261204-y14.1] among them; the other re-pinned tests are scenarios whose later
+timing also holds at 20 ms (a remote sampled at its cap or on its tile). The fixture
+client/src/render/remoteReplay.fixture.json is unchanged: 29 of its frames differ at 80 ms (18 at 20
+ms), each under half a tile, and the test pins them.
+
+Build note (wr261204-y14): scripts/net-experiment/model.mjs's first-pixel model figures are the
+movement design's plus the 20 ms buffer (its header, and docs/net-experiment.md 'The model
+figures'), so on a build that draws with 80 ms a night's record reads the first pixel about 60 ms
+above the model (per_cell vs_model) from the buffer alone; no bound or comparison reads vs_model.
+client/src/observability/interpGap.ts line 7 says the server clock reads every remote Delta +
+STEP_MS behind, where the watcher's gap is Delta + the flat buffer (shell/movement.ts). Neither file
+is in this slice's touches (scripts/ is not grantable). The model figure should take the buffer the
+night's build draws with, and the header should state the watcher's gap.
+
+Build note (wr261204-y14): scripts/net-experiment/cell.mjs line 1330 decodes A's move events
+(moveEvents) outside the try that counts a frame's decode errors (lines 1315-1324), so a move event
+kind the decoder does not know ends the whole cell instead of being counted and noted; a Leave did
+before this slice's fold, and the next kind appended to MoveEventKind will again. cell.mjs is not in
+this slice's touches. The decode of A's move events should be counted as the frame decode is.
+
+Build note (wr261204-y14): The 80 ms night (run 20261222T203802-f58cec62, paired with
+20261221T172813-adf269f2) meets y14.2 and does not reach the kill criterion, and it records three
+differences in measures no bound of y14.2 reads (docs/remote-timeline.md, 'The 80 ms buffer',
+'Outside the family'): (1) a walk with a turn's longest stand (standstill_max_ms) is 44.8 and 20.5
+ms longer at the mean with 250 ms each way at 60 and 30 Hz and 18.9 and 27.4 ms longer on 20 to 140
+ms, over 450 ms in 27 and 37 of 200 walks (the 20 ms night 0 and 13) and in 11 and 18 (1 and 1); a
+replay of each night's walks at the other buffer has the longer stands at 80 ms; (2) B places the
+walker in 16 and 27 of 200 walks with a turn on 20 to 140 ms (1 and 1), and in 71 of 360 door and
+encounter walks on the even links at 30 Hz (none), which no replay rebuilds; (3) B comes to rest
+39.1 to 82.2 ms later after the last release on every link but 250 ms. Neither y9.8's family nor the
+replay's M11 ranking reads how long a stand lasts or counts a placed step, so a candidate buffer is
+ranked without either.
 
 ### wr261204-z1a — the night's analysis: the M10 verdict, the model figures, the streamed export and the disk budget
 
@@ -3932,6 +4010,22 @@ after: [wr261204-z1b]
 - DoD: z1c.1–z1c.3 green, with a dry run of each new row on one link in each arm (z1.1's gate);
   `just ci` green. Kill criterion: `wr261204-z1b`'s, for the scripted walker driving W1.
 
+Build note (wr261204-z1c): client/e2e/remote-walk.spec.ts:535 (np-a.9, a step every other tick with
+an Idle row) fails its PRECONDITION intermittently in CI. Master run at 7a4abc15 failed with 'a step
+missed two ticks' (gap 633 ms), and PR 1045's run with 'about two steps apart, not three' (arrivals
+417-600 ms apart). The setup that holds each step past the back-dating window does not keep the
+stream at every other tick on a loaded CI runner.
+
+Build note (wr261204-z1c): Every local publish uses the CLI's saved login, a token from
+spacetimedb.com that a fresh local host verifies against the cloud's signing keys. Since 2026-12-18
+~22:00 UTC a fresh host rejects it (InvalidSignature), so just ci's account-e2e eval fails locally.
+Operator: 'I should be running it locally, not using any of their cloud services.' Switch each local
+caller to an identity its own host issues (POST /v1/identity, then spacetime --config-path
+<tmp>/cli.toml login --token <tok>, as scripts/net-experiment/run.mjs login() does):
+evals/account-e2e.eval.mjs (publish, sql), client/e2e/signin-gate.spec.ts (publish), the justfile's
+publish recipes (lines 374, 638, 672, 722: e2e, playtest and dev hosts) and any spacetime
+sql/logs/delete callers. Done when a machine with no spacetime login passes just ci and just e2e.
+
 ### wr261204-z1d — the crowd: fifteen scripted walkers and a hostile walker, drawn by one browser
 
 type: feature · tier: hard · size: M
@@ -3964,6 +4058,12 @@ after: [wr261204-z1c]
   those slots in z1.2's expected length.
 - DoD: z1d.1–z1d.3 green, with a dry run of one crowd cell in each arm; `just ci` green. Kill
   criterion: `wr261204-z1b`'s, for the scripted walkers driving W1.
+
+Build note (wr261204-z1d): y2.16 hostile walker 'at the seq-guard and bucket limits': the seq guard
+refuses only seq <= last, so seq = last+1 is its limit and it never fires; the move-event bucket
+always publishes run-ending reversals (exempt), so a reversing walker's published rate is capped by
+too-early, not the bucket. Supervisor reading in z1d: keep the reversal pattern (the most published
+events a client can push to watchers) and record the published events in the frames line.
 
 ### wr261204-z1 — the rig rows the deletion's kill gate needs are built into the overnight runner and measured
 
@@ -4172,6 +4272,67 @@ after: [wr261204-y5, wr261204-y6, wr261204-y7, wr261204-z1a, wr261204-z1b, wr261
   request), or
   parked on z1.2's night; `just ci` green. Kill criterion: a row whose
   measurement changes with lane count in the y4 calibration runs serially or is not merged as met.
+
+Build note (wr261204-z1): Count the hostile walker's InternalError reducer results apart
+(internal_n) and leave them out of accepted_n: wslog's refusals count only Err, so a server panic on
+a flood send shows as accepted (z1d's final review; docs/net-experiment.md states it).
+
+Build note (wr261204-z1): The honest walkers' frames line (cell.mjs:597), the crowd rows
+(cell.mjs:678) and the burst row (cell.mjs:1129) read only the scripted walker's refusals; its
+internal_n (a send that failed with a server's internal error) is recorded on the hostile line
+alone. Not a regression: before z1 no line recorded it (z1's review).
+
+Build note (wr261204-z1): The dry run's row check (run.mjs rowKeysMissing) hard-codes x2.3, tap,
+door-walk, door:* and encounter:*; it does not check press, turn, switch, the five stall:* rows or
+the two crowd:* rows, and nothing pins dryGroups() to nightGroups() beyond a comment. Today
+dryGroups() covers all 15 night rows (45 cells, checked against plan.mjs). Build rowKeysMissing from
+the row keys of nightCells(nightGroups()) so a night row added later without a dry-run cell fails
+the dry run.
+
+Build note (wr261204-z1): z1.3's record: the night
+/home/mdrewt/mr-experiments/20261220T032515-c3986e99 runs at 4 lanes by the operator's ruling of
+2026-12-20 (spec amendment, lanesSource operator (--lanes)); name the ruling and set the replaced
+run's calibration figures (in the amendment) beside the stand-still and compressed rows.
+
+Build note (wr261204-z1): Operator priority (2026-12-20, during the night): walk-backs, extra pauses
+and visible responsiveness matter more to players than a remote player's few-ms response cost;
+overall player experience first. z1.3's record and any later tuning slice weigh W2's results this
+way; the pre-registered z1.10 rules still apply as written, and any change to them is a recorded
+operator ruling.
+
+Build note (wr261204-z1): Door-walk diagnosis (night 20261220T032515-c3986e99, seed = run id): B1's
+door-walk failures (60 Hz local/c100, 43-49% in W2; O 44-56%, W1 47-48%) are threshold noise: every
+door walk in every arm has one B stand at the arrival tile, and excess_50 subtracts A's own warp
+stand, which is 49-50 ms at 60 Hz on short links (counted about half the time) and >=65 ms at 30 Hz
+/ c150 / c250 (always cancels). B6's door-walk share (~62% in all arms) counts the 5 straight moves
+before the door, which B (in zone 0) never draws, as drawn in zero time; over the moves B draws, W2
+is 0.6-6.9% (W1 17-18% at 60 Hz local/c100). With door-walk's excess_stand and compressed_share left
+out, rule (a) passes; (b) and (d)'s press 60 Hz even-link compressed share (4-5%) still fail. z1.3's
+record states this.
+
+Build note (wr261204-z1): A remote that arrives through a door is drawn at the arrival tile on
+receipt (B gets the warp ~200 ms before A's own zone swap) and stands until its next step: median
+282-367 ms in W2 on the even links (O 350-667 ms). Drawing the arrival at its dated slot could
+shorten the doorway wait; a tuning candidate, measured with the replay tool.
+
+Build note (wr261204-z1): Zone transitions are the one W2 issue tuning cannot reach (night
+20261220T032515-c3986e99): a watcher in the departure zone sees the walker vanish 1.1-1.6 tiles
+before the door in W2 (O 1-3 tiles, every door kind but after1), about 220 ms before the walker's
+own zone swap on the local link, because the server moves the row when the door step is accepted
+(~150 ms before its slot) and the watcher places or drops a remote on a zone change at once while
+drawing about a step behind; a watcher in the arrival zone sees it appear early and wait 266-367 ms
+(R-wr261204-z1-NOTEBEB662). Fixing both needs the zone change on the watcher's timeline (keep
+drawing a departing remote to the door after its row leaves the zone; draw an arrival at its dated
+slot), a store and render change, not a setting. Correction to the session's earlier figures: on the
+even links (local, c100, c150) W2 has no stop walk-backs or overshoots in the press, turn and door
+walks; the walk-backs are on c250 (press 49%, turn 15%, door walk 16%; O 33/0/0, W1 81/18/17).
+
+Build note (wr261204-z1): Ruling M11 (operator, 2026-12-21, in session): "I want to switch W2 on."
+The night 20261220T032515-c3986e99 did not favour W2 by z1.10 (a: B1 door walk, a rig artifact; b:
+first pixel vs W1, lower end 12.4/10.6 ms at 60 Hz; d: B6 door walk artifact and press 60 Hz 4-5%);
+the operator weighed it by the priorities of note n5. y8 switches the watcher on by the ruling (spec
+amendment PR pending); wr261204-y9 follows y8. z1.3's record states the verdict as computed, the
+diagnosis (n6) and the ruling.
 
 ### wr261204-z — the tick drain, the queue and the old sender and renderer are deleted; NPCs publish dated steps
 
