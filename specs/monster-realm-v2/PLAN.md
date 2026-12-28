@@ -44,26 +44,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
   (mr-gates promote is closed to follow-up chains).
 
 ## §9 Roadmap (build order — first unfinished, non-`blocked:` item wins)
-1. **M-weekly-review-2026-12-04** (`M-weekly-review-2026-12-04.spec.md`, authored by the weekly
-   review, pinned @ 701a30f6): five slices `wr261204-a..e` — grant_bait rejects instead of
-   clamping (R-weekly-review-2026-12-04-F1), the measured-inventory spec-authoring rule on the
-   harness (`-e`, -F2),
-   the tombstone-only guest claim and the rename lost at join (R-eo-1-TOMBSTONE-CLAIM,
-   R-close-M-identity-handles-RENAME-LOST-AT-JOIN), dev sign-in per-address limits
-   (R-acs-2-NO-PER-ADDRESS-LIMIT), and the operator-promoted slow-link walking slice
-   (R-np-b-SLOWLINK, ruling monster-realm#786; its residuals.spec.md section is deleted by this
-   scheduling PR); plus `wr261204-f`, the design slice monster-realm#940 opened, now a
-   measurement slice for the operator-decided design (`encounter-countdown-remote-timeline-design.md`;
-   R-wr261204-d-X3), and its build slices `wr261204-g..q`: two encounter-path bug fixes, the
-   client content-version check, encounter kinds + the public cost function, the battle lock
-   allowance, whiteout, the server encounter countdown, the client's predicted stop, three inputs
-   in flight (on a measured go), confirmed reads + hosting docs, one server clock, and the public
-   intent event with remotes on their owner's timeline (on a measured go); and, from decision
-   issue monster-realm#954, the movement design's slices `wr261204-v`, `-w`, `-x`, `-x2`, `-y`,
-   `-y2` and `-z`, with `-p`, `-l` and `-m` rewritten and `-q` and `-s` replaced
-   (`movement-design.md`; open items decided by the operator 2026-12-05, PR claude-harness#336 under review).
-
-2. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
+1. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
    early-access shape — sign-in off and a kept identity for local and private worlds, protocol
    numbers and unattended upgrade, the solo-completeness audit, the access design and the host's
    open or password rule, then the desktop shell, worlds, opening a world to friends and the
@@ -87,7 +68,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    2026-11-23). The decision log's trim is `structure.spec.md`'s `type: docs` sections
    (st-14 to st-20). Groundwork built (§Built). **Early access is
    gated on it.**
-3. **M-account-service** (`M-account-service.spec.md`, authored 2026-11-16, 12 `acs-` slices in
+2. **M-account-service** (`M-account-service.spec.md`, authored 2026-11-16, 12 `acs-` slices in
    two phases): **every player must own the game on Steam, for now** (operator, 2026-11-16),
    browser players included, in every way to play. Our own small OIDC issuer (`oidc-provider`).
    **Phase 1 (acs-1 to acs-7), now:** the dev and test service (email-and-password sign-in, a
@@ -100,7 +81,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
    Only acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
    own app id and publisher key. **Early access is gated on it** (every world's players bind through its attestation).
-4. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
+3. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
    operator's ratification at the harness-revision Checkpoint 2, which lifts this block. S1 as
    written has nothing left to change: `propose_trade`, `respond_trade` and `confirm_trade` return
@@ -108,7 +89,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    no-oracle cases (M-trade-sessions `ts-4`); the M25 spec's S1 text is rewritten when M25 is
    re-elaborated.
    **Opening the official server is gated on its completion.**
-5. **M-battle-tactics depth** (unspecced) — `blocked:playtest-4-read`: the operator-deferred tactical
+4. **M-battle-tactics depth** (unspecced) — `blocked:playtest-4-read`: the operator-deferred tactical
    features, specced after the Playtest-4 read. Obstacles/cover blocking movement and ranged/AoE
    (pt3-2026-10-138; the `blocks_los` tile column and LoS(blockers) signature are already in place),
    tile elevation with attack bonuses (-139; `elevation` column, default 0), line/cone AoE (-141;
@@ -118,9 +99,9 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    `M-battle-tactics-design.md`. Hold Y already clears a READY plan (M-gamepad); a distinct
    tap-vs-hold B (a tap undoes during playback, only a hold skips) comes here; until then B skips
    at the press, from every source.
-6. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
+5. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
    row a pt3 milestone absorbs is marked in its spec.
-7. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 7
+6. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 7
    `sws-` slices) — what M-local-play's Electron app still lacks under Steam, against App ID 480
    until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
    Input reaches the virtual buttons with one press counted once (sws-2 measured it: it does, and no
@@ -131,38 +112,38 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    the overlay's callback) are built.
    Still to build: the keyboard, sws-7 and then sws-8. The Steam
    sign-in moved to M-account-service (acs-12).
-8. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
+7. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
    ahead of this position; when no earlier item has a launchable slice, its slices launch in
    file order. Its `type: design` slices decide internal-design questions; those are not operator
    decisions. An empty file is a finished item once no plan file under the game's
    `docs/refactors/` lists an extraction still to make. With no section open and a plan file
    listing extractions, the tick's action is to section the next three.
-9. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
+8. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
    step, not a milestone. It has no spec, nothing in it launches, and no spec is authored for it. It
    relies on every item above it: M-local-play, M-account-service (acs-11 gives it the game's own
    Steam app), M25, M-battle-tactics depth, the residual fill-work, M21b-3 and the
    structural work. Invited players play the Steam build on the game's own app. The block lifts
    when the operator records the closed beta as shipped; that is also the lifting event for
    M-steam-features's `blocked:closed-beta-release`.
-10. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
+9. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
    `blocked:closed-beta-release`. Steam lobbies and invites, P2P networking over Steam's relay, and
    achievements, in the desktop shell (operator, 2026-11-23: after the closed beta, before early
    access). Elaborated via `milestone-loop-prompt.md` once the closed beta has shipped. Its P2P
    question (can a Steam relay carry the client's SpacetimeDB connection?) opens with a
    `type: design` slice. **Early access is gated on it.**
-11. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
+10. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M18). Its friend requests and
    chat show players through the tag helpers M-identity-handles built (`formatTag` and
    `taggedName` in the game's `client/src/ui/playerTag.ts`); the player's own tag on the Profile
    screen moved out of it into M-local-play `lpw-40` (operator, 2026-11-23). Ordered AHEAD of M18 —
    operator-CONFIRMED (#588 D4, 2026-10-24). M23's social a11y retrofit scope un-defers with it.
-12. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
+11. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M19). The playtest-3
    read did NOT confirm it as next content; its 1v1 "additive resolve_coop_turn" premise dies
    with the tactical overhaul. Re-sketch on the tactical engine (M-battle-tactics P2 is built; tactical sides natively support
    allies).
-13. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
+12. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
    private worlds, part of the official release. Until it opens, its standing constraint binds
    every slice: content is loaded data, one seam per kind of extension, no content id named in
    rules or views.
@@ -303,6 +284,29 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   and the harness `standards/testing-tdd.md` rule that a slice's suite assumes a loaded, shared
   host; the game's `docs/DECISIONS.md` "A world that is not open refuses an unadmitted identity
   at connect and in every reducer; the owner relays the door".
+  **M-weekly-review-2026-12-04** (`wr261204-*`; `-n`, `-q` and `-s` were never merged): movement
+  rebuilt so that the server applies and dates a step when it accepts it, publishes each change of
+  input as a `move_event` row, and learns of a let-go key from the client's release; the client sends
+  a held walk's steps at the end of its own slide and draws every remote through one watcher, on one
+  server clock, with an 80 ms buffer; the move queue, the ack-paced sender and the ring renderer are
+  gone. A wild encounter is a countdown the client's walk stops on, with a rate per tile kind (grass,
+  sand, and shallow water, which a character wades); a battle start lets the steps already sent
+  finish; a party with nothing conscious whites out to the healer; a client of another content
+  version is refused; confirmed reads are off. Also: a guest claim is refused for a guest that holds
+  the starter marker and no monster; a set profile name outlives the session; the dev sign-in counts
+  failures per email and source address; a grant of bait that cannot be made whole is refused, never
+  cut down; a second computer gets no SSH forward to a loopback server; local runs use an identity
+  their own host issued; the overnight network experiment, its link traces and its replay tool; and
+  the harness `standards/spec-driven.md` rule on a spec's measured inventory. On the build that ships
+  no night has walked the encounter rows (`R-wr261204-m-wr261204-m.4`, `-m.6`) or the crowd (the
+  game's `docs/remote-timeline.md` "The deletion's night"). Design records: `movement-design.md` and
+  `encounter-countdown-remote-timeline-design.md`; the game's `docs/DECISIONS.md` "Movement is
+  public; only the input guard and the walk state are private", "Held keys: commit threshold and warp
+  continuity", "The server clock: write stamps, `Delta` and the offset", "The watcher: remotes drawn
+  from dated moves", "A wild encounter is a countdown the server spends, not a roll per step",
+  "Shallow water is waded: the water clips a character's lower body, and NPCs keep off it", "A
+  fainted party whites out: a free heal, and a relocation only the tick applies" and "A second
+  computer gets no SSH forward to a loopback server; the game does not encrypt its own messages".
   **M-weekly-review-2026-12-11** (`wr261211-*`): a PvP roster and its monster-id list stay hidden
   until the reveal, through a close during Deploying; a player's unlink from a private world erases
   their character there with the account-deletion cascade's own sweep, while the owner's drop of a
