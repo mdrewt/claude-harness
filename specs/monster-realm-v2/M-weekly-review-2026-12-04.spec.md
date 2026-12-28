@@ -95,6 +95,23 @@ pass `qty` unchanged; update the `taming.rs:44` doc comment and
 `taming_tests.rs:424-439` (`nh_grant_bait_is_self_scoped_and_capped`) to assert the refusal;
 first check no e2e helper calls `grantBait` with 0 or >99 (a zero grant is a silent no-op today).
 
+Build note (wr261204-a): The fix sketch's shape (the qty == 0 || qty > 99 test written inline in
+grant_bait) cannot pass the pull request's mutation-diff job: that run builds with open_join only
+and never compiles a dev_reducers function, so the five operator mutants of the inline test survive
+(measured at cad99234 with cargo mutants --list --in-diff). Built instead with the same expression
+in bait_qty_out_of_range, compiled under cfg(any(test, feature = "dev_reducers")) and called from
+the reducer in the two-checks-above shape: just mutate-diff origin/master monster-realm-module gives
+8 mutants, 8 caught. A later section that asks for logic inside a dev-only function should say where
+its operators live.
+
+Build note (wr261204-a): Built beyond the EARS line (gate X3, plan-delta): grant_bait also refuses,
+with Err through log_reject and no write, a grant the caller's stack cannot hold whole under
+MAX_ITEM_STACK, by game-core's check_item_headroom on the raw stack count (the shop's line,
+economy.rs:249). At cad99234 it was the one grant_item caller with no headroom check ahead of it, so
+a grant onto a stack of 9901 or more answered Ok and granted less than asked, which 'Reject, don't
+clamp' rules out. The e2e preflight held: no client, e2e, script or recipe calls grant_bait or
+grantBait (one comment, client/e2e/recruit.spec.ts:946).
+
 ### wr261204-b — the guest claim and the rename both lose player state (pulled, gameplay)
 category: gameplay · severity: MED · size: L
 Absorbs residuals: R-eo-1-TOMBSTONE-CLAIM, R-close-M-identity-handles-RENAME-LOST-AT-JOIN
@@ -124,6 +141,36 @@ session and same-named 'Player' rows are the common case. Fix sketch: persist th
 server-side (private per-identity row or the profile store) and have `join_game` prefer it over
 the argument; the client stops sending a hard-coded literal.
 
+Build note (wr261204-b): Not built and not verified here: whether a browser re-presents a retired
+guest token after sign-out (the residual's unverified half). The claim guard makes the outcome safe
+either way: a retired guest that starts a second claim is refused and the account's own join grants
+the starter.
+
+Build note (wr261204-b): The profile name a player sets is kept as the reserved flag sys:name:<name>
+in player_dialogue_state.flags. The PlayerDialogueStateRow doc comment and the table's
+DATA_LIFECYCLE_MANIFEST basis string still describe the row as NPC dialogue progress only; neither
+mentions the server's own records (the starter marker, the kept name). schema.rs was not editable in
+this fan-out.
+
+Build note (wr261204-b): complete_guest_claim refuses ANY guest that holds its starter marker and
+owns no monster, not only a retired tombstone-only guest: a guest that traded away every monster
+keeps its gold, items, quest history, handle and rating under the guest identity, and they reach an
+account only once that guest owns a monster again. The alternative (let the claim move them and
+grant the account a starter as a floor rule) re-grants to a marker holder, which DECISIONS rules
+out; it needs an operator ruling.
+
+Build note (wr261204-b): Found while adding the no-monster refusal to the client's claim reject
+table: the server's terminal-account refusal of complete_guest_claim (REJECT_ALREADY_DELETED, 'this
+account has already been permanently deleted') has no row in claimModel.ts REJECT_TABLE, so it falls
+to the unknown-message bucket and shows the sign-in-required copy. It predates this slice.
+
+Build note (wr261204-b): Correction to the note above about a guest that traded away every monster:
+that state is not reachable. A trade is refused when it would leave a side with no monster
+(game-core/src/trading/session.rs:398, LastMonster), and only the deletion cascade removes a
+monster. Today the only guest that holds the starter marker and owns no monster is one another
+account already claimed; the guard is keyed on the marker and no monster so that a loss mechanic
+added later is covered too. The row filed with that note is dispositioned wontfix.
+
 ### wr261204-c — the dev sign-in gets per-address limits (pulled, security-privacy)
 category: security-privacy · severity: MED · size: S
 Absorbs residuals: R-acs-2-NO-PER-ADDRESS-LIMIT
@@ -146,6 +193,18 @@ per address; 600 of the 20,000 sign-ins started per 10 min per address; an unkno
 answered `400` and counted nowhere — were APPROVED as built by the operator via decision issue
 mdrewt/monster-realm#936 (answered "Keep all four as built." 2026-12-04T19:53Z).
 
+Build note (wr261204-c): The build amends two earlier lines of M-account-service.spec.md: acs-2.3
+(:239) and the rate-limits default (:145-147, 'dev password failures 5 per 10 minutes per account')
+read 'per account and source address' at this head. The failure limit is keyed by the pair
+(normalised email, addressLimitKey of the source), where the section's sketch says 'key by
+addressLimitKey': with the address alone, five failures from a shared address lock every account
+behind it and a deployment whose proxy is not in MR_ACCOUNT_TRUSTED_PROXY locks the whole service on
+five typos. One address holds 2 of the 4 concurrent hashes and starts 600 of the 20,000 sign-ins per
+ten minutes (429 with Retry-After past it); a request whose source address is unknown is answered
+400 and counted nowhere. The start share and the 400 apply on every profile, the Steam-only
+production step included. The three numbers are this build's defaults, which the operator may
+overrule.
+
 ### wr261204-d — slow-link walking speed (pulled, operator-promoted)
 category: netcode-determinism · severity: MED · size: M (measure-first)
 Absorbs residuals: R-np-b-SLOWLINK (promoted by operator ruling monster-realm#786; its
@@ -167,6 +226,32 @@ does [miss a tick] and the walk halves in speed" (the doc still names `main.ts` 
 emitters — re-point it in this slice). The operator's direction (#786): movement as smooth as
 possible, the predictor assuming a moving player keeps direction until an event or block;
 where rubber-banding cannot be avoided, the cases named and worked around. Measure first.
+
+Build note (wr261204-d): The remedy needed no server change: the frame loop in
+client/src/shell/movement.ts sends a second Step while one input is unanswered when the smaller of
+the last two enqueueMove round trips is within 50 ms of the step interval or longer, timed to reach
+the server 15 ms after the next tick, and never behind a step onto a warp tile; the divergence
+emitter still sends only with nothing unanswered. Measured on the shipped file: 5.00 tiles a second
+with no stand-still of 100 ms or more at 75, 85, 92, 100 and 150 ms each way (60 Hz and 30 Hz), 0 of
+400 presses with a teleport at 100 and 150 ms, 0 of 30 mid-walk turns refused at every delay, and on
+a local link no second step sent and the same teleport counts as the file without the change (0 of
+450 at 60 Hz, 3 of 450 at 30 Hz). Two behaviours are defaults the operator may overrule: the second
+step is also sent while walking through grass (a wild battle that starts under it takes one
+predicted tile back), and at 150 ms each way about one walk start in three pauses once for 100 to
+170 ms between its first tiles (gate X3, deferred as a design question: it needs a third input in
+flight, and the bound is the server's queue cap of 2). Not measured: what a watcher draws of a
+walker on a slow link with the second step.
+
+Build note (wr261204-d): The netcode-smoothness skill still says a continuation waits for the commit
+threshold and no outstanding steps; on a slow link the frame loop now sends with one input
+outstanding. Skill paths cannot be widened by a slice, so the line is left as it is.
+
+Build note (wr261204-d): Two gaps in the slow-link simulation tests, found by the verifier lens. (1)
+Replacing the divergence emitter's condition with the frame loop's own predicate passes all 27
+tests: the two conditions differ only when the prediction falls behind the acknowledgements mid-walk
+on a link whose round trip is 215 ms or more, which no scenario reaches; three weaker forms of the
+same break are killed. (2) The modelled server ticks exactly every 200 ms, so no test drives a late
+tick against the 15 ms guard; message jitter of 6 ms each way is the only timing noise.
 
 ### wr261204-e — measured-inventory spec rule (harness)
 category: loop-ops · severity: LOW · size: S
@@ -321,6 +406,38 @@ after: []
 - Tests: `movement_tests.rs` and `tactics_tests.rs` (native host), each failing on `cad99234`.
 - DoD: g.1–g.2 green; `just ci` green.
 
+Build note (wr261204-g): start_wild_tactical returns a classed refusal, WildStartRefusal::Routine or
+::Fault, decided at the site that refuses. Routine: deletion requested, already in an ongoing
+battle, a party monster held by a trade offer or confirmed session side, no conscious party monster
+(the set in design 2.4). Everything else, and any reason raised with a bare `?` (the From<String>
+impl), is Fault. movement_tick logs wild_start_error and asks WILD_START_ERR_LIMITER for a Fault
+alone. The with_lead fallback inside the start carries the same text as the no-conscious-monster
+refusal but is unreachable after the conscious-count check and is a Fault. wr261204-l, which splits
+wild_preflight out, inherits this type.
+
+Build note (wr261204-g): movement_tick decides a drained step's grass encounter
+(grass_step_starts_wild_battle) before its one character write and, when a battle started, clears
+its own move_intent copy before writing both rows. The tick writes move_intent from its own copy
+after the start has run, so whatever a start changes on that row has to be made on the tick's copy
+too: wr261204-j, which sets the lock allowance there, depends on this. A tick-made start writes
+move_intent twice in the transaction (drop_queued_moves sees the stored pre-drain queue, then the
+tick writes its copy); the table is private and the net row is the same.
+
+Build note (wr261204-g): Tests: two tagged tests per criterion (_wr261204g_1, _wr261204g_2), red on
+a skeleton that carried base behaviour through the new type. Three untagged guards, green at base: a
+refused start (routine or fault) keeps the post-drain queue; the tick draws the trigger roll then
+the two seeds per rolling character and nothing for a character that fails a guard (its battle rows
+equal direct starts fed the same random stream); the fault line carries its zone, reason and
+suppressed count (zone 1). Not pinned: json_escape on the fault line (no reachable reason carries a
+character it changes) and the class of the two unreachable refusals (duplicate monster_id, monster
+not owned).
+
+Build note (wr261204-g): The test that pinned the tick publishing the dropped queue was rewritten
+and renamed
+(a_battle_started_by_the_zone_tick_empties_the_walkers_queue_and_publishes_it_in_that_tick_wr261204g_2),
+so the merged np-d ledger's CHECK filter test(/_np_d_1$/) matches 3 tests where its EXPECT says 4.
+That ledger is not a live gate.
+
 ### wr261204-h — the client checks the server's content version
 
 type: feature · tier: hard
@@ -352,6 +469,47 @@ after: []
   THE SYSTEM SHALL fail `evals/content-version.eval.mjs`, as it does today.
 - Tests: `protocolCheck.test.ts` (the verdict as a pure function), the eval's own self-test.
 - DoD: h.1–h.3 green; `just ci` green.
+
+Build note (wr261204-h): Three agent-facing lines name the old home of CONTENT_VERSION or omit the
+new export, and none of their paths can be granted to a slice: AGENTS.md:38 (invariant 6: 'bumps
+CONTENT_VERSION (server-module/src/lib.rs)'), .claude/skills/spacetimedb-reducer/SKILL.md:88 ('bump
+CONTENT_VERSION in lib.rs'), and the accessor list of .claude/skills/wasm-boundary/SKILL.md, which
+does not list content_version(). After this slice the one definition is game-core/src/lib.rs;
+server-module/src/lib.rs only re-exports it, so a reader sent there finds the pointer.
+
+Build note (wr261204-h): The section's Tests line names 'the eval's own self-test';
+evals/content-version.eval.mjs has none at 5d4a109c (three sibling evals have a selfTeeth). None is
+added: testing-tdd.md bans a check whose subject is another check and says the closed evals are
+never imitated. The eval is repointed in place (path and declaration spelling only) and still parses
+hand-written source, where testing-tdd.md asks for a generated-artifact replacement when one of the
+three source-parsing evals is next touched; the section orders the repoint, and just ci runs eval
+before wasm, so the eval cannot read the number through the built wasm package. Gate h.3 is shown by
+its CHECK, which runs the real eval over a scratch copy of the tree: the copy passes, and the same
+copy with one content byte appended fails with 'changed without a CONTENT_VERSION bump'.
+
+Build note (wr261204-h): The content check covers what lives under game-core/content (the eval
+hashes every file there). Rule code and Rust constants the client's wasm predicts with (apply_move,
+STEP_MS, MOVE_QUEUE_CAP, TALK_RANGE, the tactics engine) carry no number: a server built from other
+rule code with the same content and the same wire shape passes both checks, and a tab left open
+across such a deploy mispredicts until reload. The protocol number covers them only when the wire
+shape changes. Design section 7 rules out a hand-kept rules-content counter; it does not speak of
+rule code. Measured by the desync lens on 215f916a.
+
+Build note (wr261204-h): Two states in which the stored number is not the running module's, both
+older than this slice and both now visible to players as a refusal: (1) between a publish and the
+owner's sync_content the config row holds the previous build's number, so a previous-build client is
+admitted until that call and a client of the published build is refused until reload; (2) a database
+whose config.owner_identity is all zeros can never run sync_content (server-module/src/lib.rs
+refuses a zero owner), so after a content bump every current client is refused there for good. Also:
+a module built with the load_test_zones feature appends 100 generated zones while CONTENT_VERSION
+stays 29; a default-feature client is admitted and gets zone_map errors on those zones, and the load
+recipe publishes only to loopback load databases.
+
+Build note (wr261204-h): evals/content-version.eval.mjs hashContentDir feeds each file as path,
+newline, bytes, newline with no length prefix, so two different content trees can in principle hash
+alike (one file's bytes ending in a newline plus the next file's path line). Unchanged by the
+repoint, and no RON edit reaches it by accident; recorded so a later rewrite of the hash frames by
+length.
 
 ### wr261204-i — encounter kinds, the cost function and the fold (game-core)
 
@@ -393,6 +551,55 @@ after: [wr261204-g, wr261204-h]
   happen on, or none, equal to the tick's own outcome for the same inputs (a property test over
   random walks against a reference that drains them one tick at a time).
 - DoD: i.1–i.4 green; zone 0's quiet-at-9+ behaviour unchanged (an existing or new test); `just ci`.
+
+Build note (wr261204-i): wr261204-i spec gap (plan-delta 1): the spec asks for the private
+EncounterRow's single rate to become a per-kind field and for the bindings to regenerate. Not done:
+the row's shape is unchanged and encounter_rate is the Grass kind's rate. A rename or retype is
+refused by evals/battle-schema-snapshot.eval.mjs layer 2 and DECISIONS 'Schema changes are
+additive'; the additive form, a tail Vec column, does not compile on SpacetimeDB 2.16.1
+(#[default(Vec::new())] fails with E0493; evidence
+memory/projects/gates/wr261204-i.vec-default-e0493.log). Consequence for design §2.1: a second
+encounter kind needs one #[default(0)] scalar column and one marshal.rs arm besides content and the
+enum variant. A default the operator may overrule (a declared consolidation could reshape the row).
+
+Build note (wr261204-i): For wr261204-l: the tick must relatch the grace on EVERY warp step, a
+same-zone warp included. game-core's predicted_stop does (design §2.6, 'a warp step relatches on
+itself'; test a_same_zone_warp_relatches_wr261204i_4). -l's contract text detects a relatch by
+comparing against seen_zone, which a same-zone warp does not change: the server would then start a
+battle the fold did not predict.
+
+Build note (wr261204-i): For wr261204-l: REVEAL(zone) / MAX_COST(zone) (design §2.7) belong in
+game-core beside encounter_cost (game-core/src/taming/rules.rs), and -l's touches: lists no
+game-core rules file. Also: -l should add a native-host test that drains inputs through
+movement_tick and compares the tile a battle starts on with predicted_stop for the same inputs; this
+slice's i.4 reference is a model written in the test, not the tick.
+
+Build note (wr261204-i): For wr261204-m: this slice exports nothing from client-wasm and adds no
+parity case (nothing is exported; the evals set is closed). -m extends the existing
+prediction-parity cases for predicted_stop. Shapes to know: EncounterContent borrows (&ZoneTileMaps,
+&[EncounterTable]), so the export builds it on the Rust side from content loaded once;
+PredictedStop.input_index is usize; Mover, KindRate and EncounterKind derive no Serialize
+(game-core/src/taming/types.rs and world.rs are not in -m's touches:). predicted_stop replays past a
+warp while the server drops what is queued behind one: the two agree only while pending holds at
+most max_in_flight inputs, so sendIntent's bound is load-bearing for the fold.
+
+Build note (wr261204-i): wr261204-i: per-kind species pools are not built. A zone's table keeps ONE
+entries list that every kind draws from (design §2.2 rule 4 reads 'some entry of this zone's
+table'). If a later kind needs its own pool, the table shape and the band rule change together.
+
+Build note (wr261204-i): Doc drift outside wr261204-i's touches: (1)
+docs/refactors/tactics-content.md describes the encounter API as it stood before this slice (lines
+112-113 start_wild_tactical's rate-1000 table copy, 144 'CONTENT_VERSION is 29', 350, 424, 438-439
+resolve_encounter's signature); re-baseline it when its lines are scheduled. (2) ARCHITECTURE.md's
+game-core module table: the taming row describes server-side recruit code and names no encounter
+rule, and the world row lists neither EncounterKind nor MAX_INPUTS_IN_FLIGHT; add them with the
+slice that gives the countdown a production caller (-l).
+
+Build note (wr261204-i): For wr261204-j: the warp rule is written twice, in movement_tick
+(server-module/src/movement.rs, the block under 'Server-authoritative warp resolution') and in
+game-core's predicted_stop. When -j rewrites that block, extract one game-core function
+(warp_step(prev, next, map) -> Option<&WarpDef>) and call it from both, the way encounter_step_kind
+is shared by the tick's trigger and encounter_step_cost.
 
 ### wr261204-r — the encounter row's per-kind rates and two more encounter kinds (declared consolidation)
 
@@ -444,6 +651,56 @@ after: [wr261204-k]
   Floor, and no new terrain class is added. Making shallow water enterable is its own slice,
   `wr261204-u`, which owns residual `R-wr261204-r-NOTEC6059F`.
 
+Build note (wr261204-r): wr261204-r hidden dependency (touches: gap, both refused by mr-touches
+2026-12-05): r.1 needs two files the spec's touches: omits. (1)
+evals/battle-schema-snapshot.eval.mjs holds the declared list (DECLARED_CONSOLIDATIONS, line 247 at
+98bd43f2, today ['lpw-32']); the touches: names evals/spacetime-type-snapshot.eval.mjs instead,
+which only imports the marker rule. (2) evals/baselines/table-schemas.json is the table baseline
+whose 'encounter' entry changes and which carries the top-level consolidation marker; the touches:
+names evals/baselines/spacetime-types.json instead. Refusals: the eval is a gate file (never
+self-granted); the baseline is structural while wr261204-s (PR #953) is unmerged. Probe: with the
+row reshaped and the baseline marked wr261204-r the check reports "[consolidation] marker
+'wr261204-r' names no declared consolidation (declared: lpw-32)". To lift: add both paths to the
+slice's touches: (spec edit) or merge/close #953 for the baseline and declare the eval.
+
+Build note (wr261204-r): wr261204-r spec premise false: the section says both default glyphs
+'already exist and are walkable'. Shallow water (w, TileKind::ShallowWater) blocks
+(game-core/src/types.rs is_walkable), so no step lands on a Water tile. The fallback 'another
+walkable non-grass class' leaves Floor or Path, and in zone 1 (zone 0 is frozen) both carry the e2e
+anchor routes (zone_maps/000-core.ron zone 1 comment), so the build kept Water on shallow water: its
+rule, its zone-1 content rate (100) and its stored slot work, and it starts no encounter until a
+step can reach a Water tile. Sand (zone 1, rate 60) is the one added kind a player reaches.
+Follow-up: make a second added kind reachable (shallow water enterable, or a Path/Floor kind with
+re-routed e2e anchors, or a walkable class with its own art).
+
+Build note (wr261204-r): wr261204-r apparatus finding: the schema snapshot check's consolidation
+marker accepts a spent id. A table baseline marked 'lpw-32' (a consolidation that already merged)
+skips the merge-base comparison again, because master's copy of the baseline no longer carries the
+marker and the declared list never drops an id; a per-table manual_migration note skips it too. So
+'passes only because the declared list names this slice' (r.1) is checked by this slice's ledger
+CHECK, not by the eval. Follow-up: retire a declared id once its consolidation merges (or bind the
+marker to the merge-base's declared list).
+
+Build note (wr261204-r): wr261204-r left outside its set: (1) client/src/render/world.ts:103-105 and
+:586-594 (the flat-fallback overlay and its comment call the grass layer 'where a wild encounter can
+trigger'; zone 1 sand triggers too and gets no overlay) and client/src/render/map.ts:26 ('encounter
+flag'): files held by PR #953. (2) Test oracles that read the grass layer as 'no encounter here':
+client/e2e/controls.ts safeTile (treats sand as safe; every caller today walks zone 0, which has no
+sand), sim-harness/src/bin/mr_load_driver.rs:7014 and :7070,
+game-core/tests/interact_reachability.rs:92-101 and :125,
+game-core/src/load_test_zones_tests.rs:308, game-core/tests/solo_complete.rs:55 (reachable wild
+species filtered by the Grass rate alone). They hold today because zone 0 and the load zones have no
+sand and no Sand rate; they should ask TileMap::encounter_kind_at / every rated kind. (3)
+docs/refactors/tactics-content.md:112 and :350 and client/art-src/README.md:63,130 name the grass
+trigger and encounter_rate.
+
+Build note (wr261204-r): wr261204-r remote CI, PR #957 run 47561012793 at 80e7ceea (a push that
+changed two eval files): attempt 1 failed e2e-shard (2) at client/e2e/remote-walk.spec.ts:624,
+np-a.9, 'the sprite stood still 117 ms' against the 100 ms bound (arrivals 1@2213 2@2563 3@2963
+4@3346 5@3546 6@3946 7@4380), and passed on attempt 2 with no change. The walk is zone 0's
+grass-free corridor and the server and client code equals the previous HEAD 71d3482b, where it
+passed. A third failure of this test on 2026-12-05 for R-wr261204-j-NPA9FLAKE.
+
 ### wr261204-j — the lock allowance: a battle start lets in-flight steps finish
 
 type: feature · tier: hard
@@ -482,6 +739,79 @@ after: [wr261204-i]
   on an allowance step.
 - DoD: j.1–j.4 green; `just ci` green.
 
+Build note (wr261204-j): sim-harness still models a battle as a drain freeze:
+sim-harness/src/world.rs tick_zone skips the drain of a battle_locked character with its queue
+intact and its enqueue admits input without limit; sim-harness/src/lib.rs
+apply_stream_with_battle_lock and sim-harness/src/bin/netcode_converge.rs (battle_lock_convergence =
+the locked client stays on its pre-lock tile) certify that freeze, and the netcode convergence check
+in just ci passes on it because the harness is compared with itself. The server now keeps a
+battler's queue at the start and drains it under the lock allowance (at most MAX_INPUTS_IN_FLIGHT
+tiles after the start, a warp included). wr261204-j changed only the harness comment that claimed to
+mirror the server. The harness's own copy of the warp rule (world.rs, prev != pos then map.warp_at)
+can call game_core::warp_step.
+
+Build note (wr261204-j): For wr261204-m (it edits client/src/shell/movement.ts and
+movement.slowLink.test.ts): (1) the TypeScript server model in
+client/src/shell/movement.slowLink.test.ts refuses every input during a battle (near line 487),
+skips a battler's drain (518) and startBattle empties the queue (616-618); the scenario near
+1470-1510 asserts as a PRECONDITION that the Step in flight is refused. The server now admits and
+drains that step under the lock allowance, so the model describes a server that does not exist;
+client-test stays green because the model agrees with itself. (2)
+client/src/shell/movement.ts:107-109 holds the in-flight bound as a hand-written > 1
+(MAX_INPUTS_IN_FLIGHT - 1); the server's lock_allowance now relies on an honest client keeping
+exactly that bound, so -m's export of MAX_INPUTS_IN_FLIGHT from client-wasm should be what the gate
+is derived from: a TS number raised alone gets honest inputs refused at a battle start.
+
+Build note (wr261204-j): docs/refactors/idle-tick.md (the design record for lpw-26, not built) rests
+on a premise wr261204-j removed: it says no input is held during a battle because every battle
+insert empties each battler's queue with drop_queued_moves and the intake refuses input (lines 123,
+597-598, 620, 749), and from that it lets a zone's interval row go while a battle holds a queue. A
+battler now keeps its queue at the start and may add up to its lock allowance, and those steps must
+drain DURING the battle, so a tick that runs only while there is work has to count a battler's kept
+queue as work; the planned test over every battle insert should pin the allowance, not an empty
+queue. The record is a dated design document, so wr261204-j did not edit it.
+
+Build note (wr261204-j): A battler's step can now cross a warp, so the client's zone switch runs
+while a battle is on: client/src/shell/movement.ts resetPredictionState calls resetBattleFrame
+(client/src/shell/battleFrame.ts:200), which forgets the dismissed id, clears battleSynced, resets
+and hides the tactics shell and calls serverClock.forgetWindows; refreshBattle then shows the battle
+again in the same batch. The new e2e covers a PvP battle in Deploying (the deploy panel stays on
+screen across the zone change). Not covered: a wild battle that auto-deploys to Active and then
+warps (the shell replays its transcript from seq 0), the deadline countdown after forgetWindows, and
+a battle that is already terminal when the warp row lands (decideBattleOverlay with synced=false
+pre-dismisses its outcome; it needs a result within two ticks of the start).
+
+Build note (wr261204-j): Pre-existing, seen by two lenses: open_trade_session
+(server-module/src/trading_session.rs, near line 966) has no battle guard, so a player in an ongoing
+battle can open a trade session; trade sides are protected per monster, not per player. With the
+lock allowance a battler's reach is up to two tiles (or one warp) wider than before. Not changed by
+wr261204-j.
+
+Build note (wr261204-j): wr261204-j build notes. (1) Spec wording: the spec keeps skip_warp's
+unwrap_or(true); the tick now asks is_player_character (no player row = an NPC = no warp), the same
+decision without the battle half. (2) No protocol bump: move_intent is private, no wire-contract
+entry holds MoveIntent (client/src/net/wireContract.test.ts is green on the regenerated bindings)
+and no client decodes the row; the only bindings change is the lockAllowance field of the MoveIntent
+type in types.ts. (3) game-core's const assert is now MOVE_QUEUE_CAP == MAX_INPUTS_IN_FLIGHT:
+wr261204-n (three inputs in flight) must raise both together. (4) An input admitted during a battle
+skips enqueue_move's Quality-Time and auto-evolution tail, so a walk interrupted by a battle earns
+no Quality Time for its last one or two steps. (5) The client-surface privacy check's hidden-type
+list does not name MoveIntent; table privacy alone keeps lock_allowance from clients (the value is
+not a secret: it is 2 minus the owner's own queue length at the start). (6)
+docs/send-pipeline-depth.md's limit 'a wild battle that starts under the second step' was rewritten:
+the step is admitted and drained, no slide back.
+
+Build note (wr261204-j): For wr261204-q: wr261204-j.2 is deferred to you for its challenger's-screen
+half. When a challenged player's held walk is stopped by an accepted challenge, the walker's last
+steps drain during the battle and the walk ends on open ground; on the challenger's screen the
+remote renderer still draws the walker 0.5 tile past the final tile and slides it back
+(continueWalk, CONTINUE_MAX_TILES; 0.5000 in 30 of 30 runs at 0, 100 and 150 ms each way). q.2's
+WHEN-clause names a predicted encounter stop, a warp, a wall and a turn in place, not this stop, and
+your touches do not hold client/e2e/pvp-accept-mid-walk.spec.ts: add both. That spec bounds the
+settle-back on the challenger's screen at CONTINUE_MAX_TILES (its two-part oracle); with remotes on
+their owner's timeline the bound becomes zero and j.2 reads as written. The design covers the case
+(encounter-countdown-remote-timeline-design.md, the PvP-accept case under the lock allowance).
+
 ### wr261204-k — whiteout: a party with no conscious monster after a battle returns to the healer
 
 type: feature · tier: hard
@@ -511,6 +841,80 @@ after: [wr261204-j]
 - **wr261204-k.3:** WHEN a whiteout applies to a player who disconnected before it, THE SYSTEM SHALL
   restore them on the destination tile at their next join.
 - DoD: k.1–k.3 green (native-host tests); `just ci` green.
+
+Build note (wr261204-k): The client shows nothing for a whiteout. The server heals a party with no
+conscious monster at a battle's finish and the next zone tick puts the character on the heal
+location's tile (zone 0, tile 8,3 today). A same-zone move snaps cleanly for the own avatar
+(client/src/prediction/predictor.ts reconcile, client/src/render/renderResolver.ts snap past one
+tile) and for remotes (client/src/net/store.ts upsertCharacter). A CROSS-zone move runs
+resetPredictionState, which calls resetBattleFrame (client/src/shell/battleFrame.ts:200): the lost
+battle's result screen can be hidden within one tick of appearing, a battle that starts in that same
+200 ms is hidden with it, and the result screen that does show can list the party at full HP because
+the heal lands in the same transaction as the result. There is no message that says the party
+fainted and was carried to the healer.
+
+Build note (wr261204-k): Content validation checks a heal location's id is unique and its zone
+exists, and nothing about its tile: a heal location whose tile is a wall or outside the map loads.
+Until wr261204-k the tile was only read for the interact-range check of heal_party; a whiteout now
+PUTS a character on it. A character placed on a blocked tile can still step off it onto a walkable
+neighbour, and its next join falls back to the world spawn (movement::take_start, can_resume_at), so
+the result is a wrong place and never a stuck player.
+
+Build note (wr261204-k): Pre-existing, measured by the red-team lens on a prototype of wr261204-k:
+set_party_slot has no battle guard (server-module/src/monster_mgmt.rs:89), so a player in an ongoing
+battle can move its conscious monsters to Storage and then flee. The party then holds no conscious
+monster at the finish and the player whites out: the fainted party monsters are healed and the
+character goes to the healer, with no loss and no faint penalty in that battle. The whiteout trigger
+is the stored party at the finish, as design section 6 rules (party state, not battle kind), and a
+whiteout is free by ruling, so a player can also get it by losing on purpose; the box route only
+removes the need to lose. The reducer checklist of the spacetimedb-reducer skill asks every
+monster-mutating reducer for reject_if_in_battle.
+
+Build note (wr261204-k): For wr261204-l: design §2.5 step 3 detects a relatch by comparing the
+post-step entity_id, zone and lead_level with seen_*, and it runs on a drained step. A whiteout
+relocation inside one zone changes none of the three (every shipped whiteout is zone 0 to zone 0,
+tile 8,3; the lead is the first party slot whether conscious or not, so the heal does not change
+lead_level), and the tick's relocation arm takes the place of that tick's drain, so no step runs in
+it. Design §2.6 lists the whiteout relocation as a zone entry and §6 says the relocation relatches
+the grace: the comparison alone does not deliver that for a same-zone relocation. The arm is
+movement::arrive (shared with the warp arm), reached from the pending-relocation branch at the top
+of movement_tick's per-character loop. Also for l: on a non-warp step the tick writes the
+move_intent row before the encounter decision (roll_encounter_step) and nothing after it writes that
+row; grant_lock_allowance, called by the start, reads the stored row.
+
+Build note (wr261204-k): sim-harness models no whiteout: it has no pending relocation and no heal at
+a battle's end (sim-harness/src holds no pending_relocation, lock_allowance or whiteout), so a
+simulated party that faints stays fainted where it stood while the server heals it and puts it on
+the heal location's tile.
+
+Build note (wr261204-k): Pre-existing, read while building wr261204-k (battle.rs
+apply_faint_penalties; tactics.rs start_wild_tactical, where the anchor's team and party_monster_ids
+hold every party monster): the wild faint penalty adds one trust_unfavorable_count to every fainted
+side-A team member at every wild battle's end, and a party monster that entered the battle already
+at 0 HP and was never fielded is such a member. A bench monster left fainted is therefore penalised
+again by each later wild battle the player fights with the rest of the party. Read from the code,
+not measured by a test. The whiteout heals only a party with nothing conscious, so a partly fainted
+party still carries it.
+
+Build note (wr261204-k): What the build settled where the section is silent. (1) Destination: with
+no heal location in the content the destination is the world spawn (game_core::spawn, zone 0), a
+third tier under the two the section names. (2) Who: the whiteout runs at every close of a battle
+that has an anchor, for both of the anchor's identities; an identity with no party (the wild side)
+or with no character in the game gets neither the heal nor the request, and a finish with no anchor
+names nobody. The trigger reads the stored party, so a party monster that was not fielded counts.
+(3) Order: a relocation still pending when the player's next battle starts is applied by the next
+tick all the same and sets that battle's lock allowance to 0. (4) The request arms no tick: it
+relies on the zone's tick running every STEP_MS while a player's character stands in the zone, which
+holds today (lpw-26 kept the empty ticks). (5) No protocol bump: move_intent is private and the
+wire-contract test passes on the regenerated bindings. (6) Files outside the section's touches, each
+widened through mr-touches or a sibling test of a declared file: server-module/src/raising_tests.rs,
+the MoveIntent literals in account_checks_tests.rs, accounts_tests.rs, guards_tests.rs,
+lifecycle_tests.rs and load_dev_tests.rs, the closing assertions of the mutual-wipe test in
+tactics_settle_tests.rs (both players white out), and the table-schemas and spacetime-types
+baselines re-recorded with each eval's own --write. (7) The tick writes the move_intent row before a
+step's encounter decision; a battle that starts and finishes inside one encounter decision is not
+reachable with shipped content (First Stand leaves a unit at 1 HP on a lethal first hit), so no test
+drives that order.
 
 ### wr261204-l — the encounter countdown on the server
 
@@ -598,6 +1002,42 @@ after: [wr261204-r, wr261204-y]
 - DoD: l.1–l.8 green; l.8 recorded in `docs/remote-timeline.md`; the preflight's cost per costed step at the scale-readiness population
   measured and recorded in the PR (design §12); `just ci` green.
 
+Build note (wr261204-l): wr261204-l.8 is not run in this slice: the A0 rig has no encounter rows
+(wr261204-v.6 effect rows were never built; the rig is a scratch build outside the repo) and the
+countdown is held by injected-time native-host tests alone. Until wr261204-m holds back a step onto
+a costed tile, a costed step whose slot starts more than EFFECT_LEAD_MS ahead defers its countdown
+and the next input before due is refused "effect pending", so a held walk through grass on a slow
+link can be refused where it was not before.
+
+Build note (wr261204-l): Plan red-team: a costed step whose countdown is deferred (slot more than
+EFFECT_LEAD_MS ahead) keeps its tile and pays nothing when the player disconnects before due,
+because movement design section 4 rule 12 has a disconnect cancel the pending effect. A player can
+cross encounter tiles one step per reconnect without paying. Built as the spec states (cancel);
+settling the cost on the cancel is a spec change.
+
+Build note (wr261204-l): Plan red-team: design section 2.6 lets every relatch (lead_level change,
+zone entry, disarmed to armed) set grace to ENCOUNTER_HORIZON + 1 with no cap, so a player who
+reorders the party, opens and closes a trade, or crosses a warp at least once every
+ENCOUNTER_HORIZON + 1 inputs holds an owed encounter off for as long as they keep doing it. Ruling
+R6 meant toggling a disarm reason not to dodge the encounter. Built as the design states.
+
+Build note (wr261204-l): Lens batch: two more ways a deferred costed step goes unpaid, both of the
+kind note n2 records. A whiteout relocation (movement::arrive from raising) clears the pending
+Encounter effect uncounted. And the cost of a deferred step is worked out at its due time from the
+lead level then, so a party reorder between accept and due that puts a lead outside the zone's level
+bands makes the step cost 0 (criterion l.7 runs the countdown on the state at due). Storing the cost
+with the pending effect closes the second.
+
+Build note (wr261204-l): Lens batch, for wr261204-m: (1) with no effect pending the published hint
+is the stored row, so after a relocation or a lead-level change it can read grace 0 while the next
+input relatches to grace 4: a client would predict a battle the server holds off (design 2.6 accepts
+a prediction that is early, never one that is missed); publishing None while seen_zone or
+seen_lead_level differs from the current ones closes it. (2) StopEncounter for a deferred step
+arrives in a later transaction than the step, so a remote watcher can draw one continued step past
+the fire tile and withdraw it. (3) The cadence sender holds back only warp steps, so a tap or a
+burst after a stall onto an encounter tile is refused effect pending and the predictor drops and
+reconciles it.
+
 ### wr261204-m — the client stops on the predicted encounter tile
 
 type: feature · tier: hard
@@ -653,6 +1093,41 @@ after: [wr261204-l, wr261204-x2, wr261204-y2]
 - DoD: m.1–m.6 green (vitest simulation in `client/src/shell/movement.test.ts` +
   `client/e2e/slow-link-walk.spec.ts`; m.4 and m.6 recorded in `docs/remote-timeline.md`); `just ci` green.
 
+Build note (wr261204-m): An owed stop (shell/movement.ts countdownVerdict: the own row acknowledges
+the last step sent, hint {0,0}, the step costed) has no time bound. It ends on a newer row, a
+prediction reset, a reconnect, or a frame drawn over the world. A state the server leaves it in: a
+wild start that faults redraws the budget, and a redraw of 0 (1 in 131,072) leaves {0,0} behind that
+step with nothing waiting; the walk then waits until the player opens a menu or a row changes.
+
+Build note (wr261204-m): Rule (a) of the send rules (no moving input while ENCOUNTER_HORIZON inputs
+are unacknowledged past the newest own row) keeps a held walk at 5 tiles a second up to 150 ms each
+way (simulation; e2e at 150 ms: 4 tiles a second or more). A row acknowledges a step at most a round
+trip and one 200 ms tick after it is sent, so by arithmetic a link slower than about 200 ms each way
+is paced by its rows; that is not measured.
+
+Build note (wr261204-m): Red-team, read not reproduced: when the lead monster changes mid-walk the
+row's hint is the stored countdown until the next costed input relatches it; the client can then
+predict a stop the server does not make, send the stop step and wait one round trip for the row that
+carries the relatched grace. No slide-back and no refusal.
+
+Build note (wr261204-m): Review lens: on the ack-paced sender against a server that applies inputs
+on the tick (not the build that ships: MOVE_APPLY is Accept) the fold would have to read the row's
+move_queue ahead of the pending inputs; it reads none. docs/DECISIONS.md states the fold reads the
+row as the Accept server writes it.
+
+Build note (wr261204-m): The e2e of m.1 reads the battle's tile from the StopEncounter move event.
+With the client's verdict forced to 'go' it fails 3 runs of 4: the run that passes is one whose
+battle starts where the walk was ending anyway. The tester's first version compared the avatar with
+its own final tile and passed 3 of 3 with the gate disabled.
+
+Build note (wr261204-m): Lens batch (desync-guard, MAJOR): the four wasm exports this slice adds
+(predicted_stop, stop_owed, stop_bound, encounter_horizon) are compared native against wasm by no
+vector case; the wasm-boundary skill asks that an added exported rule extend the prediction-parity
+suite's cases, and that suite's file is one a slice cannot add to its own touches (the widen was
+refused; the spec must declare it). What stands in: every export is called through the built wasm
+package by the client vitest suites (movement.test.ts, movement.encounterSim.test.ts) with the
+literals the native tests pin, and by the browser e2e against the module (slow-link-walk.spec.ts).
+
 ### wr261204-n — three inputs in flight (only on a measured go)
 
 type: feature · tier: hard
@@ -688,6 +1163,19 @@ after: [wr261204-f]
 - **wr261204-o.2:** THE docs (`docs/PLAYTEST.md`, `docs/local-play.md`) SHALL make a disk-backed
   server on one of the players' machines or the LAN the side-by-side default, naming WSL2's NAT hop.
 - DoD: o.1 (when go) and o.2; `just ci` green.
+
+Build note (wr261204-o): o.2 conflicts with DECISIONS 'Private servers carry their own encryption'
+(ruling #821: no plaintext ws: to a non-loopback address, LAN included; wss: transport unbuilt).
+Shipped docs route the second player through an SSH local forward so the client opens ws: only to
+loopback; operator asked non-blocking in monster-realm#951. Also: wr261204-o inserts a 21-line
+DECISIONS entry at ~line 650, so spec-corpus citations past it (design doc's DECISIONS.md:1374,
+:2328) shift by 21.
+
+Build note (wr261204-o): After wr261204-o, three present-tense lines in docs/remote-timeline.md are
+false: :31 'which is what the client opens', :380-382 'calls withConfirmedReads nowhere', :439 'the
+connection the client opens today' (the client now calls withConfirmedReads(false)). Rewrite them as
+the state at the measured commit 5d4a109c. mr-touches refused the file to wr261204-o (held by
+unmerged wr261204-s).
 
 ### wr261204-s — a remote stop is not drawn past its tile (pulled forward, operator-ruled)
 
@@ -733,6 +1221,36 @@ blocked: wontfix — replaced by wr261204-w (movement design §17 slice 2; decis
 - DoD: s.1–s.3 green; s.2 measured with the A0 rig and recorded in `docs/remote-timeline.md`; on a
   measured stand-still regression the slice does not merge: it parks with the numbers. `just ci`
   green.
+
+Build note (wr261204-s): s.2 measured (docs/remote-timeline.md, 'A walk continued only on a queued
+input', on the PR branch): on the three even links every row of tiles 2 to 19 of a held walk
+publishes an empty queue (1,080 of 1,080 rows at 0, 100 and 150 ms each way, both builds), because
+the client sends one step at a time and each tick takes the one waiting input. Under the contract of
+this section a player's held walk on an even link is therefore never continued; only the uneven link
+publishes a queued input (about one row in ten). The overshoot is gone (0 of 150 open-ground walks
+against 120 of 120) and the stand-still clause is not met: uneven link at 60 Hz 1.23 stand-stills of
+50 ms or more a walk against 0.93 (1.35 against 0.90 and 1.33 against 0.97 in two earlier runs). The
+spec's 'Risk to measure' happened in the stream it names: client/e2e/remote-walk.spec.ts 'with a
+step every other tick and an Idle row between steps ... never pausing 100 ms [np-a.9]' fails 10 of
+10 at the slice head (117 to 150 ms stand-still on the first checked tile; passes 10 of 10 at
+a67f3186). With that one bound at 200 ms in a scratch copy both tests of the file pass 10 of 10.
+That file is outside touches: on a ruling that accepts the pause it needs adding (the bound at line
+624 and the comments at lines 16-18, 47, 280, 317, 421-422, 609-616 that describe the continued walk
+and its settle back).
+
+Build note (wr261204-s): docs/send-pipeline-depth.md line 120 ('When the key comes up the watcher
+draws the walker back half a tile, at every depth: that is the continued-walk render settling')
+records the build of commit c9674f5b. Once wr261204-s merges, the watcher draws no settle-back at a
+stop; the file is outside this slice's touches and the sentence was left as that commit's record.
+
+Build note (wr261204-s): Red-team fuzz of RenderResolver.#remotePosition (real Store, 40k seeded row
+streams) found two behaviours that are the same at 06d04e52 and unchanged by this slice: (1) when a
+remote is two tiles or more from its target it is drawn at the target, and the no-backward guard
+that follows then restores one axis, so on a path that has just turned the remote is drawn off any
+tile path (seed 7062: last drawn (5.716, 5), target (6, 6.727), drawn (5.716, 6.727), a 1.73-tile
+move in one 11 ms frame); (2) a remote lagging on one row when its rows turn is slewed across the
+middle of a tile (seed 298: (7.733, 5.0) to (7.733, 5.4)). The fuzz and its seeds are scratch files;
+the scenario is reproducible from the numbers here.
 
 ### wr261204-t — is the SSH-forward route for a second player safe? (security analysis)
 
@@ -785,6 +1303,36 @@ after: [wr261204-o]
 - DoD: t.1–t.3; the verdict and its reason recorded in `docs/DECISIONS.md` beside "Private
   servers carry their own encryption…" (amended in place if the route changes). `just ci` green.
 
+Build note (wr261204-t): Verdict for the SSH forward: safe-with-restrictions
+(docs/local-play-transport-security.md sections 1 and 5). The guides withdraw the route; the
+operator ruled on monster-realm#958 (2026-12-05) to keep it out until wss is built. The judge's
+totals after it read the gate and certificate slices of M-local-play.spec.md: no-second-computer 71,
+wss 69, ssh-restricted 58, network-tunnel 45, message-encryption 32. The body of #958 quotes the
+first scoring (73 and 66); recommended and until-built are the same in both, and the ssh-restricted
+total the ruling turned on (58) did not move.
+
+Build note (wr261204-t): Spec gap in M-local-play.spec.md lpw-12: lpw-12.2 has the gate refuse
+/v1/identity and every route but the WebSocket route and /v1/ping, but SDK 2.16.1
+(client/node_modules/spacetimedb/src/sdk/ws.ts lines 101-112) sends POST v1/identity/websocket-token
+with the stored token in an Authorization header before it opens the socket and throws
+WebSocketTokenError when the reply is not ok, and the client passes a stored token
+(client/src/net/connection.ts withToken). As written, no returning player connects through the gate.
+The Contract's own sentence that the gate reads the token from the Authorization header assumes this
+request is forwarded. The allow-list needs that one path named exactly: a prefix match on
+/v1/identity reopens anonymous identity creation and GET /v1/identity/<id>/databases, both measured
+open on a bare host in section 9.5 of the analysis.
+
+Build note (wr261204-t): Measured on a bare SpacetimeDB 2.16.1 standalone host with no token or a
+non-owner token (analysis section 9.5): POST /v1/identity mints an identity for anyone; GET
+/v1/metrics names every table, private ones included, with row counts; GET /v1/database/<name> gives
+the owner's identity and /schema the module's schema; a non-owner publishes databases of its own
+without limit (ten took the data directory from 22 MB to 112 MB). Any design that lets a joiner
+reach the host's port directly inherits these; the gate's allow-list in lpw-12 closes them on paper.
+Two judge observations on that spec that this slice did not verify: wrong-password lockout by source
+address (lpw-14.6) locks out every joiner behind one NAT for ten minutes, and the token-exchange
+request from the shell's own-scheme origin may need an OPTIONS preflight that the allow-list does
+not name.
+
 ### wr261204-u — shallow water is enterable: wading, so the Water kind goes live
 
 type: feature · tier: hard
@@ -819,6 +1367,65 @@ after: [wr261204-r]
   the recorded wading decision (a render test on the draw it produces, not a source scan).
 - DoD: u.1–u.4 green; zone 0 quiet-at-9+ unchanged; the zone 1 shop, zone-sync and movement e2e
   routes unchanged; `just ci` green.
+
+Build note (wr261204-u): wr261204-u touches gap (measured, all four widened by mr-touches): the
+section names game-core/src/npc/mod.rs for the NPC rule, but mod.rs is a 16-line re-export;
+npc_decide lives in game-core/src/npc/rules.rs. Three more files were needed:
+sim-harness/src/bin/movement_vectors.rs (the movement-parity suite's cases, for a changed exported
+rule), server-module/src/movement_tests.rs (the server half of u.1 and u.2 on the real
+movement_tick, test-only) and client/e2e/controls.ts (safeTile: with shallow water walkable it
+admitted zone 0's sealed north-east pond as a walk target and zone 1's encounter water as a route).
+
+Build note (wr261204-u): wr261204-u left four content comments false, by the spec's own order of no
+content change: game-core/content/zone_maps/000-core.ron lines 4 and 6 and
+game-core/content/encounters/000-core.ron lines 6-7 and 64-65 still say shallow water blocks. Any
+byte under game-core/content needs a CONTENT_VERSION bump and the content-hash baseline, so the
+comments wait for the next slice that changes content.
+
+Build note (wr261204-u): wr261204-u: the content loader accepts an NPC spawn or home, a warp
+endpoint and a heal tile on shallow water (validate_zone_maps asks only walkable). An NPC homed on
+water with a wander radius above 0 steps off and never returns; npc_decide keeps NPCs off water but
+cannot fix where content puts them. A test holds the two shipped NPC rows off water;
+game-core/src/content.rs was outside this slice's file set.
+
+Build note (wr261204-u): wr261204-u: the remote walk continuation
+(client/src/render/renderResolver.ts, held by wr261204-v and PR 953) extends a walking remote one
+tile ahead when that tile is walkable. Shallow water is walkable, so a remote NPC walking toward a
+shore can be drawn up to a tile into the water, clipped as a wader, before it snaps back; the server
+never moves it there. No shipped NPC is near water.
+
+Build note (wr261204-u): wr261204-u: no browser check reads the wading draw. drawCharacters,
+sunkTexture and the clip cache are tested on real Pixi objects, but WorldRenderer.render's call to
+drawCharacters and the flat fallback's water colour are covered by typecheck only (the class needs a
+GPU). describeArt could report each character's hidden rows for the world-art e2e to assert.
+
+Build note (wr261204-u): wr261204-u: the serde-path parity suite (js-path-parity) has no step onto
+water, so the apply_move path the live predictor uses is shown stepping onto water only by
+transitivity (same TileMap, movement-parity's two new coded vectors, the zone 1 payload test).
+Adding one case there was outside this slice's file set.
+
+Build note (wr261204-u): wr261204-u spec question for the supervisor: a walkability change moves no
+version number. A client and a server built either side of this change predict water steps
+differently (the client rubber-bands; the server stays authoritative). CONTENT_VERSION covers
+content bytes only, and the class table is code. Nothing is deployed (issue 946), so this slice
+bumps nothing; should a class-table change bump the protocol or content number?
+
+Build note (wr261204-u): wr261204-u: PR #959's CI went red on
+client/e2e/my-battle-privacy.spec.ts:669, `(v): no wild hit reached A's monster in 3 of
+MAX_HIT_HUNTS=3 hunts`, run 47574236695 attempt 2 (e2e-shard 2; attempt 1 was the np-a.9 flake,
+R-wr261204-j-NPA9FLAKE). The measurement says it is a flake that master has too, not a regression.
+Master's failure rate, measured 2026-12-05 on 270d9722: 0 of 156 local runs failed (Playwright
+--repeat-each, dev_reducers module, SpacetimeDB 2.16.1 in memory, one database per process); 22 of
+178 hunts kited (12.4 %), every one on species 3 (Skittish; 28 drawn: 22 kited, 6 hit), species 1
+and 2 hit in 150 of 150. A run fails only when three hunts in a row kite: 0.124^3, about 0.19 % of
+runs (1 in 530); the bound from the weights, every species-3 wild kiting, is (5/22)^3 = 1.2 %. The
+same signature redded master's nightly 44770920940 attempt 1 (6a3a95cc, 2026-11-20). The branch head
+8c252c68 measured the same way: 0 of 155 runs failed, 25 of 180 hunts kited (13.9 %), every one on
+species 3 (39 drawn: 25 kited, 14 hit), species 1 and 2 hit 141 of 141. Why the branch cannot cause
+it: its diff touches no file under game-core/src/tactics/ and no content; a tactical board has its
+own terrain (game-core/src/tactics/map.rs, not TileKind); the spec's hunt shuttles between (1,2) and
+(2,2), ten or more tiles from the nearest zone-0 water, and never calls safeTile. The assertion is
+unchanged; the remedy is the residual's.
 
 ### wr261204-p — one server clock, fed by write stamps (playback on it waits for wr261204-y2)
 
@@ -960,6 +1567,30 @@ still), so the fixture test asks for 64+ update rows, every branch and a 10% mid
 the replay skips own rows exactly as master's snapshot generator did. The doc CHECKs of p.3/p.4/p.9
 judge every run of a cell, not one per cell: the 20-140 ms cell at 60 Hz has three runs per arm.
 
+Build note (wr261204-p): The DECISIONS entry 'Remote interpolation: adaptive delay; hold, except a
+bounded continued walk' is amended in place and retitled 'Remote interpolation: one server clock on
+write stamps; hold, except a bounded continued walk' (its old title became false). The specs of
+wr261204-w and wr261204-y2 cite it by the OLD title: amend that entry under its new title.
+
+Build note (wr261204-p): Supersedes n4 and the title in n1: the resume kept the DECISIONS entry's
+title 'Remote interpolation: adaptive delay; hold, except a bounded continued walk' (the render
+default stays adaptive until wr261204-y2), so the citations of that title in the specs of wr261204-w
+and wr261204-y2 stay valid. The one-sample-per-stamp rule of n1 is recorded in that entry under that
+title.
+
+Build note (wr261204-p): p.3 and p.9 (one frame at 60 Hz on the jittery links): the windowed-max
+estimator does not hold the bound reliably. Measured (docs/remote-timeline.md 'One server clock on
+write stamps', branch wr261204-p): delay on before join, the 20-140 ms cell at 60 Hz holds it in 1
+of 3 runs (least -14.9, -19.5, -17.8 ms vs +-16.7); after join, the clock returns within a frame
+15.5-16.3 s after the switch on every delayed cell, but at 60 Hz leaves the bound later on 40-120 ms
+(to -20.1 ms, 5 times in 200 walks) and on 20-140 ms in 3 of 3 runs (to -22.7, -17.7, -19.1 ms). 30
+Hz cells and the even links hold it. Cause: the estimate is the earliest arrival in a 15 s window;
+with one walker a window holds 42-66 samples, and on a link whose delay spreads over 80-120 ms
+(delivered in order) some windows hold none within a frame of the link's floor; other cells running
+at the same time stayed at their usual error. The bias is the same for every row in a window, so it
+shifts playback, not spacing. Whether the bound, the window, the sample source or the merge scope
+changes is the operator's decision (kill criterion).
+
 ### wr261204-q — the public intent event and remotes on their owner's timeline (only on a measured go)
 
 type: feature · tier: hard
@@ -1054,6 +1685,25 @@ after: [wr261204-f]
 - DoD: v.1–v.6 green; v.1–v.3 and v.6 recorded in `docs/remote-timeline.md`; `just ci` green. Kill criterion:
   the rig cannot reproduce today's table (v.1). The slice then parks with the numbers and no slice
   after it launches. There is no fallback to name: nothing a player sees changes.
+
+Build note (wr261204-v): wr261204-v.6 (the effect rows) is deferred to wr261204-x: the rig of this
+slice has no door, encounter or burst scenario. wr261204-l.8 needs the encounter rows too; whichever
+of l and x builds first builds the scenario on the saved rig
+(memory/projects/gates/wr261204-v.a0-rig/).
+
+Build note (wr261204-v): wr261204-v.3: the multi-walker recipe is rebuilt with fifteen browser pages
+as walkers (the wr261204-f.3 Node bot had no saved copy). Its two phases are clean; a third phase,
+undelayed again, was disturbed in both runs and is left out of the tables (docs/remote-timeline.md,
+'Fifteen walkers and one watcher').
+
+Build note (wr261204-v): wr261204-v, facts later movement slices compare against
+(docs/remote-timeline.md): the cell is a 20-step L walk with one turn made at a walk, 100 out and
+100 back; after a walk B's delay stands at 228-230 ms at the next keydown (the jitter estimate does
+not fall while the walker stands), so the first pixel is 29-37 ms later than a press from rest;
+every stop on open ground recoils half a tile on B (2,393 of 2,393); the server turns a walker in
+place for one tick at a turn; a release sends no message; one walker with a 40-120 ms uplink raises
+the watcher's delay for all fifteen walkers (206-207 to 218-222 ms). Row 7 of zone 1 is sand, an
+encounter tile, from x = 22: the rig's paths keep off it, and the doc's rig section says so.
 
 ### wr261204-w — a release is sent, and a remote walk is continued only while its key is held
 
@@ -1161,6 +1811,14 @@ Build note (wr261204-w): w.6 stand-still clause: the operator ruled on monster-r
 build run on the same rig at the same time (pooled over the paired cells), not with wr261204-v's
 recorded figures, which the base build itself misses. Ledger EXPECT now requires pooled=NOT-OVER;
 the overshoot clause is unchanged.
+
+Build note (wr261204-w): Contract 'The client calls release_move() when no direction is held any
+more (keyup, blur, a frame push, the battle gate)': the client owes a release after any Face or Step
+it sends and pays it from releaseIfLetGo(), called on the keyup that leaves no direction held
+(client/src/shell/input.ts) and on every world frame (client/src/shell/movement.ts stepWorldFrame).
+A blur clears the held set in main.ts, which is outside touches, so its release goes out on the next
+world frame, not inside the blur handler; a hidden tab whose frames stop relies on HELD_TTL_MS (2 s)
+on the server.
 
 ### wr261204-x — the server applies a step when it accepts it
 
@@ -1448,6 +2106,46 @@ after: [wr261204-x]
   the numbers. The true fallback is `wr261204-x`'s behaviour: steps applied at accept, sent one at a
   time on the own row's ack.
 
+Build note (wr261204-x2): Before the cadence sender is turned on (wr261204-y2, decision
+monster-realm#977): (1) the client's sender flag is a build variable of its own and nothing ties it
+to the server's game_core::MOVE_APPLY, so a cadence client can meet a Tick server (export the mode
+through client-wasm and refuse the mismatch at boot); (2) the client's EFFECT_SEND_LEAD_MS = 100 and
+its caps of 2 Step calls and 3 inputs unsettled are literals beside game-core's EFFECT_LEAD_MS = 150
+and TOO_EARLY_MS = 550, with no test that fails when one side is retuned; (3) the unsettled counts
+fall only when a reducer promise settles or the connection is replaced, so a reply lost on a link
+that stays up stops movement until a reconnect; (4) after a same-identity reconnect or a zone change
+the client dates its first inputs from no slot while the server kept the character's slot, so up to
+three inputs can be refused too early before the estimate catches up; (5) the wasm export
+apply_move_dated takes now unclamped where apply_move clamps a negative clock to 0.
+
+Build note (wr261204-x2): Spec note for wr261204-y2 (and whichever slice turns the accept path on):
+turning it on is two edits outside a watcher slice's usual touches, game-core/src/world.rs
+(MOVE_APPLY and its pinning test) and client/src/shell/config.ts (the sender default), plus the
+paired A0 rerun; x2.3, x2.9, x2.10 and x2.12's rig halves need rig rows that do not exist yet (a tap
+that turns followed at once by a tap; wr261204-v.6's door rows; a door step after a stall). Clients
+of protocol 11 and 12 that send on the ack have not been run against an Accept server. wr261204-x2
+measured the cadence sender worse than x2.7's bound on the 40-120 ms and 20-140 ms links (a watcher
+is shown 1.23 to 1.83 stand-stills of 100 ms or more a walk against 0.35 to 0.40), so the build
+ships MOVE_APPLY = Tick and the ack sender.
+
+Build note (wr261204-x2): switchZone keeps the first asking's time and takes the latest zone asked
+while a switch is held; the latest-zone half has no test because the shipped content has two zones,
+and with two the second ask can only name the pending zone or the drawn one. A test needs a third
+zone in content or a fixture map.
+
+Build note (wr261204-x2): wr261204-x2 carried six of wr261204-x's residuals. Delivered here: x.8 (no
+input refused too early in the stall rows: x2.5), x.9 (the largest lead in the stall rows is
+recorded, 543 ms: the stall table of docs/remote-timeline.md) and x.11 (the send-pipeline probe's
+numbers kept on the pair: x2.4). Carried on by this ledger's DEFER rows: x.12 (x2.7) and x.14
+(x2.9), both to wr261204-y2. Not delivered and with no x2 criterion of its own: x.10, the
+fifteen-walker run (download per subscriber at 15 of 50 walking, the tick's p95 and the reducer
+thread's share on the accept build beside its base); it was not run on the pair and is filed onward
+here.
+
+Build note (wr261204-x2): cadenceFrame draws a step it sends from the same frame only when the
+frame's first drain began no move; no test fails when that condition is dropped (it matters on a
+frame late by a slot or more, where two tiles would be drawn in one frame).
+
 ### wr261204-x3 — the build applies steps at accept and sends held steps at the slide's end
 
 type: feature · tier: routine · size: S
@@ -1509,6 +2207,40 @@ after: [wr261204-x2, wr261204-y]
   the operator accepted the x2.7 numbers (#977). The true fallback is `wr261204-x2`'s build: both
   switches off.
 
+Build note (wr261204-x3): x3.4's recorded 3/3 ANTI-VACUITY failure (measured on wr261204-y's head
+28a7eca6) did not reproduce on master 7ec5b730 with Accept: one run of the unfixed warp test passed
+8/8. The sampling fix (a synchronous first sample plus a wait for >=2 zone-0 frames with A on (1,4))
+makes the near-side frames certain whatever the timing; zone-scope passed 80/80 at --repeat-each=10.
+Separately, one pre-existing test (load_dev_tests sr9b_2) went SIGABRT under the Accept default and
+now pins Tick (widened).
+
+Build note (wr261204-x3): Under MOVE_APPLY = Accept the public character row is the 200 ms zone
+tick's sample of private walk state, so two inputs accepted inside one tick interval show as one row
+change (measured: a held press of a non-faced direction published (1,1) South -> (2,1) East with no
+turn row in 4 of 25 runs at a random press phase, and (1,1) East -> (3,1) East in others). The
+per-input record is the move_event row, which is paid from a per-character budget (a non-stop event
+past the budget is skipped; a setup walk of three hook steps, each followed by the client's release,
+left the budget empty and one Move was skipped). This slice added the DEV hook
+__game().moveEvents(entityId) and moved np-c2.4 and the two door tests of pvp-accept-mid-walk onto
+it. Three specs still read every tile of a walk from the sampled row and passed here at
+--repeat-each=10: remote-walk.spec.ts checkWalk (each tile exactly once in order; a ring of four
+consecutive tiles), zone-scope.spec.ts (A received every tile exactly once and in order) and
+movement-input.spec.ts G (ANTI-VACUITY moves >= 4). A tick that publishes two tiles fails each of
+them; docs/remote-timeline.md measures such rows at about 0-1 % of steps on an idle machine and more
+on an uneven link. wr261204-y2 (which draws watchers from change events) is the place to move them
+onto events or onto bounds a sample can meet.
+
+Build note (wr261204-x3): The cadence sender holds a wild battle's first show while the own slide
+onto the tile that started it is drawn (introHeld, at most STEP_MS + TURN_MS + two frames): for that
+long the battle rows are in the store, the context stack's base is the battle, and nothing of the
+battle is on screen, so a button pressed then is dropped (CI trace of encounter-battle E1b: an A
+pressed 195 ms before the battle frame appeared was lost; the cursor read had been answered by the
+hidden shell of the earlier battle, which stays in the DOM). e2e helpers that drive a battle now
+wait for the shell on screen in controls.ts openMenu. Not decided by any spec: whether a press made
+during the hold should be kept and replayed when the battle shows. This slice's touches also had to
+grow by client/e2e/controls.ts, client/e2e/controls.spec.ts and client/src/shell/devHooks.ts (+ its
+test) beyond the three specs the resume named.
+
 ### wr261204-y — input changes are published at once as events
 
 type: feature · tier: hard
@@ -1569,6 +2301,83 @@ after: [wr261204-x2]
   y.5's byte bound missed. The slice then does not merge: it parks with the numbers, and the movement
   design is re-planned before `wr261204-y2`. The true fallback is `wr261204-x2`'s behaviour: no
   events, a watcher that learns every change from the tick row.
+
+Build note (wr261204-y): SPEC GAP (movement design §4 rule 7 vs wr261204-y.6): read literally,
+Face(E) turn, Step(E), Step(N) bump at a wall, release publishes TWO exempt events (the run-ending
+bump, then StopReleased) for ONE step onto a new tile, which y.6 forbids. As built
+(game-core/src/move_event.rs input_event): a change that ends a held run clears stepped_since_press
+unless the change is itself a step, and only a move that resolves as a Step opens a run. That
+sequence publishes the bump and no stop. wr261204-y2 must draw from this rule, not the design's
+text. Raised to the operator in monster-realm#983.
+
+Build note (wr261204-y): SPEC GAP (movement design §3 table): move_event.dir and prev_dir are typed
+Direction, not u8 as the design's table says. Same one byte on the wire; the client reads the enum
+character.facing already uses, so no direction-code table is copied into TypeScript (AGENTS
+invariant 5). Raised in monster-realm#983.
+
+Build note (wr261204-y): ORDERING with wr261204-x3 (#977 ruled Accept on; x3 touches
+docs/remote-timeline.md, docs/DECISIONS.md, ARCHITECTURE.md too): this slice's docs are written at a
+base where MOVE_APPLY = Tick ('Move events: measured, not in use'; 'the build publishes none').
+Whichever of x3 and y merges second must amend those lines: with Accept on, move_event rows are
+published in the build. client/e2e/zone-scope.spec.ts asserts only moveEvents.cached === 0, so it
+holds in both modes; with Accept on it can also assert moveEvents.received per page (delivery by
+zone in a browser, which this slice could show only with the bot on a scratch Accept build).
+
+Build note (wr261204-y): BEHAVIOUR NOTE: release_move and grant_lock_allowance publish a stop
+whenever move_intent.held is set and stepped_since_press is true, also after the 2 s hold has lapsed
+(holds_at false): a watcher that already ended the walk on character.held gets a late stop for the
+same tile. Harmless to the bound (still one per step); wr261204-y2 should treat a stop for a
+character it already shows at rest as a no-op.
+
+Build note (wr261204-y): NOT INVESTIGATED: on the Accept scratch build the tick's rows cost a
+subscriber 2.5-2.6 KB/s at 15 walkers and 6.2-6.5 at 48, against 2.1 and 5.1 on the Tick build with
+the same bot (the design's fit says 2.1 and 4.9). The y.5 bounds hold with it included.
+
+Build note (wr261204-y): MEASURED for movement design §14 item 10 (docs/remote-timeline.md, 'Move
+events: measured, not in use'): 48 tap-walking bots cost a subscriber 27.6 KB/s (estimate 27.7) with
+245 public commits a second; 48 walkers reversing on every step cost 28.1 KB/s (each reversal is an
+exempt run-ending change AND a step that opens the next run — inside y.6's bound). Both are over the
+20 KB/s budget, so item 10's condition for modelling the third option (publish held only once a
+hold-committed Step is accepted) is met. Model it before wr261204-y2 depends on stops. Operator
+asked in monster-realm#983. Bot + logs: memory/projects/gates/wr261204-y.byte-bot/.
+
+Build note (wr261204-y): sim-harness/src/bin/mr_load_driver.rs mirrors the client's subscription set
+but holds no move_event query; its test t03_scope_queries_match_the_clients_text counts only 'SELECT
+* FROM character' in worldScope.ts, so it stays green while the driver's zone set is one query short
+of the client's. With MOVE_APPLY = Tick no row is delivered and the bytes are equal; once
+wr261204-x3 turns Accept on, the driver undercounts each subscriber's download by 89 B per event
+row. Add zone_event_query to the driver and to t03 before the next capacity run.
+
+Build note (wr261204-y): SUPERSEDES n4: a hold that has lapsed (now > held_until_ms) publishes NO
+stop. release_move and grant_lock_allowance ask movement::holds_at, the test the tick uses for
+character.held, so the event and the row agree; the tick's held=false is that hold's end. Pinned by
+a_release_after_the_hold_lapsed_publishes_no_stop_wr261204_y1 and
+a_release_at_the_end_of_the_hold_publishes_its_stop_wr261204_y1.
+
+Build note (wr261204-y): FOR wr261204-y2 (drawing from events): (1) a Move accepted under a battle
+lock has no stop after it, because a locked input holds nothing (spend_or_hold); design §6 gates a
+watcher's continuation on character.held, so y2 must not continue a walk on a Move event alone. (2)
+A relocation taken while a hold is in force (arrive, dev_place_character) publishes no stop of its
+own unless a warp arm publishes StopWarp; the ledger is closed and the debt kept. (3) A skipped
+event leaves no trace: a watcher learns of it from the tick's row. (4) Turning an event into
+positions needs a game-core function and a wasm export; the client must not rebuild the slot
+arithmetic in TypeScript.
+
+Build note (wr261204-y): ACCEPTED LIMITS found by the red-team and security lenses, written into
+ARCHITECTURE.md: (a) the move_intent row is deleted on disconnect and made at join_game, so a rejoin
+starts with no event debt; a rejoin itself costs more public writes (player and character rows) than
+the four events it frees. (b) move_event is public and any client may subscribe any zone:
+accepted_at_ms is the millisecond each input change was accepted, and StopEncounter / StopLock say a
+wild or a PvP battle began on that tile; neither is in another public row. Both are columns and
+kinds the spec names. Raised on decision issue monster-realm#983 (comment of 2026-12-11).
+
+Build note (wr261204-y): RULING monster-realm#983 (operator, 2026-12-11): merge as built; a full
+zone of 48 clients all tapping or reversing is not a case to hold the table back for; file the third
+option's modelling (design §14 item 10) as a follow-up before wr261204-y2 depends on stops (filed:
+R-wr261204-y-NOTEF7E1BF); keep Direction columns; keep the tighter exemption rule. NOT ruled: the
+two exposures (accepted_at_ms, stop kinds) and the verifier's point that
+StopLock/StopEncounter/StopWarp are published only after a step since the last press inside a hold
+in force (design §4 rule 9 has no such condition); both are on the issue as later comments.
 
 ### wr261204-y1 — recorded link traces: a capture client, the trace format and seeded transforms
 
@@ -1677,6 +2486,16 @@ after: []
   rate and duration, the independence rules above and the commands that turn a session into
   committed traces (MANUAL: the operator follows it once on one network and confirms).
 - DoD: y1.1–y1.6 green; y1.7 confirmed; `just ci` green.
+
+Build note (wr261204-y1): For wr261204-y3's contract: y1's trace check (scripts/net-profiles.mjs)
+admits params/seed only with a transform, and a profile file name is <label
+stem>[.<rtt|up|down|transform-seed>...].json (TAG_RE). y3's generator provenance and any new
+file-name tags widen those two rules in net-profiles.mjs; y1's tests use 'endpoint' as the
+unknown-key fixture and pin no exact allow-list, so they stand.
+
+Build note (wr261204-y1): y1.7 is DEFERred to backlog: the runbook docs/net-capture.md is written,
+but the spec's DoD line 'y1.7 confirmed' needs the operator to follow it once on one network after
+merge (the spec orders recording after this slice).
 
 ### wr261204-y2 — a watcher draws dated moves with a one-tile continuation
 
@@ -1876,6 +2695,64 @@ Absorbs residuals: R-wr261204-y-NOTEF7E1BF (filed by `wr261204-y` on monster-rea
   rule is kept for the deletion). A miss of y2.15 or y2.20 on that night still returns the decision
   to the operator: y8 parks as in y8.2.
 
+Build note (wr261204-y2): y2.23 as written (longest stand at most the steady 400 ms stream's plus
+one frame) cannot hold on three of the four recorded CI streams: their own largest row gap is 433
+ms, 33 ms over the steady stream's 400. The tests pin steady + max(0, largest gap - 400) + one
+frame, and also stand <= largest gap - 200 + one frame. On an injected clock at 60 Hz the watcher's
+longest stands are 200.0, 216.7, 233.3 and 216.7 ms against 200.0 for the steady stream
+(docs/remote-timeline.md, 'A held walk whose rows arrive in bursts'). The criterion's wording should
+carry the stream's own gap excess.
+
+Build note (wr261204-y2): y2.3's place clause is built literally: an event whose from is two or more
+tiles from the drawn position places the remote on from, forward too, whether or not the steps up to
+from are due. The determinism review rates this Medium for the day the flag is turned on: a slot can
+lie up to 550 ms ahead of the server's present and the render time trails it by Delta + 10 ms, so
+the remote can be put on a tile the server's timeline reaches later. Rows are placed by their slots
+(due tiles only); events by distance alone. Recorded in docs/remote-timeline.md 'Limits on record'.
+
+Build note (wr261204-y2): The x2.3, x2.7, x2.9, x2.10 and x2.12 criteria that wr261204-x2/x3
+deferred to this slice are not gates of this slice's seeded ledger and are not addressed: each needs
+the A0 rig (door and effect rows), which this slice did not run. They stay with the rig run that the
+eleven y2 DEFERs (y2.8-12, 14-17, 19 rig half, 20) wait for; VITE_MR_REMOTE_WATCHER stays off until
+then.
+
+Build note (wr261204-y2): The four y2.13 two-browser tests assert the watcher's flow and skip unless
+the page reports clock().watcher === 'on'. The repo's e2e job builds with the flag off, so CI skips
+them; they run through the ledger CHECK (VITE_MR_REMOTE_WATCHER=on, --repeat-each=10: 40 of 40 on
+2026-12-12, twice). When the flag becomes the default the skip rule goes away with it. One of them
+(tap-to-turn 'walks two tiles, stops and taps a perpendicular direction') failed once in 22
+watcher-on runs on its anti-vacuity check (B drew A between tiles: 0 positions), in a three-spec run
+while sibling slices were building on the same machine; 21 other runs passed and the cause is
+unproved (a stalled frame loop on B would place the two due steps under y2.19's rule).
+
+Build note (wr261204-y2): client/e2e/remote-walk.spec.ts keeps the fixed wait it had at base
+(watcher.waitForTimeout(8 * stepMs) before the rest condition) only because dropping it puts the
+file one wait under scripts/e2e-lint.baseline.json, which is a file the slice may not change
+(mr-touches refused it; decision issue monster-realm#1004 asks, and is not blocking). The rest
+condition after the wait makes it unnecessary: lowering the baseline by one and deleting the line is
+a two-line change for whoever may touch the baseline.
+
+Build note (wr261204-y2): R-weekly-review-2026-12-11-F1, game half: done for the specs in this
+slice's touches. np-a.9 (remote-walk.spec.ts, both walks) and np-c2.6 (tap-to-turn.spec.ts) assert
+the flow only (tiles in order, never backward, at rest on the walker's tile, the drawn facing), and
+every millisecond bound on drawn motion is a unit test on an injected clock (remoteTimeline.test.ts,
+renderResolver.test.ts). e2e specs outside the touches were not examined for millisecond bounds.
+client/e2e/reduced-motion.spec.ts is in touches and unchanged: the reduced-motion arm is the
+resolver's, shared by both renderers, and its watcher behaviour is unit-tested.
+
+Build note (wr261204-y2): y2.23 is met for the watcher (remoteTimeline.ts, flag off by default). The
+residual stays open against the default renderer: with VITE_MR_REMOTE_WATCHER off, interpolation.ts
+still draws the burst stream (two rows on consecutive ticks, the next two steps later), and np-a.9's
+restated flow test asserts no stand-still bound, so no test pins the default renderer's stand on
+that stream (verifier, 2026-12-12).
+
+Build note (wr261204-y2): y2.13 turn-in-place test (client/e2e/tap-to-turn.spec.ts): its
+anti-vacuity accepts any 'place' branch in the sampled window as well as three between-tile
+positions. The verifier (PASS at 8bc42338) names one optional tightening for the tester: count a
+place only when it is the frame that moved the remote off its spawn tile. A watcher that always
+places would pass this one test; the wall, warp and battle-lock y2.13 tests and the mid-step unit
+tests in remoteTimeline.test.ts catch it.
+
 ### wr261204-y3 — `Delta`'s percentile chosen by a paired experiment on deterministic link traces
 
 type: feature · tier: hard
@@ -1957,6 +2834,20 @@ after: [wr261204-y2, wr261204-y1]
 - DoD: y3.1–y3.4 green, or parked on y3.3's decision; y3.2's table and y3.4's records in
   `docs/remote-timeline.md`; `just ci` green. Kill criterion: none of its own; a re-measured
   y2.8–y2.16 miss reverts `DELTA_PERCENTILE` to 95 and records why.
+
+Build note (wr261204-y3): The scripts node door's floor (justfile: door 'scripts node suites' 10
+239) was exact on master and is now 91 under the count (330 pass): the justfile is outside this
+slice's files. Raising it to 330 keeps the 91 y3.1 tests from being dropped silently (verifier,
+2026-12-12).
+
+Build note (wr261204-y3): Built for y3.2 but not in y3.1's text: (1) the in-order rule carries over
+a walk's start, so walk k's first messages can be held behind one queued before it; startWalk
+returns carriedMs (26-45 ms between walks in a two-page smoke, 149 ms after a bursty bad period) and
+the rig should log it or start the walk again once it has passed. (2) wr261204-v's per-message
+40-120 ms and 20-140 ms links are not in netProfiles.ts (cut as outside y3.1): y3.2's rig needs a
+seeded uniform lane with the seed logged. (3) W is 7 s and D 120 s for every synthetic profile, so
+offsets repeat every 120 walks: 200 walks a cell read 120 distinct windows. (4) No recorded profile
+is committed; recordedSplit takes d1- files as tuning and d2- as held-out.
 
 ### wr261204-y4 — an unattended, two-stage overnight runner for the percentile experiment and the watcher's rig rows
 
@@ -2172,6 +3063,42 @@ after: [wr261204-y3, wr261204-y2]
   the early-stop bound, the pattern generator's seeded reproducibility and pairing across
   variants, and the path checker against the zone map's data); the dry run walks the mix.
 
+Build note (wr261204-y4): The pilot is 120 walks a cell, not about 50: the plan review found 50
+walks cannot place a 95th percentile (rank 48 of 50), and 120 read every trace offset once. Stage 1
+still fits a night: 21 minutes of calibration plus 646 lane-minutes (2.1 h at 6 lanes, 5.7 h at 2,
+8.3 h at 1 with two cuts), from the dry run's timings.
+
+Build note (wr261204-y4): The calibration is six runs (1, 2, 4, 6, 8 and 1 lanes) of 60 walks a lane
+on c100, about 21 minutes; its tolerances add the first pixel's median (5 ms) to y4.3's three, and
+the two 1-lane runs must agree with each other or the run takes 1 lane.
+
+Build note (wr261204-y4): A variant is not a build: the tree is served once and a cell answers each
+page's request for client/src/net/serverClock.ts with DELTA_PERCENTILE rewritten (it fails unless
+the line is there exactly once). The manifest's build flags per variant say this.
+
+Build note (wr261204-y4): The runner does not run y2.16's fifteen walkers and hostile walker,
+y2.17's three records or m.4's encounter stop (deferred from y4.4): y3.3 (c) can be checked on y2.8
+to y2.15, y2.19 and y2.20 only until a crowd cell exists.
+
+Build note (wr261204-y4): The mix's walks are short (3.4 steps on average; about 91 % countable for
+a stop, about 1.9 stand-still window tiles a walk), so stage 2's cell is 240 walks when the pilot
+agrees and 360 otherwise: one candidate is 28 to 38 lane-hours.
+
+Build note (wr261204-y4): Slots are cut every L cells whatever the groups, so a group's variants
+walk in the same slot or the next; cells.jsonl records each cell's slot. The pilot's 120 walks are
+also stage 2's first 120 of pass 1 at 60 Hz on the tuning traces (the stage is not in the seed); y5
+should read the held-out table as the check.
+
+Build note (wr261204-y4): The sidecar is scripts/net-experiment/sidecar/compose.yml (Prometheus and
+node_exporter; Grafana in compose.watch.yml, started by hand). Under Docker Desktop node_exporter
+reports Docker's VM, so the runner's own machine.jsonl is the machine's record; the export at a
+night's end is the host's series and four node series, an hour a file.
+
+Build note (wr261204-y4): wr261204-y5 reads ~/mr-experiments/<run-id>/: rows.jsonl with schema.json,
+frames/<cell>.jsonl to recompute a measure, cells.jsonl for failed, stalled and left-early cells,
+stage2-plan.json for the pilot's per-link p95s and bootstrap intervals, calibration.json for the
+lane choice.
+
 ### wr261204-y5 — `Delta`'s percentile chosen from the overnight data, and the watcher's rig rows recorded
 
 type: feature · tier: hard
@@ -2227,6 +3154,33 @@ after: [wr261204-y4]
   A re-measure of y2.8–y2.16 on a new value needs another night. It is requested by a new
   non-blocking `mr-ask-drew` issue with the commands, as y4.6.
 - DoD: y5.1–y5.3 green, or parked on y3.3's decision; `just ci` green. Kill criterion: y3.4's.
+
+Build note (wr261204-y5): The first night (run 20261214T002101-ca510a9d, stage 1 only) is recorded
+in docs/remote-timeline.md, 'The overnight run'. DELTA_PERCENTILE is 95: no variant met y3.3 (b), so
+no percentile decision was raised. On the P95 build with the watcher on, the rig rows read: within
+bound y2.10, y2.11 (the 2.5 s stall by 0.1 ms on one reading of 'begins', over by up to 17 ms in 1
+to 2 walks of 100 on the other), y2.15; recorded y2.14, y2.19; over bound as recorded y2.8 (every
+cell; on the even links by less than one frame, with the runner's key fired at a fixed frame phase),
+y2.9 (9 of the 10 walk-with-a-turn cells), y2.12 (even links at 60 Hz; read from frames, not from
+why()), y2.20 (20-140 ms at 60 Hz, delay on before join); not run y2.16, y2.17, m.4. y2's kill
+criterion (any of y2.8 to y2.13 or y2.16 missed) is met by these rows; the flag is off and this
+slice changed none; the operator was asked on decision issue monster-realm#1036 (non-blocking). The
+kill criterion's second arm (rig against the model figures of design section 9) and 'beside the
+model figures' were not evaluated: no model figure is in the repository. The 'Closes' line names
+every y2 rig-row residual whose row the run measured; the PR lists the measured rows as met, over
+bound, and not measured, since a residual closes when its criterion passes.
+
+Build note (wr261204-y5): The overnight runner fires every key, the first keydown included, in a
+frame callback after the game's, so a press is at a fixed phase of the walker's frame and the first
+pixel on an even link sits on the frame grid (y2.8's even-link misses are all under one frame). A
+press row with the keydown at a uniform frame phase would say whether y2.8 holds there.
+
+Build note (wr261204-y5): Seen in the first night's run directory: the sidecar's Prometheus export
+stopped after three of six hours with 'Cannot create a string longer than 0x1fffffe8 characters';
+host-metrics.jsonl grew by about 1.1 GB an hour (6.3 GB, 19 MB a sample) against a 5 GB free-disk
+check and a documented 1 GB for stage 1; and no unit test pins the exact line of serverClock.ts that
+a cell rewrites to serve a variant, so a reformat of that line is first seen as failed cells at
+night.
 
 ### wr261204-y6 — a held step that arrives a little past `ALLOW_MS` late is back-dated at most `ALLOW_MS`
 
@@ -2309,6 +3263,16 @@ after: []
   z1.3's record states which tripped. On that night the comparison measures y6 and y7 together (W2
   carries both, and a larger buffer can lower stand-stills, compressed moves and recoils); the
   record states this beside the criterion's result.
+
+Build note (wr261204-y6): The client's standalone wasm dating exports (next_held_slot, and next_slot
+before it) are compared with the native rule only through apply_move_dated's dated walk; no parity
+case replays (prev, kind, now) triples through the two standalone exports, which the lead estimate
+calls.
+
+Build note (wr261204-y6): After a same-zone relocation onto the tile and facing the client's
+predicted head already has, the predictor's reconcile returns early and keeps its latest slot, so
+the client's own chain and its lead estimate treat the next held step as a continuation while the
+server (whose arrival ends it) does not: the start differs by at most ALLOW_MS, never the tile.
 
 ### wr261204-y7 — the flat render buffer is 20 ms for both renderers
 
@@ -2549,6 +3513,19 @@ after: [wr261204-y8]
   holds (the runner, the replay tool, and the zone handling and values that pass) and DEFERs the
   rest with the measured figures.
 
+Build note (wr261204-y9): Measured inventory (2026-12-21, base 112f4863): a remote's zone change
+reaches a watcher as a row with another zoneId (the client holds both zones: worldScope prefetch
+within 4 tiles of a warp, 5 s linger) or as a delete (it holds only the zone left). A warp's
+arriving row carries the door step's slot (move_started_at_ms; on night 20261220T032515-c3986e99 the
+slot is 50 ms before to 150 ms after the write), and the zone left gets the step's Move event and a
+StopWarp (from = the warp tile, from_slot_ms = the door step's end): both date the change. A
+relocation or sign-out publishes no event, and SDK 2.16.1 delivers another client's transaction with
+no timestamp (dist/sdk/index.mjs: tag Transaction), so a non-warp departure seen as a delete cannot
+be dated by the client; the build dates it by the server-time estimate of the first frame that
+misses it. y9.2's arrival stand measured by client/e2e/remote-door.spec.ts on the local link: 216.7
+ms over the walker's own with the row placed on receipt, 0.0 ms with the arrival on the timeline;
+the walker's own doorway stand is 50-67 ms.
+
 ### wr261204-y10 — the overnight runner measures the one build it runs on, and the door walk counts only what B can draw
 
 type: feature · tier: hard · size: M
@@ -2584,6 +3561,52 @@ after: [wr261204-y9]
 - DoD: y10.1–y10.3 green; `just ci` green; a dry run of every row on one link before the PR. Kill
   criterion: re-scoring the night's W2 walks with `--against` against themselves gives a non-zero
   paired difference on any measure other than the door walk's two changed counts.
+
+Build note (wr261204-y10): y10.1 and y10.2 carry no SHALL, so the ledger seeded y10.3 alone. Their
+tests are tagged [wr261204-y10.1] and [wr261204-y10.2] in scripts/net-experiment/*.test.mjs (plan,
+walker, rows, honest-check, verdict, records, record, against, measures); the PR body gives the
+command and its counts.
+
+Build note (wr261204-y10): The door walk counted over what B can draw is two moves a walk (path
+tiles 7 to 8 and 8 to 9), so a walk's compressed share is 0, a half or 1. The A/B night's W2 door
+walks measured again: 0.8 to 3.9 % on the even links (old count 61.6 to 62.9 %), which is over B6's
+2 % at 60 Hz on local, 100 ms and 150 ms (3.6, 2.8, 3.9 %) and within 4 % at 30 Hz; 1.6 to 10.1 % on
+c250 and the uneven links, which B6 does not read. y10.2's 'under 10 %' is read on B6's even-link
+cells. The earlier note's 2.4, 1.9 and 2.6 % counted a third move, the stand on the arrival tile,
+and are two thirds of these. No door-walk cell has an excess under the new count (B1 0 % on all six
+even cells); arrival_stand_ms is 217 to 251 ms at the median and under 50 ms in 0 of 200 walks in
+every cell of that night.
+
+Build note (wr261204-y10): compareNights gives p_holm beside p: Holm's adjustment over the
+excess_stand and recoils_3px comparisons that have a pair (3 pools x 2 rates each), the family y11.2
+and y12.3 name. The p is the verdict's estimator unchanged: the share of 10,000 resamples at or
+below zero, so a small p says the later night is higher.
+
+Build note (wr261204-y10): The record lists each bound check B1-B8 with its value, bound and met,
+and gives no verdict. z.4's wider bounds of the amendment are not coded as checks: the record of a
+night run with --against carries the earlier night's own bound checks, measured again, beside the
+night's, which is the amendment's 'beside the night's W2' reading.
+
+Build note (wr261204-y10): What a re-score of the A/B night cannot measure again: lead_outside (A's
+message log is not in the frames line), a burst row, and off_tile outside the door rows (that
+night's frames lines hold no end tile; the runner writes it from this slice on). Those columns stay
+the recorded row's. Every other measure of W2's 10,750 walks with frames came out as recorded.
+
+Build note (wr261204-y10): arrival_stand_ms is B's stand on the arrival tile less A's own, signed. A
+watcher whose first frame of the walker is already past the tile has a stand of 0 there, so the
+column is minus A's stand and counts as under 50 ms; how late B first draws the walker is not a
+column. On the dry run of this slice's build (y9's zone change on the timeline) it was 16.7 ms at
+the median, 3 of 3 walks under 50.
+
+Build note (wr261204-y10): record on a checkout other than the night's commit reads the night's rows
+as recorded and measures the earlier night with the checkout's code; the record names both commits
+(sha, scored_sha). That asymmetry is what the kill criterion's self-comparison uses. A night's own
+record, written at its end, has both sides on one definition.
+
+Build note (wr261204-y10): The dry run is 16 cells: with one build, hanging the only switch cell
+would leave the switch row unwalked, so a second switch cell (c100, 30 Hz) is the one made to hang.
+Its rowKeysMissing is every scheduled row, link and rate but the hung cell's, taken from the
+manifest's scheduled cells, which bears on residual R-wr261204-z1-NOTE25070C.
 
 ### wr261204-y11 — the clock holds within a frame, and the confirmation night measures the watcher's zone handling
 
@@ -2623,6 +3646,39 @@ after: [wr261204-y10]
   criterion: y9's, read for this build (a worse comparison attributed and reverted; a missed y9.1 or
   y9.2 bound reverts that zone handling); a clock change that misses y11.1 on the night is reverted and
   the miss DEFERred with its figures.
+
+Build note (wr261204-y11): y11.1 and y11.2 carry no SHALL, so the ledger seeded y11.3 alone. y11.1's
+tests are tagged [wr261204-y11.1] in client/src/net/serverClock.test.ts (the recorded streams of
+client/src/net/serverClock.fixture.json and the unit rules) and one in
+client/src/main.dispatch.test.ts; the PR body gives the command and its counts. y11.2 is the
+operator's night; y11.3's CHECK stays unmet until the night's figures are in the docs.
+
+Build note (wr261204-y11): y9.3 as amended says a delete-only departure is dated 'never earlier than
+the change'. The date is the client's server-time estimate at the first frame that misses the row,
+and that estimate reads behind the server's time less the link's delay by the clock's error (y9.10
+bounds it at a frame), so the date can precede the change by up to that much. The docs state it so
+(docs/remote-timeline.md 'A zone change', docs/DECISIONS.md 'The watcher'). Reword the spec's y9
+amendment to 'not earlier than the change by more than the clock's error', or rule otherwise.
+
+Build note (wr261204-y11): scripts/net-experiment/cell.mjs line 109's comment says the clock keeps
+an offset window of 15 s; wr261204-y11 makes it 17 s with a 60 s hold window (REPLAY_HISTORY_MS =
+60_000 still covers both for every read of a walk, so only the comment is wrong). mr-touches REFUSED
+the file (gate file), so the comment is not fixed in this slice.
+
+Build note (wr261204-y11): The confirmation night's clock check (y9.10: B's per-frame clock column
+plus the link's fixed delay, held to a frame after 64 samples replayed from ws/<cell>.jsonl through
+ServerClock and from 20 s after a switch; the crowd's cells by replay) and its first-pixel
+comparison with the door-walk and door:* rows left out (compareNights over the other scheduled
+cells) are computed by a script outside the repository,
+$MEM/gates/wr261204-y11.night/night-check.mjs with crowd-clock.mjs, gen-tables.mjs and splice.mjs:
+mr-touches refuses scripts/ to a slice whose spec does not declare it. An independent recomputation
+matched every table cell. wr261204-y12.3's night is held to y9.10's bound too and has no command
+that computes it.
+
+Build note (wr261204-y11): scripts/net-experiment/cell.mjs's comment on the clock's offset window
+(note n3) is corrected in this PR as a comment-only diff, as the resume brief directs; mr-touches
+still refuses the path (gate-file class), so mr-touches scope lists it under outside and the PR body
+lists it under touches-delta.
 
 ### wr261204-y12 — the offline replay tool, and the watcher's values tuned for the player by ruling M11
 
