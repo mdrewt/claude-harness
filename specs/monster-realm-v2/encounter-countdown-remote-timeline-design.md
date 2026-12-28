@@ -6,9 +6,9 @@ partially deterministic (only looking random), could client-side predictions als
 wild battle would stop a character from moving?"). Code base: monster-realm `master` @ `cad99234`
 (every `path:line` below is at that SHA; a builder re-measures at its own base, per
 `standards/spec-driven.md`'s measured-inventory rule, and folds drift in as `plan-delta:`).
-Slices: `M-weekly-review-2026-12-04.spec.md`, `wr261204-f` (design + measurement) and
-`wr261204-g` … `wr261204-q` (build). This file is the design those slices cite; it is deleted with
-the milestone spec once each decision lives in the project's `docs/DECISIONS.md`.
+Slices: `wr261204-f` (design + measurement) and `wr261204-g` … `wr261204-q` (build), all built but
+`-n` and `-q` (PLAN §Built; their spec is in git history at `e47f9f5`). This file is the design
+those slices cite.
 
 Provenance of the reasoning (all three are advisory inputs the operator ruled on, not authority):
 - Edge-case debate (8 agents: 4 lens finders, 3 advocates, 1 judge; 93 edge cases):
@@ -465,7 +465,7 @@ is "cost 0" while active, so the owed rule keeps its value.
 - `movementGate` is not re-synced inside reconcile; the divergence re-issue could fire in the batch
   that carries new battle rows. Nothing is sent past a predicted stop, so low risk; add a test.
 
-## 13. Build order (slices in `M-weekly-review-2026-12-04.spec.md`)
+## 13. Build order (built, but for `-n` and `-q`; `wr261204-*`)
 
 `wr261204-f` design + measurement (A0, fork (a), the intent-event gates, the confirmed-reads gain).
 Independent of it, in parallel: `-g` the two bug fixes and `-h` the content-version check. Then,
