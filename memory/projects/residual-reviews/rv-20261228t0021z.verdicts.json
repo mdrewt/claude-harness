@@ -1,0 +1,78 @@
+{
+  "reviewed_at": "2026-12-28T00:29:58Z",
+  "verdicts": {
+    "R-ci-fix-20261002T0501Z-E2EARTIFACTS": "STILL-REAL",
+    "R-ts-4-STALECOMMENTS": "STILL-REAL",
+    "R-acs-1-DOCS-NAME-PACKAGE": "STILL-REAL",
+    "R-lpw-19-CHANGEDHANDS": "STILL-REAL",
+    "R-gp-2-NOTE025DE2": "STILL-REAL",
+    "R-lpw-43-NOTE741038": "STILL-REAL",
+    "R-lpw-37-NOTEA129E8": "STILL-REAL",
+    "R-st-26-NOTE55ECFA": "STILL-REAL",
+    "R-st-37-NOTE12B9E1": "STILL-REAL",
+    "R-st-37-NOTEA7A2CB": "STILL-REAL",
+    "R-wr261204-y1-wr261204-y1.7": "STILL-REAL",
+    "R-wr261211-b-NOTE8D14E1": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.12": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.17": "STILL-REAL",
+    "R-wr261204-y2-wr261204-y2.8": "STILL-REAL",
+    "R-wr261204-l-NOTE19F7F0": "STILL-REAL",
+    "R-wr261204-l-NOTE778FF8": "STILL-REAL",
+    "R-weekly-review-2026-12-12-VERIFIER-E2E-ISO": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.4": "STILL-REAL",
+    "R-wr261204-m-wr261204-m.6": "STILL-REAL",
+    "R-wr261204-y9-wr261204-y9.6": "STILL-REAL",
+    "R-wr261204-y9-wr261204-y9.7": "STILL-REAL",
+    "R-wr261204-y11-NOTE8D392C": "STILL-REAL",
+    "R-lpw-10-NOTE77D85F": "STILL-REAL",
+    "R-lpw-10-NOTE461569": "FIXED",
+    "R-lpw-44-NOTE44E908": "STILL-REAL",
+    "R-wr261204-y12-wr261204-y12.1": "STILL-REAL",
+    "R-wr261204-y12-wr261204-y12.2": "STILL-REAL",
+    "R-wr261204-y12-ci-flake": "STILL-REAL",
+    "R-wr261204-y13-NOTE88053A": "FIXED",
+    "R-wr261204-y13-NOTE92B3AF": "STILL-REAL",
+    "R-lpw-11-NOTE0A4122": "STILL-REAL",
+    "R-lpw-11-NOTE93A3B7": "STILL-REAL",
+    "R-lpw-11-NOTEEE77E1": "STILL-REAL",
+    "R-lpw-45-NOTE2007BE": "STILL-REAL",
+    "R-lpw-45-NOTE51B15E": "STILL-REAL",
+    "R-lpw-45-NOTE53DD97": "STILL-REAL",
+    "R-lpw-45-NOTE6C79E8": "STILL-REAL",
+    "R-lpw-45-NOTEEB75C5": "STILL-REAL",
+    "R-wr261204-y14-NOTE5B61B8": "STILL-REAL",
+    "R-sws-5-NOTE24831A": "STILL-REAL",
+    "R-sws-2-NOTE2D5768": "STILL-REAL",
+    "R-st-60-NOTEDE2D85": "STILL-REAL",
+    "R-wr261225-b-NPA9SETUPS": "STILL-REAL",
+    "R-ci-fix-20261226T2204-NPA9FIRSTSTEP": "STILL-REAL",
+    "R-np-c1-CODED-INPUT-KIND-REJECT": "STILL-REAL",
+    "R-np-c2-press-model-wording": "OBSOLETE",
+    "R-ci-fix-20261227T1016-Y213FRAMES": "STILL-REAL"
+  },
+  "clusters": [
+    {
+      "id": 1,
+      "title": "a page in the Electron app reaches nothing over WebRTC, and the app asks the rules crate",
+      "rows": [
+        "R-lpw-11-NOTEEE77E1",
+        "R-lpw-45-NOTEEB75C5"
+      ],
+      "severity": "MED",
+      "proposed_slice_tier": "hard",
+      "rationale": "WebRTC is the one way measured in this review for a script in the game page to reach a foreign server; its fix is a response header, and Electron builds its headers in a second copy of the crate's rule."
+    },
+    {
+      "id": 2,
+      "title": "the ticket race test passes when the disk syncs slowly",
+      "rows": [
+        "R-sws-5-NOTE24831A",
+        "R-sws-2-NOTE2D5768",
+        "R-st-60-NOTEDE2D85"
+      ],
+      "severity": "LOW",
+      "proposed_slice_tier": "routine",
+      "rationale": "One test, three sightings, cause reproduced: 200 commits outlast the 5 s lock wait when a sync takes 10 ms, and the red stops the merge gate."
+    }
+  ]
+}
