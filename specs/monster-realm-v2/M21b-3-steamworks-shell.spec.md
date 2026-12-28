@@ -115,12 +115,13 @@ Shared by the slices that name them. Each follows an existing pattern.
   the reasons the pad may be elsewhere, each a `() => boolean`, it answers whether any holds now
   and whether that has just begun. The game and the launcher each make their own. Both hold two
   reasons: a window without the focus (the game in the desktop shell only) and the open overlay
-  (`overlayReason`, `client/src/platform/overlay.ts`, sws-6, monster-realm#1142). sws-7 and sws-8
-  each add one.
+  (`overlayReason`, `client/src/platform/overlay.ts`, sws-6, monster-realm#1142). sws-7 (monster-realm#1153, merged)
+  added the game's pending keyboard request; sws-8 adds the launcher's.
 - **The overlay's state** is built (sws-6). Each preload keeps it (`watchOverlay`): the window's
   arguments, then the main process's messages. A key press that is no repeat, or a pointer press,
   that reaches the page while it reads open makes it closed until the page is next told open; the
-  slices below call this the press rule.
+  slices below call this the press rule. While a keyboard request of the window is pending a key press does
+  not count, so what Steam's keyboard types leaves the pause standing; a pointer press still ends it (sws-7).
 - **What a window does with it.** Every frame it asks the gate before anything else reads the pad.
   When the pause begins it lets go of everything held (`releaseOnFocusLoss` in the game). While it
   lasts it reads the pad and calls `releaseAll()`, so a button held as it ends acts only once
@@ -143,11 +144,11 @@ Shared by the slices that name them. Each follows an existing pattern.
 | Verb | Shape | Browser default | Slice |
 | --- | --- | --- | --- |
 | `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 (built) |
-| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7, the launcher's half sws-8 |
+| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 |
 
-- **The page's own keyboard** (sws-7; sws-8 mounts it in the launcher): one module that both bundles
+- **The page's own keyboard** (sws-10; sws-8 mounts it in the launcher): one module that both bundles
   import, with no import of a shell, a store or the catalog. The caller hands it the words it shows.
-  sws-7's section holds its behaviour.
+  sws-10's section holds its behaviour.
 
 ## What each check can prove
 
@@ -156,7 +157,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 | Unit tests | The launcher's key mapping, the gate, the shell's argument checks, and the rule that only the window in front acts: Playwright emulates focus in every page, so no hosted e2e can show a window without it (on the Windows host the answer was read as each window's own, over two starts of the app: `docs/local-play.md` §2, "The overlay opening in the app") |
 | The browser e2e, on Linux with a mocked `navigator.getGamepads` | The page's own keyboard typing a name that is saved |
 | The hosted e2e, on Linux with the Steam fake (`desktop/e2e/steamFake.cjs`) and a mocked `navigator.getGamepads` | The launcher and the game on the pad alone; the overlay's state reaching the page and stopping the player; the keyboard being asked for with the right field; typed text being saved |
-| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2 and sws-6 (built), and sws-7.7 |
+| The operator's Windows host only | That Steam posts the overlay's state in the app; that its keyboard draws and types into the page; what a real pad looks like to the page. These are sws-1, sws-2 and sws-6 (built), and sws-11 |
 
 **The host.** A slice that needs the operator's Windows host has lpw-10's allowance
 (M-local-play): the run drives it from WSL through interop, builds in a scratch directory under
@@ -178,7 +179,7 @@ no other milestone waits on it but the closed beta.
 | Answering the shell's native windows with a pad: the box that asks before a world is deleted, the save dialog, and the box that says why a world closed or did not open | Follow-up row `R-m21b3-spec-NOTEB02A8E` | They are the operating system's windows, and moving them into the pages is work of its own. sws-5.3 keeps the pad from opening the first |
 | The pad's keycaps staying up while Steam's keyboard types | None, by design | Its key presses look like any keyboard's, so the hint bar shows key names until the next pad press puts it right |
 | Glyphs per pad vendor | `R-close-M-gamepad-PADGLYPHS` (open) | Presentation only; Steam's emulated pad is an Xbox pad, whose glyphs are the ones shown |
-| Prediction, a language's own layout and an input method (Japanese, Chinese, Korean) on the page's own keyboard | None, by design | It types the characters sws-7.9 names. Steam's keyboard has the rest where it is offered |
+| Prediction, a language's own layout and an input method (Japanese, Chinese, Korean) on the page's own keyboard | None, by design | It types the characters sws-10.2 names. Steam's keyboard has the rest where it is offered |
 | Lobbies, P2P, achievements | M-steam-features | PLAN §9 |
 
 ## Post-integration verification
@@ -209,11 +210,11 @@ for each live criterion.
   layout the player must choose, and no Linux desktop was found to offer one a pad can work.
 - **A pad left dead.** Two pauses end only when Steam says so. The overlay's also ends on any key or
   pointer press, which the page does not get while the overlay is open (the press rule); a closing the page never hears leaves a player who has only a pad paused until such a press. The keyboard's
-  also ends when the field loses the focus (sws-7.3). Steam's answer to a shown keyboard cannot be
-  counted on (sws-1), so sws-7's pending request ends on the overlay's `closed` and on a bound too.
+  also ends when the field loses the focus (sws-7, built). Steam's answer to a shown keyboard cannot be
+  counted on (sws-1), so sws-7's pending request ends on the overlay's `closed` and on a bound of 120 s too.
 - **The published binding can take the app down** ("What exists", the last two rows). sws-9
   (built) replaced it on Linux x64 and Windows x64 with a build without the two faults; macOS keeps
-  it. sws-7.4 never asks twice. The build's keyboard fix has been read and never run. With the
+  it. sws-7's handler never asks twice. The build's keyboard fix has been read and never run. With the
   patched build the app outlived an orderly shutdown of Steam on Windows (sws-6: the game's window
   closed, the launcher came back, and it ran on through Steam's next sign-in). That build named no
   account service, so it made no second start of Steam; that path is proved only by unit tests and
@@ -252,94 +253,20 @@ for each live criterion.
 
 ## Slices
 
-### sws-7 — a pad types in any text field of the game, on Steam's keyboard or the page's own
+### sws-10 — the page's own keyboard: a pad types in any text field of the game where Steam draws none
 
-type: feature · tier: hard · size: L
-touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, client/src/platform/shellHost.ts, client/src/platform/shellHost.test.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, client/src/input/router.ts, client/src/input/router.test.ts, client/src/styles.css, client/index.html, client/src/ui/i18n/messageIds.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/e2e/pad-typing.spec.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/ui/boxView.ts, client/src/ui/boxView.test.ts, client/src/ui/profileView.ts, client/src/ui/profileView.test.ts, client/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/steamRig.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, desktop/e2e/steam.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [sws-9, sws-5, sws-6, rb-176, sws-2]
+type: feature · tier: hard · size: M
+touches: client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.input.test.ts, client/src/main.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/styles.css, client/index.html, client/src/ui/i18n/messageIds.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/e2e/pad-typing.spec.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/gamePreload.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [sws-7]
+closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-sws-7-sws-7.2
 
-- **Measured by the operator's pad run** (2026-12-27, monster-realm#1131; runs `op-20261227T1657-pad`
-  and `-decline` in `C:\dev\mr-sws1\out`; recorded in `docs/local-play.md` §2, "The operator's pad run"), started
-  outside Steam with Steam in Big Picture mode:
-  - What the keyboard types reaches the page as trusted key events. A letter: `keydown`, `keypress`,
-    `keyup`, `code` `KeyQ`. An accented letter: `keydown` and `keypress` with the letter as `key`, an
-    empty `code`, `keyCode` 231 at the `keydown`, 233 at the `keypress`, and no `keyup`. Backspace
-    and Enter: with the `key` and `code` of a keyboard's, Backspace with no `keypress`.
-  - Enter closes the keyboard by itself, and so does the player's own dismissal: each time the
-    dismissal callback and the overlay's `closed` came within 40 ms of each other, in either order. So
-    the app need not close the keyboard, the binding's patch gains no call, and sws-1's decision stands.
-  - **Not measured: text in a field.** The probe had no world to connect to and Profile never opened:
-    no field had the focus (the events' target was the canvas), the rectangle sent was all zeros, and
-    the field's value stayed empty. That is no sign that the keyboard fails to type into a field.
-    sws-7.7 is the check. If it shows that a focused field gets no text, the page's own keyboard
-    serves every start and the request to Steam is taken out.
-  - **Not established: a dismissal after a declined call.** The app outlived that run, but no overlay
-    callback was logged in it, so nothing shows that a keyboard was opened and closed. sws-9's build
-    removes the fault read in the source.
-- sws-7.7 needs a hand on a pad. The run proves what it can without one, leaves one script on the host
-  that opens a connected world and asks for the keyboard only once the field has the focus, and asks the
-  operator for that sitting. A synthesized key does not meet the criterion.
-- Measured by sws-1, and binding on the contract:
-  - Started outside Steam the keyboard shows only in Big Picture mode, and no call tried tells the app
-    beforehand: on a desktop `unavailable` is the usual answer. So the page always asks Steam first and
-    opens its own keyboard on that answer.
-  - The overlay's callback says open 4 to 79 ms after each show and closed after each dismissal, so
-    sws-6's pause covers the keyboard. The press rule must therefore not apply while a request is pending: the
-    first typed key would lift the pause.
-  - The binding's promise is no usable end. The pending request ends on the promise, on the overlay's
-    `closed`, or on a bound of its own, whichever is first. A second call rejects the first promise
-    while the keyboard stays up, so a rejected promise does not end it: only `closed` or the bound does.
-  - A mouse click on the keyboard's keys goes to the page and takes the focus from the field, and a
-    touch goes to the page and leaves it; the keyboard stays up either way. sws-7.3's loss of focus can
-    so happen with the keyboard still drawn: the page gets its pad back, and the shell goes on
-    answering `busy` until its own pending request ends.
-  - The numbers are CSS pixels times `devicePixelRatio`, rounded, from the top of the window's drawn
-    area. Only the vertical pair was seen to matter. Windows' own scaling at 150% is not measured.
-  - Steam counts the first 526 rows of the window's drawn area as the top keyboard's and the last 526
-    as the bottom one's. The keyboard changes place only when the field is covered where it stands and
-    clear at the other place. In a window up to 1,051 rows high, a field in the band both cover stays
-    covered.
-- **Steam's desktop keyboard, measured 2026-12-27 on the operator's host** (Steam in desktop mode; the
-  probe and its logs are in `C:\dev\mr-bpm1`; no pad was used):
-  - `steam://open/keyboard?XPosition=&YPosition=&Width=&Height=&Mode=0` draws Steam's keyboard in a
-    window of its own only while no process of the game has started Steam. It takes the foreground for
-    a window of Steam's, and h, i, Backspace and Enter clicked on it did not reach the page, also
-    after Electron's `focus()` had answered that the window was focused.
-  - Once the process has called `init`, the same address draws nothing and the game's window still
-    loses the focus. So it was outside the library, and in one library start with the overlay loaded.
-  - `showFloatingGamepadTextInput` answered `false` in a start outside the library. In a library start
-    with the overlay loaded, in desktop mode, it has not been called.
-- **The attempt at Steam's keyboard outside Big Picture (sws-7.12)** is bounded: one sitting on the host,
-  desktop mode, a start from the Steam library with the overlay loaded, and three routes, each asked
-  once with a field focused: the floating call; `showGamepadTextInput`, whose text comes back through
-  the binding; and the address above followed by bringing the game's window to the front, read from
-  `GetForegroundWindow` and not from Electron. The run writes nothing into Steam's directories or
-  settings; the library entry it needs is the operator's `mr-sws2-probe`, or a step in the operator's
-  script. A route works when typed text lands in the field, the game has the foreground at the end, and
-  closing is told to the app. The first that works is built into the handler ahead of `unavailable`; if
-  none does, nothing is built and the record says so. No route may take the focus from a player for
-  whom it then draws nothing.
-- The Steam fake gains `utils.showFloatingGamepadTextInput(mode, x, y, width, height)`. It answers
-  `false` at once unless the control file says a keyboard is available; else it reports the overlay
-  open, lets the test type, and settles `true` with the overlay closed when the control file closes it.
-- Contract: the handler in `steamKeyboard.ts` is told `trusted` first, as every built handler is, and
-  never asks `senderIs` itself; its `ipcMain.handle` line in `desktop/electron/src/main.ts` asks
-  `fromGame`, on a channel only the game page uses, and stands directly under the handler's
-  construction (in `gameBridge` once that function exists). That is the decision "`main` of the
-  Electron shell is an outline of named parts; a page's verbs are built and registered in that page's
-  part". The wrong-frame half of sws-7.4 is shown by the handler's unit test with `trusted` false and
-  by `senderIs`'s own tests; the line that joins them is checked by reading.
-- The handler checks the four numbers, converts
-  them to the pixels above, and calls the floating keyboard in single-line mode.
-  `padTyping.ts` exports `askForKeyboard(field)`, which asks only while a pad press is being routed;
-  `shell/input.ts` knows that, and `lastSource` does not, because a pointer press leaves it alone.
-  Its pending request is one more reason of the game's gate.
-- **One rule for every field.** `shell/input.ts` calls it for a press of A that finds an editable text
-  field focused, whichever view owns the field: an `input` of a type that takes typed text
-  (`router.ts`'s `TEXT_INPUT_TYPES`, the one list), or a `textarea`, neither read-only nor disabled.
-  That press goes nowhere else. A view adds no code for its fields. The one other caller is a row whose
-  A opens a field: `BoxView` asks as the nickname row opens, through an optional callback that
-  `client/src/main.ts` passes.
+- **What sws-7 left** (monster-realm#1153): a pad's A on a focused editable text field asks the shell and
+  goes nowhere else. Where the shell answers `unavailable` or `busy`, and in a browser, nothing opens.
+  Before sws-7 that press reached the screen (in the nickname row it was the commit). In a browser
+  `padTyping.ts` asks nothing at all: its `AskShell` answers `undefined` where the bridge has no verb.
+  This slice must open the page's keyboard on that branch too.
+- **What to build on:** `padTyping.ts` holds the one pending request; `shell/input.ts` finds the field
+  (`askForField`, with `router.ts`'s `isEditableTextField`) and ends a poll that leaves a request pending.
 - **The page's own keyboard**, `client/src/ui/padKeyboard.ts`. It opens when the shell answers
   `unavailable`, if the field still has the focus. The focus stays in the field throughout, no key of
   the keyboard can take it, and a real keyboard goes on typing.
@@ -356,58 +283,40 @@ after: [sws-9, sws-5, sws-6, rb-176, sws-2]
   - It closes, keeping the text, when the field loses the focus while its window keeps it, is hidden,
     disabled or removed, or its frame closes. While the overlay is open or the window is not in front,
     the gate holds the pad and the keyboard stays.
-- The handler answers `busy`, and never `unavailable`, where an earlier request is pending or Steam's
-  keyboard was reported open: the page would otherwise draw its own over Steam's.
-- `showKeyboard` is a top-level member of the game page's bridge: add it to the key lists that
-  `desktop/e2e/shell.spec.ts` and `desktop/e2e/steam.spec.ts` assert.
-- What Steam's keyboard types reaches the field as ordinary key presses, so Enter commits as it does now.
-- In `client/src/shell/input.ts` the gate's question is the first line of `pollPad`. Suites that
-  reach it: `client/src/shell/input.test.ts`, `client/src/shell/inputState.test.ts`,
-  `client/src/main.input.test.ts`, `client/src/main.remap.test.ts`,
-  `client/src/main.hintBar.test.ts`, `client/src/main.dispatch.test.ts`, and the e2e specs
-  `pad-controls`, `pad-menu-flow` and `pad-battle`.
-- Four of that file's lines have no test that fails without them (sws-4's note): the `capturing`
+- `busy` opens nothing: Steam's keyboard may still be drawn.
+- **The bound** (`KEYBOARD_BOUND_MS`, 120 s): when it ends a request while Steam's keyboard is still drawn,
+  the next key typed there ends the overlay's pause, and presses meant for that keyboard act in the page
+  too. The press rule must stay suspended for keys until the overlay is reported closed.
+- **Not in this slice:** `R-sws-7-sws-7.4` (LOW). If Steam never reports a closing, the handler answers
+  `busy` until the next report, and a pad then gets neither keyboard. Nothing seen so far shows such a
+  closing for the overlay's callback.
+- Four lines of `client/src/shell/input.ts` have no test that fails without them (sws-4's note): the `capturing`
   argument of `pressEdges`, the release in the `finally` after a capture began, the `syncStack`
   after the accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is
   checked by a test the slice adds, or by reading.
-- For the live run (sws-7.7), start from sws-6's probe in `C:\dev\mr-sws6` (its README; the source is
-  the harness's `memory/projects/gates/sws-6.probe`). Its key helper, `tools\win\helper.ps1`, sends
-  arrow keys with the extended-key flag; sws-1's does not, and the game binds nothing to what the page
-  then reads. The app hosts a world there with `spacetimedb-standalone.exe` 2.16.1 put in
-  `desktop/electron/dist/host/`, not the 2.6.0 the host has installed.
 
-- **sws-7.1:** WHEN the player presses A with the pad while an editable text field of the game has the focus, or opens the nickname row with it, THE SYSTEM SHALL ask for a keyboard for that field with its rectangle, and WHEN a key or the pointer pressed the field or opened the row, or a screen put the focus on a field as it opened, SHALL not ask.
-- **sws-7.2:** WHILE a request to the shell is pending, THE SYSTEM SHALL act on no pad press in the page.
-- **sws-7.3:** WHEN the shell answers, or the field loses the focus while its window keeps it, THE SYSTEM SHALL give the pad back to the page.
-- **sws-7.4:** WHEN a page asks with anything but four finite numbers from 0 to 100000, or from a frame that is not its window's main frame, THE SYSTEM SHALL answer `unavailable`, and WHEN it asks while an earlier request is pending in the shell, its promise rejected or not, SHALL answer `busy`, in each case without calling Steam.
-- **sws-7.5:** IF Steam is not running, declines or throws, or the page runs in a browser, THEN THE SYSTEM SHALL open the page's own keyboard for the field, with the field's text as it was.
-- **sws-7.6:** WHEN the Electron e2e, with a mocked pad and the Steam fake typing, opens Profile, presses A on Name and types a name and Enter, THE SYSTEM SHALL save that name on the server, and the same run SHALL save a monster's nickname.
-- **sws-7.7:** WHEN the app runs on the operator's Windows host as app 480 with Steam in Big Picture mode, THE SYSTEM SHALL show Steam's keyboard clear of a field that lies outside one of its two zones, put what it types into the field, correct it with Backspace and save it with Enter, for the name and the nickname, recorded in `docs/local-play.md` §2.
-- **sws-7.8:** WHEN a test adds to an open screen an `input` of each type that takes text and a `textarea`, with no code of that screen's naming them, THE SYSTEM SHALL ask for a keyboard for each on A, and SHALL ask for none for a read-only or disabled one, a checkbox, a range or a button.
-- **sws-7.9:** WHEN the player works the page's own keyboard with the pad, THE SYSTEM SHALL type at the caret every printable ASCII character and every accented letter of French in both cases, delete, move the caret, and exceed no `maxLength`.
-- **sws-7.10:** WHEN the player presses Start or the Done key, THE SYSTEM SHALL close the page's own keyboard and commit the field as Enter does, and WHEN the player presses B, or the field loses the focus while its window keeps it, is hidden or is removed, SHALL close it and keep the text, with no press acting in the screen beneath.
-- **sws-7.11:** WHEN the browser e2e, with a mocked pad, no shell and no key pressed, opens Profile and types a name on the page's own keyboard, THE SYSTEM SHALL save that name on the server, with the field uncovered at 1280 by 720 and at 1280 by 800.
-- **sws-7.12:** WHEN the app runs on the operator's Windows host from the Steam library with Steam in desktop mode, THE SYSTEM SHALL have tried the three routes named above, with what each did recorded in `docs/local-play.md` §2, and SHALL use the first that works ahead of the page's own keyboard.
-- sws-7.7 and any part of sws-7.12 that needs a hand on the pad go into one script and one sitting. If
-  that sitting is still owed when the rest is green, the rest merges and the two criteria are deferred
-  to a row of their own.
-- DoD: sws-7.1 to sws-7.12 green or deferred as above; `just ci`, `just desktop-test` and
-  `just desktop-e2e electron` green.
+- **sws-10.1:** IF Steam is not running, declines or throws, or the page runs in a browser, THEN THE SYSTEM SHALL open the page's own keyboard for the field, with the field's text as it was.
+- **sws-10.2:** WHEN the player works the page's own keyboard with the pad, THE SYSTEM SHALL type at the caret every printable ASCII character and every accented letter of French in both cases, delete, move the caret, and exceed no `maxLength`.
+- **sws-10.3:** WHEN the player presses Start or the Done key, THE SYSTEM SHALL close the page's own keyboard and commit the field as Enter does, and WHEN the player presses B, or the field loses the focus while its window keeps it, is hidden or is removed, SHALL close it and keep the text, with no press acting in the screen beneath.
+- **sws-10.4:** WHEN the browser e2e, with a mocked pad, no shell and no key pressed, opens Profile and types a name on the page's own keyboard, THE SYSTEM SHALL save that name on the server, with the field uncovered at 1280 by 720 and at 1280 by 800.
+- **sws-10.5:** WHEN the bound has ended a request while the overlay is still reported open, and a key then reaches the page, THE SYSTEM SHALL keep the pad paused until the overlay is reported closed or the pointer presses.
+- DoD: sws-10.1 to sws-10.5 green; `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
 
 ### sws-8 — a pad types in any text field of the launcher, so a first world needs no keyboard
 
 type: feature · tier: routine · size: S
 touches: desktop/electron/src/channels.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/launcherPreload.ts, desktop/electron/src/main.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/padKeys.ts, desktop/launcher/src/padKeys.test.ts, desktop/launcher/src/main.ts, desktop/launcher/src/style.css, client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, desktop/e2e/pad.spec.ts, desktop/e2e/shell.spec.ts, docs/local-play.md, ARCHITECTURE.md
-after: [sws-7]
+after: [sws-7, sws-10]
 
 - Contract: `LauncherBridge` gains `showKeyboard`, on a channel of its own with its own
   `ipcMain.handle` line behind `fromLauncher`: no registration answers two pages. Both lines call
   sws-7's one handler, which holds the one pending request, so it is built in `main` itself and handed
-  to each page's part where those exist. `steamKeyboard.ts` changes only if the handler must be told
-  which window's scale converts the rectangle. The launcher's key lists in `desktop/e2e/shell.spec.ts`
+  to each page's part where those exist. The handler must be told which window
+  asked: sws-7's reads the scale of the game window alone (`main.ts`: its display's scale times its zoom),
+  and the launcher's rectangle is converted at the launcher's. The launcher's key lists in `desktop/e2e/shell.spec.ts`
   gain the member. `padKeys.ts` asks for it for A on a text field, in place of sws-5.2's nothing, and its
   gate gains the pending request as a reason. Enter from either keyboard submits the form, as a
-  typed Enter does. On `unavailable` the launcher opens sws-7's `padKeyboard.ts`, styled in its own
+  typed Enter does. On `unavailable` the launcher opens sws-10's `padKeyboard.ts`, styled in its own
   sheet, with the default pad table, and feeds it the pad's edges ahead of the page's own. "Editable
   text field" is sws-7's rule, so the read-only invite is none. Tauri's launcher has no such verb and
   opens the page's keyboard.
@@ -418,3 +327,44 @@ after: [sws-7]
 - **sws-8.4:** WHEN the Electron e2e, with a mocked pad, no Steam and no key pressed, types in each of the launcher's five fields and creates a world, THE SYSTEM SHALL hold in each field what was typed and open that world.
 - DoD: sws-8.1 to sws-8.4 green; `just ci`, `just desktop-test` and `just desktop-e2e electron`
   green.
+
+### sws-11 — Steam's keyboard over the built app, and outside Big Picture, on the operator's host
+
+type: feature · tier: hard · size: M
+touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/pad.spec.ts, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [sws-7, sws-8]
+blocked: operator-steam-machine — lifted when the operator answers monster-realm#1151 with the summary its script prints, or says there that both sittings are to be one
+closes: R-sws-7-sws-7.7, R-sws-7-sws-7.12
+
+- **The first sitting is ready** (monster-realm#1151): `C:\dev\mr-sws7\tools\operator-keyboard.ps1`, whose
+  source is the harness's `memory/projects/gates/sws-7.probe`. It covers sws-11.1 alone. Its reading of a
+  shown keyboard has never run. Without a pad, in desktop mode, the built app answered `unavailable` for
+  both fields (`docs/local-play.md` §2, "The built app's own request").
+- **If a focused field gets no text from Steam's keyboard**, the page's own keyboard serves every start and
+  the request to Steam is taken out. If it does, record it and close sws-11.1.
+- **The second sitting's script is not written.** The run that takes this slice writes one for the three
+  routes below, tries what it can without a hand, and asks for the rest.
+- **Steam's desktop keyboard, measured 2026-12-27 on the operator's host** (Steam in desktop mode; the
+  probe was in `C:\dev\mr-bpm1`, which was gone from the host on 2026-12-28; no pad was used):
+  - `steam://open/keyboard?XPosition=&YPosition=&Width=&Height=&Mode=0` draws Steam's keyboard in a
+    window of its own only while no process of the game has started Steam. It takes the foreground for
+    a window of Steam's, and h, i, Backspace and Enter clicked on it did not reach the page, also
+    after Electron's `focus()` had answered that the window was focused.
+  - Once the process has called `init`, the same address draws nothing and the game's window still
+    loses the focus. So it was outside the library, and in one library start with the overlay loaded.
+  - `showFloatingGamepadTextInput` answered `false` in a start outside the library. In a library start
+    with the overlay loaded, in desktop mode, it has not been called.
+- **The attempt at Steam's keyboard outside Big Picture (sws-11.2)** is bounded: one sitting on the host,
+  desktop mode, a start from the Steam library with the overlay loaded, and three routes, each asked
+  once with a field focused: the floating call; `showGamepadTextInput`, whose text comes back through
+  the binding; and the address above followed by bringing the game's window to the front, read from
+  `GetForegroundWindow` and not from Electron. The run writes nothing into Steam's directories or
+  settings; the library entry it needs is the operator's `mr-sws2-probe`, or a step in the operator's
+  script. A route works when typed text lands in the field, the game has the foreground at the end, and
+  closing is told to the app. The first that works is built into the handler ahead of `unavailable`; if
+  none does, nothing is built and the record says so. No route may take the focus from a player for
+  whom it then draws nothing.
+
+- **sws-11.1:** WHEN the app runs on the operator's Windows host as app 480 with Steam in Big Picture mode, THE SYSTEM SHALL show Steam's keyboard clear of a field that lies outside one of its two zones, put what it types into the field, correct it with Backspace and save it with Enter, for the name and the nickname, recorded in `docs/local-play.md` §2.
+- **sws-11.2:** WHEN the app runs on the operator's Windows host from the Steam library with Steam in desktop mode, THE SYSTEM SHALL have tried the three routes named above, with what each did recorded in `docs/local-play.md` §2, and SHALL use the first that works ahead of the page's own keyboard.
+- DoD: sws-11.1 and sws-11.2 recorded; if code changed, `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
