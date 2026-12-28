@@ -256,9 +256,9 @@ for each live criterion.
 ### sws-10 — the page's own keyboard: a pad types in any text field of the game where Steam draws none
 
 type: feature · tier: hard · size: M
-touches: client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.input.test.ts, client/src/main.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/styles.css, client/index.html, client/src/ui/i18n/messageIds.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/e2e/pad-typing.spec.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/gamePreload.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
+touches: client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.input.test.ts, client/src/main.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/styles.css, client/index.html, client/src/ui/i18n/messageIds.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/catalog.test.ts, client/src/ui/sessionModel.test.ts, client/e2e/pad-typing.spec.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/gamePreload.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [sws-7]
-closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-sws-7-sws-7.2
+closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-sws-7-sws-7.2, R-rb-180-UNREACHABLECOPY
 
 - **What sws-7 left** (monster-realm#1153): a pad's A on a focused editable text field asks the shell and
   goes nowhere else. Where the shell answers `unavailable` or `busy`, and in a browser, nothing opens.
@@ -287,6 +287,9 @@ closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-
 - **The bound** (`KEYBOARD_BOUND_MS`, 120 s): when it ends a request while Steam's keyboard is still drawn,
   the next key typed there ends the overlay's pause, and presses meant for that keyboard act in the page
   too. The press rule must stay suspended for keys until the overlay is reported closed.
+- **One line of text, folded in from rb-180** because this slice edits both catalogs:
+  `chrome.session.unreachable.body` says the game keeps retrying in the background. Nothing retries on that
+  terminal until the player presses Retry. `catalog.test.ts` and `sessionModel.test.ts` hold the English line.
 - **Not in this slice:** `R-sws-7-sws-7.4` (LOW). If Steam never reports a closing, the handler answers
   `busy` until the next report, and a pad then gets neither keyboard. Nothing seen so far shows such a
   closing for the overlay's callback.
@@ -300,7 +303,8 @@ closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-
 - **sws-10.3:** WHEN the player presses Start or the Done key, THE SYSTEM SHALL close the page's own keyboard and commit the field as Enter does, and WHEN the player presses B, or the field loses the focus while its window keeps it, is hidden or is removed, SHALL close it and keep the text, with no press acting in the screen beneath.
 - **sws-10.4:** WHEN the browser e2e, with a mocked pad, no shell and no key pressed, opens Profile and types a name on the page's own keyboard, THE SYSTEM SHALL save that name on the server, with the field uncovered at 1280 by 720 and at 1280 by 800.
 - **sws-10.5:** WHEN the bound has ended a request while the overlay is still reported open, and a key then reaches the page, THE SYSTEM SHALL keep the pad paused until the overlay is reported closed or the pointer presses.
-- DoD: sws-10.1 to sws-10.5 green; `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
+- **sws-10.6:** WHILE the terminal for an unreachable sign-in service shows, THE SYSTEM SHALL offer Retry and Continue as guest in its text and claim no retry in the background, in English and in French.
+- DoD: sws-10.1 to sws-10.6 green; `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
 
 ### sws-8 — a pad types in any text field of the launcher, so a first world needs no keyboard
 
