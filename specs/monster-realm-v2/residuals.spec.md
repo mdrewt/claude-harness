@@ -47,6 +47,11 @@ for a relay (TURN) server over TCP at an address its policy does not name:
   page lived on. So removing the function from the page alone would not be enough.
 - Under the header and the proxy, the page could still fetch from its own origin and start a `blob:`
   worker, both of which the client needs.
+- **Operator, 2026-12-28 (monster-realm#1157): the header's list admits every address**
+  (`("*://*:*");redirects=allow`). It is sent for its WebRTC rule alone, and which address a page reaches
+  stays the policy's answer. This replaces the next bullet's list of named addresses, under which Chromium
+  fails a page-started navigation before the app can refuse it (`[lpw-11.2]`). Left open, as it is today: a
+  `<link rel=dns-prefetch>` looks up any name a script writes (the run's note n2).
 - **The header is the first choice**: it is the same kind of rule as the policy. Its list must name the
   telemetry endpoint where the policy does: a world with telemetry on
   (`desktop/electron/src/host.ts:153-160`) and the official server

@@ -337,15 +337,27 @@ after: [sws-7, sws-10]
 type: feature · tier: hard · size: M
 touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/pad.spec.ts, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [sws-7, sws-8]
-blocked: operator-steam-machine — lifted when the operator answers monster-realm#1151 with the summary its script prints, or says there that both sittings are to be one
 closes: R-sws-7-sws-7.7, R-sws-7-sws-7.12
 
-- **The first sitting is ready** (monster-realm#1151): `C:\dev\mr-sws7\tools\operator-keyboard.ps1`, whose
-  source is the harness's `memory/projects/gates/sws-7.probe`. It covers sws-11.1 alone. Its reading of a
-  shown keyboard has never run. Without a pad, in desktop mode, the built app answered `unavailable` for
-  both fields (`docs/local-play.md` §2, "The built app's own request").
-- **If a focused field gets no text from Steam's keyboard**, the page's own keyboard serves every start and
-  the request to Steam is taken out. If it does, record it and close sws-11.1.
+- **The first sitting was held** on 2026-12-27 (monster-realm#1151 has the log): start `op-20261227T2214` of
+  `C:\dev\mr-sws7\tools\operator-keyboard.ps1`, the app built at `dc053647`, app 480, Steam in Big Picture
+  mode. A copy of its summary and captures is in the harness's `memory/projects/gates/sws-7.probe/out`.
+  - **Steam's keyboard types into the built app, so the request to Steam stays.** It was shown for both
+    fields, its keys reached the focused field as trusted events, Enter closed it, and the request then
+    answered `closed`.
+  - **It is clear of both fields.** In the captures it covers rows 194 to 718 of 720; Name is at rows 133 to
+    154 and Nickname at 94 to 115. The log says "not read" because the script's colour threshold (30) misses
+    dark keys over the dark page; the rows above come from the same comparison with the threshold at 6.
+  - **Nickname:** q, w, e, Backspace, Enter; the server held "qw". All of sws-11.1.
+  - **Name:** q, w, e, one more key that added a character, then Enter, with no Backspace. The capture taken
+    after it shows the player's name as "qwe". The log's "the server holds the text: no" compares with "qw",
+    the text the script had asked for. So typing and saving are shown for Name, and Backspace is not.
+  - **No pad's A was seen.** The page listed no pad (a start outside the library, as sws-2 found), so the
+    script made both requests through the bridge, 25 s after asking for the press.
+- **What sws-11.1 still needs:** Backspace on Name, as one more step of the second sitting, taken with Steam in
+  Big Picture mode (the sitting's other steps are in desktop mode), and the record in `docs/local-play.md`
+  §2, whose paragraph "Not measured: Steam's keyboard over the built app" is out of date. That sitting
+  starts from the library, so the same step can show whether a pad's A makes the game ask.
 - **The second sitting's script is not written.** The run that takes this slice writes one for the three
   routes below, tries what it can without a hand, and asks for the rest.
 - **Steam's desktop keyboard, measured 2026-12-27 on the operator's host** (Steam in desktop mode; the
