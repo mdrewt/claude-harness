@@ -146,9 +146,14 @@ Shared by the slices that name them. Each follows an existing pattern.
 | `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 (built) |
 | `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 |
 
-- **The page's own keyboard** (sws-10; sws-8 mounts it in the launcher): one module that both bundles
+- **The page's own keyboard** (`client/src/ui/padKeyboard.ts`, built by sws-10, monster-realm#1161; sws-8
+  mounts it in the launcher): one module that both bundles
   import, with no import of a shell, a store or the catalog. The caller hands it the words it shows.
-  sws-10's section holds its behaviour.
+  Its header states what a caller owes it: `check` on every frame, `press` with the pad's edges ahead of
+  whatever else reads them, and a `closed` that lets go of the pad. `docs/local-play.md` lists its buttons.
+- **An overlay that opened during a keyboard request is Steam's keyboard** (sws-10). No key press ends its
+  pause, not even after the request's bound (`KEYBOARD_BOUND_MS`); the overlay reported closed or a pointer
+  press does. The launcher's preload passes `watchOverlay` no `typing` until sws-8.
 
 ## What each check can prove
 
@@ -179,7 +184,7 @@ no other milestone waits on it but the closed beta.
 | Answering the shell's native windows with a pad: the box that asks before a world is deleted, the save dialog, and the box that says why a world closed or did not open | Follow-up row `R-m21b3-spec-NOTEB02A8E` | They are the operating system's windows, and moving them into the pages is work of its own. sws-5.3 keeps the pad from opening the first |
 | The pad's keycaps staying up while Steam's keyboard types | None, by design | Its key presses look like any keyboard's, so the hint bar shows key names until the next pad press puts it right |
 | Glyphs per pad vendor | `R-close-M-gamepad-PADGLYPHS` (open) | Presentation only; Steam's emulated pad is an Xbox pad, whose glyphs are the ones shown |
-| Prediction, a language's own layout and an input method (Japanese, Chinese, Korean) on the page's own keyboard | None, by design | It types the characters sws-10.2 names. Steam's keyboard has the rest where it is offered |
+| Prediction, a language's own layout and an input method (Japanese, Chinese, Korean) on the page's own keyboard | None, by design | It types printable ASCII and the accented letters of French. Steam's keyboard has the rest where it is offered |
 | Lobbies, P2P, achievements | M-steam-features | PLAN §9 |
 
 ## Post-integration verification
@@ -253,59 +258,6 @@ for each live criterion.
 
 ## Slices
 
-### sws-10 — the page's own keyboard: a pad types in any text field of the game where Steam draws none
-
-type: feature · tier: hard · size: M
-touches: client/src/ui/padKeyboard.ts, client/src/ui/padKeyboard.test.ts, client/src/shell/padTyping.ts, client/src/shell/padTyping.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, client/src/main.input.test.ts, client/src/main.ts, client/src/platform/keyboard.ts, client/src/platform/keyboard.test.ts, client/src/platform/overlay.ts, client/src/platform/overlay.test.ts, client/src/styles.css, client/index.html, client/src/ui/i18n/messageIds.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/catalog.test.ts, client/src/ui/sessionModel.test.ts, client/e2e/pad-typing.spec.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/gamePreload.ts, desktop/e2e/pad.spec.ts, docs/refactors/client-platform.md, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [sws-7]
-closes: R-sws-7-sws-7.5, R-sws-7-sws-7.9, R-sws-7-sws-7.10, R-sws-7-sws-7.11, R-sws-7-sws-7.2, R-rb-180-UNREACHABLECOPY
-
-- **What sws-7 left** (monster-realm#1153): a pad's A on a focused editable text field asks the shell and
-  goes nowhere else. Where the shell answers `unavailable` or `busy`, and in a browser, nothing opens.
-  Before sws-7 that press reached the screen (in the nickname row it was the commit). In a browser
-  `padTyping.ts` asks nothing at all: its `AskShell` answers `undefined` where the bridge has no verb.
-  This slice must open the page's keyboard on that branch too.
-- **What to build on:** `padTyping.ts` holds the one pending request; `shell/input.ts` finds the field
-  (`askForField`, with `router.ts`'s `isEditableTextField`) and ends a poll that leaves a request pending.
-- **The page's own keyboard**, `client/src/ui/padKeyboard.ts`. It opens when the shell answers
-  `unavailable`, if the field still has the focus. The focus stays in the field throughout, no key of
-  the keyboard can take it, and a real keyboard goes on typing.
-  - Buttons: the D-pad and the stick move over the keys and wrap at the ends, A types the key, X deletes
-    the character before the caret, Y types a space, LB and RB move the caret, Start is Done, and B
-    closes the keyboard and keeps the text. Shift and the page of symbols are keys. The player's pad
-    table applies, and the keyboard shows the glyphs of the buttons it uses as the hint bar does. It
-    reads the pad ahead of the router, so no press acts twice.
-  - Typing edits the field's value at its selection, respects `maxLength` and dispatches `input`, so a
-    view reacts as it does to typed text. Done closes the keyboard and dispatches a `keydown` of Enter at
-    the field, so each view commits as it does now.
-  - It is drawn along the bottom of the window, or along the top where the field would be covered, and
-    scales with `--mr-ui-scale`. The pointer can press its keys.
-  - It closes, keeping the text, when the field loses the focus while its window keeps it, is hidden,
-    disabled or removed, or its frame closes. While the overlay is open or the window is not in front,
-    the gate holds the pad and the keyboard stays.
-- `busy` opens nothing: Steam's keyboard may still be drawn.
-- **The bound** (`KEYBOARD_BOUND_MS`, 120 s): when it ends a request while Steam's keyboard is still drawn,
-  the next key typed there ends the overlay's pause, and presses meant for that keyboard act in the page
-  too. The press rule must stay suspended for keys until the overlay is reported closed.
-- **One line of text, folded in from rb-180** because this slice edits both catalogs:
-  `chrome.session.unreachable.body` says the game keeps retrying in the background. Nothing retries on that
-  terminal until the player presses Retry. `catalog.test.ts` and `sessionModel.test.ts` hold the English line.
-- **Not in this slice:** `R-sws-7-sws-7.4` (LOW). If Steam never reports a closing, the handler answers
-  `busy` until the next report, and a pad then gets neither keyboard. Nothing seen so far shows such a
-  closing for the overlay's callback.
-- Four lines of `client/src/shell/input.ts` have no test that fails without them (sws-4's note): the `capturing`
-  argument of `pressEdges`, the release in the `finally` after a capture began, the `syncStack`
-  after the accelerators, and the focus guard of a waiting Pad cell. An edit to one of them is
-  checked by a test the slice adds, or by reading.
-
-- **sws-10.1:** IF Steam is not running, declines or throws, or the page runs in a browser, THEN THE SYSTEM SHALL open the page's own keyboard for the field, with the field's text as it was.
-- **sws-10.2:** WHEN the player works the page's own keyboard with the pad, THE SYSTEM SHALL type at the caret every printable ASCII character and every accented letter of French in both cases, delete, move the caret, and exceed no `maxLength`.
-- **sws-10.3:** WHEN the player presses Start or the Done key, THE SYSTEM SHALL close the page's own keyboard and commit the field as Enter does, and WHEN the player presses B, or the field loses the focus while its window keeps it, is hidden or is removed, SHALL close it and keep the text, with no press acting in the screen beneath.
-- **sws-10.4:** WHEN the browser e2e, with a mocked pad, no shell and no key pressed, opens Profile and types a name on the page's own keyboard, THE SYSTEM SHALL save that name on the server, with the field uncovered at 1280 by 720 and at 1280 by 800.
-- **sws-10.5:** WHEN the bound has ended a request while the overlay is still reported open, and a key then reaches the page, THE SYSTEM SHALL keep the pad paused until the overlay is reported closed or the pointer presses.
-- **sws-10.6:** WHILE the terminal for an unreachable sign-in service shows, THE SYSTEM SHALL offer Retry and Continue as guest in its text and claim no retry in the background, in English and in French.
-- DoD: sws-10.1 to sws-10.6 green; `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
-
 ### sws-8 — a pad types in any text field of the launcher, so a first world needs no keyboard
 
 type: feature · tier: routine · size: S
@@ -320,7 +272,7 @@ after: [sws-7, sws-10]
   and the launcher's rectangle is converted at the launcher's. The launcher's key lists in `desktop/e2e/shell.spec.ts`
   gain the member. `padKeys.ts` asks for it for A on a text field, in place of sws-5.2's nothing, and its
   gate gains the pending request as a reason. Enter from either keyboard submits the form, as a
-  typed Enter does. On `unavailable` the launcher opens sws-10's `padKeyboard.ts`, styled in its own
+  typed Enter does. On `unavailable` the launcher opens sws-10's `padKeyboard.ts` (merged), styled in its own
   sheet, with the default pad table, and feeds it the pad's edges ahead of the page's own. "Editable
   text field" is sws-7's rule, so the read-only invite is none. Tauri's launcher has no such verb and
   opens the page's keyboard.
