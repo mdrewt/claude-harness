@@ -53,7 +53,7 @@
   "clusters": [
     {
       "id": 1,
-      "title": "a page in the Electron app reaches no address but its world's, and the app asks the rules crate",
+      "title": "a page in the Electron app reaches nothing over WebRTC, and the app asks the rules crate",
       "rows": [
         "R-lpw-11-NOTEEE77E1",
         "R-lpw-45-NOTEEB75C5"
@@ -64,7 +64,7 @@
     },
     {
       "id": 2,
-      "title": "the ticket race test passes on a slow disk",
+      "title": "the ticket race test passes when the disk syncs slowly",
       "rows": [
         "R-sws-5-NOTE24831A",
         "R-sws-2-NOTE2D5768",
