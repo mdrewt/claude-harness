@@ -112,7 +112,8 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    keyboard) and sws-9 (the project's own build of the Steam binding, with
    the overlay's callback) are built.
    Still to build: sws-10 (the page's own keyboard), then sws-8 (the launcher); sws-11 (Steam's keyboard
-   checked on the operator's host) waits for a sitting, monster-realm#1151. The Steam
+   checked on the operator's host) after it: the first sitting was held (monster-realm#1151) and the
+   keyboard types in the built app; a second one, from the Steam library, is still to be asked for. The Steam
    sign-in moved to M-account-service (acs-12).
 7. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
