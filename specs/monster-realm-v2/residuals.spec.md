@@ -97,7 +97,7 @@ for a relay (TURN) server over TCP at an address its policy does not name:
 - A later Electron may change the header's form, so the test must watch a real listener, not the header.
 - The proxy is the fallback. It would have to be set on the default session and on each pinned one
   (`desktop/electron/src/main.ts:351-359`).
-- **Overlap:** sws-7 and sws-8 both edit files in `touches` (`desktop/electron/src/main.ts` among them), so
+- **Overlap:** sws-8 and sws-11 both edit files in `touches` (`desktop/electron/src/main.ts` among them), so
   this slice cannot run beside either. It needs nothing from them.
 
 EARS:
@@ -160,5 +160,5 @@ EARS:
   attempt.
 Tests: boot `main.ts` over the real `connection.ts` with the credential's answer and the SDK faked, for
 both terminals (expired, unreachable) and both actions; each must fail before the fix. The model's own
-tests keep the page with no connection. It cannot run beside sws-7, which edits `client/src/main.ts`.
+tests keep the page with no connection. It cannot run beside sws-10, which edits `client/src/main.ts`.
 Lens: `reviewer`.

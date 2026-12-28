@@ -101,16 +101,18 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    at the press, from every source.
 5. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
    row a pt3 milestone absorbs is marked in its spec.
-6. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26, 7
+6. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26,
    `sws-` slices) — what M-local-play's Electron app still lacks under Steam, against App ID 480
    until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
    Input reaches the virtual buttons with one press counted once (sws-2 measured it: it does, and no
    fix is owed), the launcher takes the pad, and a pad types in every text field of the game and
    the launcher, on Steam's on-screen keyboard where it is offered and on the page's own elsewhere, a
    browser included (operator, 2026-12-27). sws-1, sws-2, sws-4,
-   sws-5, sws-6 (the overlay's opening) and sws-9 (the project's own build of the Steam binding, with
+   sws-5, sws-6 (the overlay's opening), sws-7 (a pad's A on a text field of the game asks for Steam's
+   keyboard) and sws-9 (the project's own build of the Steam binding, with
    the overlay's callback) are built.
-   Still to build: the keyboard, sws-7 and then sws-8. The Steam
+   Still to build: sws-10 (the page's own keyboard), then sws-8 (the launcher); sws-11 (Steam's keyboard
+   checked on the operator's host) waits for a sitting, monster-realm#1151. The Steam
    sign-in moved to M-account-service (acs-12).
 7. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
