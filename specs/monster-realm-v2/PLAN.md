@@ -284,7 +284,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   and the harness `standards/testing-tdd.md` rule that a slice's suite assumes a loaded, shared
   host; the game's `docs/DECISIONS.md` "A world that is not open refuses an unadmitted identity
   at connect and in every reducer; the owner relays the door".
-  **M-weekly-review-2026-12-04** (`wr261204-*`; `-n`, `-q` and `-s` were never built): movement
+  **M-weekly-review-2026-12-04** (`wr261204-*`; `-n`, `-q` and `-s` were never merged): movement
   rebuilt so that the server applies and dates a step when it accepts it, publishes each change of
   input as a `move_event` row, and learns of a let-go key from the client's release; the client sends
   a held walk's steps at the end of its own slide and draws every remote through one watcher, on one
@@ -294,17 +294,19 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   finish; a party with nothing conscious whites out to the healer; a client of another content
   version is refused; confirmed reads are off. Also: a guest claim is refused for a guest that holds
   the starter marker and no monster; a set profile name outlives the session; the dev sign-in counts
-  failures per email and source address; a grant of bait is refused, never cut down; local runs use
-  an identity their own host issued; the overnight network experiment, its link traces and its
-  replay tool; and the harness `standards/spec-driven.md` rule that a spec's inventory is measured.
-  The encounter rows and the crowd have no night on the build that ships
-  (`R-wr261204-m-wr261204-m.4`, `-m.6`). Design records: `movement-design.md` and
+  failures per email and source address; a grant of bait that cannot be made whole is refused, never
+  cut down; a second computer gets no SSH forward to a loopback server; local runs use an identity
+  their own host issued; the overnight network experiment, its link traces and its replay tool; and
+  the harness `standards/spec-driven.md` rule on a spec's measured inventory. On the build that ships
+  no night has walked the encounter rows (`R-wr261204-m-wr261204-m.4`, `-m.6`) or the crowd (the
+  game's `docs/remote-timeline.md` "The deletion's night"). Design records: `movement-design.md` and
   `encounter-countdown-remote-timeline-design.md`; the game's `docs/DECISIONS.md` "Movement is
   public; only the input guard and the walk state are private", "Held keys: commit threshold and warp
   continuity", "The server clock: write stamps, `Delta` and the offset", "The watcher: remotes drawn
   from dated moves", "A wild encounter is a countdown the server spends, not a roll per step",
-  "Shallow water is waded: the water clips a character's lower body, and NPCs keep off it" and "A
-  fainted party whites out: a free heal, and a relocation only the tick applies".
+  "Shallow water is waded: the water clips a character's lower body, and NPCs keep off it", "A
+  fainted party whites out: a free heal, and a relocation only the tick applies" and "A second
+  computer gets no SSH forward to a loopback server; the game does not encrypt its own messages".
   **M-weekly-review-2026-12-11** (`wr261211-*`): a PvP roster and its monster-id list stay hidden
   until the reveal, through a close during Deploying; a player's unlink from a private world erases
   their character there with the account-deletion cascade's own sweep, while the owner's drop of a
