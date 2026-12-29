@@ -112,9 +112,11 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    keyboard), sws-8 (the same for the launcher's text fields, monster-realm#1163), sws-9 (the project's own
    build of the Steam binding, with the overlay's callback) and sws-10 (the page's own keyboard,
    monster-realm#1161) are built.
-   Still to build: sws-11 (Steam's keyboard checked on the operator's host): the first sitting was held (monster-realm#1151) and the
-   keyboard types in the built app; a second one, from the Steam library, is still to be asked for. The Steam
-   sign-in moved to M-account-service (acs-12).
+   sws-11 (Steam's keyboard checked on the operator's host, monster-realm#1165) is merged too: the keyboard
+   types in the built app in Big Picture mode, and no route of Steam's shows one in desktop mode. Nothing is
+   left to build; the milestone waits for its close. Open beside it: a second sitting with a pad
+   (monster-realm#1164, `R-sws-11-sws-11.1`), and the fix its reading decides, a request Steam accepts
+   and draws nothing for (`R-sws-11-NOTE3B636C`). The Steam sign-in moved to M-account-service (acs-12).
 7. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
    ahead of this position; when no earlier item has a launchable slice, its slices launch in
