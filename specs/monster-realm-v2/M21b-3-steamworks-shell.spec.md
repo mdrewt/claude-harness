@@ -144,7 +144,7 @@ Shared by the slices that name them. Each follows an existing pattern.
 | Verb | Shape | Browser default | Slice |
 | --- | --- | --- | --- |
 | `overlayOpen` | `() => boolean`: the overlay's state as the shell last told this window; also on `LauncherBridge` | `false` | sws-6 (built) |
-| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam's keyboard was shown and the request has ended. `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 (built) |
+| `showKeyboard` | `(field: {x, y, width, height}) => Promise<'closed' \| 'unavailable' \| 'busy'>`, in CSS pixels of the page; also on `LauncherBridge`. `closed`: Steam took the request and it has ended (Steam can take one and draw nothing: sws-11's build note). `unavailable`: Steam drew none, and the page shows its own. `busy`: an earlier request is pending, so Steam's may still be drawn and the page shows nothing | `'unavailable'` | sws-7 (built), the launcher's half sws-8 (built) |
 
 - **The page's own keyboard** (`client/src/ui/padKeyboard.ts`, built by sws-10, monster-realm#1161; sws-8
   mounted it in the launcher): one module that both bundles
@@ -263,6 +263,10 @@ for each live criterion.
 
 ### sws-11 — Steam's keyboard over the built app, and outside Big Picture, on the operator's host
 
+Merged as monster-realm#1165 with no code changed: sws-11.2 is met (none of the three routes shows a
+keyboard), and sws-11.1 lacks Backspace on Name, which waits for a hand (`R-sws-11-sws-11.1`,
+monster-realm#1164). What follows was written before that run; its build notes are at the end.
+
 type: feature · tier: hard · size: M
 touches: desktop/electron/src/steam.ts, desktop/electron/src/steam.test.ts, desktop/electron/src/steamKeyboard.ts, desktop/electron/src/steamKeyboard.test.ts, desktop/electron/src/main.ts, desktop/e2e/steamFake.cjs, desktop/e2e/pad.spec.ts, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [sws-7, sws-8]
@@ -318,3 +322,26 @@ closes: R-sws-7-sws-7.7, R-sws-7-sws-7.12
 - **sws-11.1:** WHEN the app runs on the operator's Windows host as app 480 with Steam in Big Picture mode, THE SYSTEM SHALL show Steam's keyboard clear of a field that lies outside one of its two zones, put what it types into the field, correct it with Backspace and save it with Enter, for the name and the nickname, recorded in `docs/local-play.md` §2.
 - **sws-11.2:** WHEN the app runs on the operator's Windows host from the Steam library with Steam in desktop mode, THE SYSTEM SHALL have tried the three routes named above, with what each did recorded in `docs/local-play.md` §2, and SHALL use the first that works ahead of the page's own keyboard.
 - DoD: sws-11.1 and sws-11.2 recorded; if code changed, `just ci`, `just desktop-test` and `just desktop-e2e electron` green.
+
+Build note (sws-11): In Big Picture mode, in a start from the Steam library, Steam accepts
+showFloatingGamepadTextInput and draws no keyboard and reports no overlay (starts r01-bigpicture and
+r02-bigpicture and a first try, 2026-12-28, no pad held, a non-Steam shortcut running as app 480;
+the same app started outside the library draws it). The handler then holds its one request for up to
+KEYBOARD_BOUND_MS: A on a text field opens no keyboard, the page's included, the pad is held until
+the field loses the focus, and every later request of either window is answered busy. A rule that
+fits the measurements: where the binding lists GameOverlayActivated, a request that no open overlay
+is reported for within a few seconds (a drawn keyboard was reported 4 to 79 ms after each call)
+answers unavailable, so the page opens its own. The operator's sitting asked for by this slice shows
+whether it happens with a pad in the hand; build it after that reading.
+
+Build note (sws-11): sws-8's question is answered without a hand: when the window that asked is
+closed while Steam's keyboard is up, Steam reports no closing (15 s watched) and the keyboard stays
+drawn over the next window, so the busy answer is right there. In the script's simulated run the
+launcher's overlayOpen() then went false at the first key press, since the launcher has no request
+of its own (watchOverlay's press rule), so the launcher's pad gate opens while the keyboard is still
+drawn: the sitting's launcher step logs whether the pad then acts in the launcher too.
+
+Build note (sws-11): Host: C:\dev\mr-sws2 was gone on 2026-12-28 while the operator's library entry
+mr-sws2-probe still names C:\dev\mr-sws2\probe\mr-sws2-probe.exe; this slice made that path a
+directory link to C:\dev\mr-sws11\app. A library start needs no hand: steam://rungameid/<shortcut
+id> (tools/library-start.ps1). Kit: memory/projects/gates/sws-11.probe.
