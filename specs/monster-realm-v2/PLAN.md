@@ -231,20 +231,21 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
 - Steam in the desktop shell: **M21b-3 Steamworks in the shell** (`sws-*`; `sws-3` was never used;
   measured on the operator's Windows host as App ID 480, one pad model). In the Electron app the
   opening of Steam's overlay lets go of held input, heard through the project's own build of
-  `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the published binding, which reports no
-  overlay); only the window in front acts on the pad; the launcher works on the pad alone, but for the
-  operating system's own boxes, such as the one before a world is deleted; and under Steam Input the
-  pad is read through the browser's Gamepad API, one press counted once. A pad types in every text field of the game and the launcher: on Steam's
-  keyboard where Steam draws it, which is not in desktop mode, and on the page's own elsewhere, a
-  browser and the Tauri app included. The records are the game's `docs/local-play.md` section 2 and
-  its `docs/DECISIONS.md` "The Steam overlay's state comes from Steam's callback, through the
-  project's own build of the binding", "Under Steam the game reads the pad through the browser's
-  Gamepad API, and the app calls no Steam Input API" and "Where Steam draws no keyboard, a pad types
-  on the page's own". Open: the operator's pad sitting (monster-realm#1164), and the two residuals
-  that wait for it. `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard in Big
-  Picture mode. `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for, after which
-  a pad opens no keyboard for up to two minutes; its fix is built only once the sitting shows
-  whether that happens with a pad in the hand.
+  `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the published binding, which reports
+  no overlay); only the window in front acts on the pad; the launcher works on the pad alone, but
+  for the operating system's own boxes, such as the one before a world is deleted; and under Steam
+  Input the pad is read through the browser's Gamepad API, one press counted once. A pad types in
+  every text field of the game and the launcher: on Steam's keyboard where Steam draws it, which
+  is not in desktop mode, and on the page's own elsewhere, a browser and the Tauri app included.
+  The records are the game's `docs/local-play.md` section 2 and its `docs/DECISIONS.md` "The Steam
+  overlay's state comes from Steam's callback, through the project's own build of the binding",
+  "Under Steam the game reads the pad through the browser's Gamepad API, and the app calls no
+  Steam Input API" and "Where Steam draws no keyboard, a pad types on the page's own". Open: the
+  operator's pad sitting (monster-realm#1164), and the two residuals that wait for it.
+  `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard in Big Picture mode.
+  `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for, after which a pad opens
+  no keyboard for up to two minutes; its fix is built only once the sitting shows whether that
+  happens with a pad in the hand.
 - Netcode: **M-netcode-presence** (`np-*`; one snapshot per position in the store and a
   bounded continued walk for remote players, slewed at walking speed; `MoveInput::Face`, so a
   press of a direction you do not face turns and a press you face steps; a battle start drops
