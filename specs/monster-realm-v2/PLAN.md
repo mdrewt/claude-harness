@@ -148,8 +148,8 @@ ONE gate after every coverage milestone closes. No interim playtest.
   a closed beta (invited players, on the game's own Steam app) → early access = the Steam build
   with single-player worlds and friends hosting → the official server opens → official release adds
   modding. The closed beta (operator, 2026-11-23) comes after §9's structural work and relies on every
-  §9 item before it. M-steam-features (`blocked:closed-beta-release`, lifted when the operator
-  records the closed beta as shipped) builds between the closed beta and early access. M19 and
+  §9 item before it and on M21b-3 (§Built). M-steam-features (`blocked:closed-beta-release`, lifted
+  when the operator records the closed beta as shipped) builds between the closed beta and early access. M19 and
   M18 rely on early access (`blocked:early-access-release`) and come after the closed beta and
   before modding. **Early access** is gated on M-local-play, on
   M-account-service (every player must own the game on Steam, operator 2026-11-16) and on
@@ -228,22 +228,26 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   answers, the measured footprint and the budgets set from it — the connection target as a
   run-time shell document, and the target-kind gate that keeps telemetry and the build's account
   sign-in to servers we operate). LP2–LP9 are §9's M-local-play item (its `lpw-` slices).
-- Steam in the desktop shell: **M21b-3 Steamworks in the shell** (`sws-*`; `sws-3` was never used;
-  measured on the operator's Windows host as App ID 480, one pad model). In the Electron app the
-  opening of Steam's overlay lets go of held input, heard through the project's own build of
-  `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the published binding, which reports
-  no overlay); only the window in front acts on the pad; the launcher works on the pad alone, but
-  for the operating system's own boxes, such as the one before a world is deleted; and under Steam
-  Input the pad is read through the browser's Gamepad API, one press counted once. A pad types in
-  every text field of the game and the launcher: on Steam's keyboard where Steam draws it, which
-  is not in desktop mode, and on the page's own elsewhere, a browser and the Tauri app included.
-  The records are the game's `docs/local-play.md` section 2 and its `docs/DECISIONS.md` "The Steam
-  overlay's state comes from Steam's callback, through the project's own build of the binding",
-  "Under Steam the game reads the pad through the browser's Gamepad API, and the app calls no
-  Steam Input API" and "Where Steam draws no keyboard, a pad types on the page's own". Open: the
-  operator's pad sitting (monster-realm#1164), and the two residuals that wait for it.
-  `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard in Big Picture mode.
-  `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for, after which a pad opens
+- Steam in the desktop shell: **M21b-3 Steamworks in the shell** (`sws-*`; `sws-3` was never
+  used). In the Electron app the opening of Steam's overlay lets go of held input, heard through
+  the project's own build of `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the
+  published binding, which reports no overlay); only the window in front acts on the pad; the
+  launcher works on the pad alone, but for the operating system's own boxes, such as the one
+  before a world is deleted (`R-m21b3-spec-NOTEB02A8E`), and the friends invite that a full-screen
+  game covers in Big Picture mode (`R-sws-7-NOTE-FRIENDS-FULLSCREEN`); and under Steam Input the
+  pad is read through the browser's Gamepad API, one press counted once. A pad types in every text
+  field of the game and the launcher: on Steam's keyboard where Steam draws it, which is not in
+  desktop mode, and on the page's own elsewhere, a browser and the Tauri app included. The
+  overlay, Steam's keyboard and what a page reads from a pad were measured on the operator's
+  Windows host as App ID 480, with one pad model; the launcher and the page's own keyboard are
+  proved with a mocked pad only. The records are the game's `docs/local-play.md` section 2 and its
+  `docs/DECISIONS.md` "The Steam overlay's state comes from Steam's callback, through the
+  project's own build of the binding", "Under Steam the game reads the pad through the browser's
+  Gamepad API, and the app calls no Steam Input API" and "Where Steam draws no keyboard, a pad
+  types on the page's own". Open: the operator's pad sitting (monster-realm#1164), and the two
+  residuals that wait for it. `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard
+  in Big Picture mode. `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for,
+  seen in Big Picture mode in a start from the library with no pad held, after which a pad opens
   no keyboard for up to two minutes; its fix is built only once the sitting shows whether that
   happens with a pad in the hand.
 - Netcode: **M-netcode-presence** (`np-*`; one snapshot per position in the store and a
