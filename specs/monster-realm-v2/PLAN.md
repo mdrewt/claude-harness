@@ -101,54 +101,39 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    at the press, from every source.
 5. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
    row a pt3 milestone absorbs is marked in its spec.
-6. **M21b-3 Steamworks in the shell** (`M21b-3-steamworks-shell.spec.md`, authored 2026-12-26,
-   `sws-` slices) — what M-local-play's Electron app still lacks under Steam, against App ID 480
-   until the game's own app exists: the overlay's opening lets go of held input, a pad under Steam
-   Input reaches the virtual buttons with one press counted once (sws-2 measured it: it does, and no
-   fix is owed), the launcher takes the pad, and a pad types in every text field of the game and
-   the launcher, on Steam's on-screen keyboard where it is offered and on the page's own elsewhere, a
-   browser included (operator, 2026-12-27). sws-1, sws-2, sws-4,
-   sws-5, sws-6 (the overlay's opening), sws-7 (a pad's A on a text field of the game asks for Steam's
-   keyboard), sws-8 (the same for the launcher's text fields, monster-realm#1163), sws-9 (the project's own
-   build of the Steam binding, with the overlay's callback) and sws-10 (the page's own keyboard,
-   monster-realm#1161) are built.
-   sws-11 (Steam's keyboard checked on the operator's host, monster-realm#1165) is merged too: the keyboard
-   types in the built app in Big Picture mode, and no route of Steam's shows one in desktop mode. Nothing is
-   left to build; the milestone waits for its close. Open beside it: a second sitting with a pad
-   (monster-realm#1164, `R-sws-11-sws-11.1`), and the fix its reading decides, a request Steam accepts
-   and draws nothing for (`R-sws-11-NOTE3B636C`). The Steam sign-in moved to M-account-service (acs-12).
-7. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
+6. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
    ahead of this position; when no earlier item has a launchable slice, its slices launch in
    file order. Its `type: design` slices decide internal-design questions; those are not operator
    decisions. An empty file is a finished item once no plan file under the game's
    `docs/refactors/` lists an extraction still to make. With no section open and a plan file
    listing extractions, the tick's action is to section the next three.
-8. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
+7. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
    step, not a milestone. It has no spec, nothing in it launches, and no spec is authored for it. It
    relies on every item above it: M-local-play, M-account-service (acs-11 gives it the game's own
-   Steam app), M25, M-battle-tactics depth, the residual fill-work, M21b-3 and the
-   structural work. Invited players play the Steam build on the game's own app. The block lifts
-   when the operator records the closed beta as shipped; that is also the lifting event for
-   M-steam-features's `blocked:closed-beta-release`.
-9. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
+   Steam app), M25, M-battle-tactics depth, the residual fill-work and the structural work.
+   It also relies on M21b-3 (§Built), whose pad sitting (monster-realm#1164) is still open. Invited
+   players play the Steam build on the game's own app. The block lifts when the operator records the
+   closed beta as shipped; that is also the lifting event for M-steam-features's
+   `blocked:closed-beta-release`.
+8. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
    `blocked:closed-beta-release`. Steam lobbies and invites, P2P networking over Steam's relay, and
    achievements, in the desktop shell (operator, 2026-11-23: after the closed beta, before early
    access). Elaborated via `milestone-loop-prompt.md` once the closed beta has shipped. Its P2P
    question (can a Steam relay carry the client's SpacetimeDB connection?) opens with a
    `type: design` slice. **Early access is gated on it.**
-10. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
+9. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M18). Its friend requests and
    chat show players through the tag helpers M-identity-handles built (`formatTag` and
    `taggedName` in the game's `client/src/ui/playerTag.ts`); the player's own tag on the Profile
    screen moved out of it into M-local-play `lpw-40` (operator, 2026-11-23). Ordered AHEAD of M18 —
    operator-CONFIRMED (#588 D4, 2026-10-24). M23's social a11y retrofit scope un-defers with it.
-11. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
+10. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M19). The playtest-3
    read did NOT confirm it as next content; its 1v1 "additive resolve_coop_turn" premise dies
    with the tactical overhaul. Re-sketch on the tactical engine (M-battle-tactics P2 is built; tactical sides natively support
    allies).
-12. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
+11. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
    private worlds, part of the official release. Until it opens, its standing constraint binds
    every slice: content is loaded data, one seam per kind of extension, no content id named in
    rules or views.
@@ -163,8 +148,8 @@ ONE gate after every coverage milestone closes. No interim playtest.
   a closed beta (invited players, on the game's own Steam app) → early access = the Steam build
   with single-player worlds and friends hosting → the official server opens → official release adds
   modding. The closed beta (operator, 2026-11-23) comes after §9's structural work and relies on every
-  §9 item before it. M-steam-features (`blocked:closed-beta-release`, lifted when the operator
-  records the closed beta as shipped) builds between the closed beta and early access. M19 and
+  §9 item before it and on M21b-3 (§Built). M-steam-features (`blocked:closed-beta-release`, lifted
+  when the operator records the closed beta as shipped) builds between the closed beta and early access. M19 and
   M18 rely on early access (`blocked:early-access-release`) and come after the closed beta and
   before modding. **Early access** is gated on M-local-play, on
   M-account-service (every player must own the game on Steam, operator 2026-11-16) and on
@@ -208,8 +193,9 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   world · **M12** NPCs/dialogue/quests · **M13** economy · **M14** deeper battle · **M15**
   trading · **M16** PvP · **M17** ranked ladder.
 - Platform & compliance: **M20** observability/performance · **M21** accounts/auth (Steam login
-  is §9's M21b-3) · **M22** privacy/deletion/export · **M23** accessibility · **M24** i18n
-  (en/fr) · **M25 S0** threat-model consolidation.
+  is M-account-service's `acs-12`; Steam in the desktop shell is M21b-3, below) · **M22**
+  privacy/deletion/export · **M23** accessibility · **M24** i18n (en/fr) · **M25 S0** threat-model
+  consolidation.
 - Client: **M-postgate-console-controls** (`ctl-*`; the virtual-button controls — one binding
   table, the context stack, D-pad screens, face-to-face interaction, remapping, the generated
   hint bar, pointer and touch; design SSOT `console-controls-design.md`) · **M-postgate-client-coverage**
@@ -242,6 +228,28 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   answers, the measured footprint and the budgets set from it — the connection target as a
   run-time shell document, and the target-kind gate that keeps telemetry and the build's account
   sign-in to servers we operate). LP2–LP9 are §9's M-local-play item (its `lpw-` slices).
+- Steam in the desktop shell: **M21b-3 Steamworks in the shell** (`sws-*`; `sws-3` was never
+  used). In the Electron app the opening of Steam's overlay lets go of held input, heard through
+  the project's own build of `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the
+  published binding, which reports no overlay); only the window in front acts on the pad; the
+  launcher works on the pad alone, but for the operating system's own boxes, such as the one
+  before a world is deleted (`R-m21b3-spec-NOTEB02A8E`), and the friends invite that a full-screen
+  game covers in Big Picture mode (`R-sws-7-NOTE-FRIENDS-FULLSCREEN`); and under Steam Input the
+  pad is read through the browser's Gamepad API, one press counted once. A pad types in every text
+  field of the game and the launcher: on Steam's keyboard where Steam draws it, which is not in
+  desktop mode, and on the page's own elsewhere, a browser and the Tauri app included. The
+  overlay, Steam's keyboard and what a page reads from a pad were measured on the operator's
+  Windows host as App ID 480, with one pad model; the launcher and the page's own keyboard are
+  proved with a mocked pad only. The records are the game's `docs/local-play.md` section 2 and its
+  `docs/DECISIONS.md` "The Steam overlay's state comes from Steam's callback, through the
+  project's own build of the binding", "Under Steam the game reads the pad through the browser's
+  Gamepad API, and the app calls no Steam Input API" and "Where Steam draws no keyboard, a pad
+  types on the page's own". Open: the operator's pad sitting (monster-realm#1164), and the two
+  residuals that wait for it. `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard
+  in Big Picture mode. `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for,
+  seen in Big Picture mode in a start from the library with no pad held, after which a pad opens
+  no keyboard for up to two minutes; its fix is built only once the sitting shows whether that
+  happens with a pad in the hand.
 - Netcode: **M-netcode-presence** (`np-*`; one snapshot per position in the store and a
   bounded continued walk for remote players, slewed at walking speed; `MoveInput::Face`, so a
   press of a direction you do not face turns and a press you face steps; a battle start drops
