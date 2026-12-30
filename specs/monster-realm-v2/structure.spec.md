@@ -80,7 +80,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
   `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
   is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` (built; monster-realm#1174) restated the
-  lines the encounter countdown had overtaken and set the order of the rest: 9, 3, 4, then 5 to 8.
+  lines the encounter countdown had overtaken and set the order of the rest: 9, 3, 4, then 5 to 8. Line 9 is built
+  (`st-73`; monster-realm#1175).
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -91,72 +92,16 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next three lines of `docs/refactors/tactics-content.md`, in the order `st-72` gave them (9, 3, 4), measured at
-`a375d70c`, whose code is that of `0c0df251`, the commit the plan counts them at. Lines 5 to 8, the fold, are
+Lines 3 and 4 of `docs/refactors/tactics-content.md`, in the order `st-72` gave them, measured at `a375d70c`; the plan
+counts their call sites and literals again with the roll per step gone (`st-73`). Lines 5 to 8, the fold, are
 sectioned when these are built. `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps
 the values the tactical weather and entry-ability waves start from.
-
-### st-73 — game-core: the encounter roll per step goes
-
-type: refactor · tier: routine · size: S
-touches: game-core/src/taming/rules.rs, game-core/src/taming/mod.rs, game-core/src/taming/types.rs, game-core/src/lib.rs, game-core/src/grass_encounter_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/benches/hot_paths.rs, game-core/benches/budgets.rs, game-core/benches/budget_check_tests.rs, server-module/src/movement_tests.rs, server-module/src/tactics_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: []
-
-A removal: line 9 of `docs/refactors/tactics-content.md`, with its section 3.4 as the reason. The server spends an
-encounter budget step by step, and nothing it ships rolls per step. `resolve_encounter` and `encounter_triggers`
-leave `taming/rules.rs` and the re-exports in `taming/mod.rs` and `lib.rs`. No production code calls either.
-
-One thing goes that the plan does not name (`st-72`'s note n1): the field `individuality_seed` of `WildSpawn`. No
-production code reads it. `start_wild_prepared` seeds each wild from `wild_seed`, and the column of the same name in
-`battle_wild_unit` holds that seed and stays. The fourth sub-roll goes with the field.
-
-**Kept exactly:** `encounter_sub_rolls` draws the trigger roll first and `resolve_spawn` discards it, so every seed
-gives the wild it gives today.
-`the_spawn_roll_seed_mix_pins_the_wild_species_and_levels_of_known_encounters_mutw3` in
-`server-module/src/tactics_tests.rs` holds that; its comment names `resolve_encounter` and is brought in line, its
-values are not edited.
-
-**Tests** (the tester's edit). In `grass_encounter_tests.rs` 14 tests call `resolve_encounter`:
-
-| Tests | What becomes of them |
-| --- | --- |
-| `resolve_encounter_rate_max_always_some_within_bands`, `_is_deterministic_and_seed_sensitive`, `_no_eligible_species_is_none`, `_weighting_favors_heavier_species`, `_level_varies_across_band` | Call `resolve_spawn` with the same asserted values, and are renamed for it |
-| `resolve_encounter_at_rate_1000_is_resolve_spawn` | Keeps its half about `resolve_spawn`: a wild at every seed and every level a band holds |
-| `resolve_encounter_reads_the_sand_rate_only_for_sand_wr261204r_2`, `resolve_encounter_unlisted_sand_is_none_beside_rated_kinds_wr261204r_2` | Written again in `rules_countdown_tests.rs` as cases of `encounter_step_cost`: grass, sand and water priced with sand alone rated, and with grass and water rated and sand not |
-| `resolve_encounter_rate_zero_is_always_none`, `resolve_encounter_rate_zero_none_for_all_seeds`, `resolve_encounter_unlisted_or_none_kind_is_none`, `a_step_onto_zone_1_shallow_water_can_start_an_encounter_wr261204u_2`, `a_step_onto_zone_0s_pond_never_starts_an_encounter_wr261204u_2` | Go. The tests of `encounter_step_cost` hold each fact the game still has; the PR names the survivor of each |
-| `resolve_encounter_individuality_seed_is_deterministic_in_input_seed` | Goes with its field. `pack_of_one_start_inserts_every_row_and_runs_the_chain_to_the_first_player_window_bt8_2` in `tactics_tests.rs` rebuilds a wild from the seed its row holds |
-
-The five tests of `encounter_triggers` in `taming/rules_tests.rs` go with the function.
-
-**The performance budget.** `encounter_step_cost` takes the place of `resolve_encounter` in `hot_paths.rs`,
-`budgets.rs` and the `EXPECTED_IDS` of `budget_check_tests.rs`. The bench prices a step onto grass on shipped
-content and asserts once, outside the measured closure, that it costs something. Its ceiling follows the rule at the
-head of `budgets.rs`: about 20 times a mean this slice measures, with the value, the date and the conditions beside
-it. The plan's trial read 218 ns; it is not the measurement. The other six ceilings stay.
-
-Comments that name the removed rules, or count the budgeted paths of the observability plan as six, are brought in
-line in the files listed. Pins: none beside `EXPECTED_IDS`. No eval and no mutation exclusion names either function.
-The rosters under `docs/debloat/baseline/` are a dated record and stay.
-
-The slice deletes line 9 from the plan and its row of the table, and corrects the sentences that say the two rules
-are there.
-
-- **ST73.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, the two rewritten cases among them, with no
-  asserted value of a kept test edited.
-- **ST73.2:** WHEN the server's wild-start tests run (`cargo nextest run -p monster-realm-module --features open_join tactics_tests`)
-  IT SHALL pass with no asserted value edited.
-- **ST73.3:** WHEN `just perf-budget` runs IT SHALL pass with a measurement for `encounter_step_cost`.
-
-Confirmed in the diff at merge, not by a criterion: `resolve_spawn` and `encounter_sub_rolls` change only by the
-fourth sub-roll and their comments; each of the two rewritten cases was seen to fail once against a rate read from a
-fixed kind, on an edit never committed; the `moved-tests:` rows cover all 19 tests above; no binding changed; the
-plan's line 9 is gone.
 
 ### st-74 — game-core, server: the encounter rules take the rates and entries they read
 
 type: refactor · tier: hard · size: M
 touches: game-core/src/taming/rules.rs, game-core/src/taming/types.rs, game-core/src/world.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/grass_encounter_tests.rs, game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/marshal.rs, server-module/src/marshal_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/tactics.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: [st-73]
+after: []
 
 An interface change: line 3 of `docs/refactors/tactics-content.md`, with the "`game-core` rules" row of its 4.3 and
 the `table_from_encounter_row` and `start_wild_prepared` rows of its 4.4 as the contract.
