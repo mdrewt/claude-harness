@@ -15,56 +15,6 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-184 — a held key or touch stops acting when it should, and the battle hint follows a failed input back (rv-20261230t0545z cluster 2; from st-60 NOTE38C45F)
-`touches: client/src/ui/screens/optionsScreen.ts, client/src/ui/screens/optionsScreen.test.ts, client/src/tactics/tacticsBattle.ts, client/src/tactics/tacticsBattle.test.ts, client/src/input/pointerSource.ts, client/src/input/pointerSource.test.ts, client/src/shell/inputState.ts, client/src/shell/inputState.test.ts, client/src/shell/input.ts, client/src/shell/input.test.ts, desktop/e2e/overlay.spec.ts, ARCHITECTURE.md`
-`after:` — · source: st-60 · residual: R-st-60-NOTE38C45F
-`category: ux-a11y · severity: MED`
-
-type: feature · tier: routine · size: S
-closes: R-st-60-NOTE38C45F, R-st-60-NOTE48E3FF, R-sws-6-NOTE6B0BE2, R-sws-6-NOTEB9A01B, R-gp-2-NOTE025DE2
-
-Measured at `a06ad15e` (review rv-20261230t0545z, cluster 2):
-
-- **Reset all.** Reproduced with a scratch test at `a06ad15e`: the question opens on No, one repeat of a
-  held Up moves it to Yes, and A then asks for the reset of every binding. The confirm branch passes
-  repeats on to the cursor (`client/src/ui/screens/optionsScreen.ts:207-217`). The evolve and shop
-  questions ignore a held arrow (`client/src/ui/screens/monstersScreen.ts:517-520`).
-- **The battle hint.** An input that throws is undone, but the list of what is put back leaves out the
-  hint (`client/src/tactics/tacticsBattle.ts:615-639`), which the paint writes
-  (`client/src/tactics/tacticsBattle.ts:1690`).
-- **A held Enter.** Letting go of everything also forgets which consumed keys are still down
-  (`client/src/shell/inputState.ts:96`). The guard on repeats then no longer holds
-  (`client/src/shell/input.ts:409`), and each repeat presses the focused button.
-- **A held touch.** The long-press timer ends only through the pointer's own events
-  (`client/src/input/pointerSource.ts:397`, `client/src/input/pointerSource.ts:457-462`), so it fires B
-  500 ms later under the overlay.
-- **Five assertions hold today's emptying of `navHeldCodes`** (`client/src/shell/inputState.test.ts:474`,
-  `client/src/shell/inputState.test.ts:487`, `client/src/shell/inputState.test.ts:504`,
-  `client/src/shell/inputState.test.ts:531`, `client/src/shell/inputState.test.ts:642`). Keep them:
-  remember the codes let go this way in a set of their own.
-- `inputState.ts` may import no shell module above it, so the pointer source's release has to be handed to
-  it. `mountPointerSource` (`client/src/shell/input.ts:754`) already receives the source and can do that, so
-  `main.ts` needs no change and st-68 can run beside this.
-
-EARS:
-
-- **C2.1** (R-st-60-NOTE38C45F) WHEN Up or Down repeats while the Reset all question is up, THE SYSTEM
-  SHALL keep the answer where it is; a fresh Up or Down SHALL still move it.
-- **C2.2** (R-st-60-NOTE48E3FF) WHEN an input of the tactical battle throws after the paint has begun,
-  THE SYSTEM SHALL answer `hint()` as it did before that input.
-- **C2.3** (R-sws-6-NOTE6B0BE2) WHEN a key whose press was consumed is still down after the focus went or
-  the overlay opened, THE SYSTEM SHALL cancel its repeats until it is released or pressed afresh.
-- **C2.4** (R-sws-6-NOTEB9A01B) WHEN the focus goes, the page is hidden or the overlay opens during a
-  touch, THE SYSTEM SHALL remove its ring and press no B for it, whether by the timer, by the touch's own
-  context menu or by its release.
-- **C2.5** (R-gp-2-NOTE025DE2) WHEN the slice merges, THE SYSTEM SHALL have an `ARCHITECTURE.md` paragraph
-  on `inputState.ts` that names `releaseOnFocusLoss` as what `main.ts` registers, every caller of
-  `releaseAllInput`, and the pointer source among what `releaseAllInput` lets go.
-
-Tests: one vitest case for each of C2.1 to C2.4 in the test files above, each seen red first (C2.2's
-must throw from the paint, as a throw from the rules comes before the hint is written); C2.5 by reading; and in
-`overlay.spec.ts` a held Enter across the overlay in the Electron app. Lens: `reviewer`.
-
 ### rb-183 — the app's own world host is identified, stopped and upgraded on Windows, and between two real modules (rv-20261230t0545z cluster 1; from lpw-12 NOTE418609)
 `touches: .github/workflows/ci.yml, justfile, scripts/ci-tools.sh, scripts/ci-parity.test.mjs, desktop/electron/src/host.ts, desktop/electron/src/host.test.ts, desktop/electron/src/worlds.ts, desktop/electron/src/worlds.test.ts, desktop/electron/src/windowsHost.test.ts, desktop/vitest.config.ts, desktop/e2e/worlds.spec.ts, docs/local-play.md`
 `after:` — · source: lpw-12 · residual: R-lpw-12-NOTE418609
