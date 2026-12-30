@@ -79,8 +79,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
   `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
-  is built (`st-70`; monster-realm#1172), line 2 is `st-71`, and `st-72` restates the lines the encounter
-  countdown has overtaken.
+  is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` restates the
+  lines the encounter countdown has overtaken.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -91,53 +91,12 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next lines of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
+The next line of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
 `26e1e085`, before the combat plan was built and before a wild encounter became a countdown: where a section and
 the plan differ, the section stands. Line 3 no longer describes the code, so a design slice restates it, with the
 parts of lines 4 and 8 that rest on it, before any of the three is sectioned.
 `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
 weather and entry-ability waves start from.
-
-### st-71 — game-core, server: the monster rules take the species id and base stats they read
-
-type: refactor · tier: hard · size: M
-touches: game-core/src/monster/rolls.rs, game-core/src/monster/rolls_tests.rs, game-core/src/evolution/transform.rs, game-core/src/evolution/eligibility_tests.rs, game-core/src/tactics/recruit.rs, game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/evolution.rs, server-module/src/evolution_tests.rs, server-module/src/marshal.rs, server-module/src/marshal_tests.rs, server-module/src/movement.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/tactics_settle_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: [st-70]
-
-An interface change: line 2 of `docs/refactors/tactics-content.md`, with the "`game-core` rules" row of its 4.3 and
-the `species_from_row` and `join_with_kit` rows of its 4.4. `evolve`, `build_monster` and `roll_starter` take a species id
-and a `&StatBlock` where they take a `&Species`. Each reads only those two today and returns what it returns today
-for the same values. The plan's count still holds: 54 call sites in 14 files, four of them the server's production
-code (`apply_evolution` in `evolution.rs`, `join_with_kit` in `movement.rs`, and the wild rebuild and
-`wild_anchor_monster` in `tactics.rs`). `rebuild_recruited` keeps its `&Species` and passes the two values on.
-
-`species_from_row` goes. `marshal.rs` gains one `pub(crate)` function that builds the `StatBlock` of a
-`SpeciesRow`; `apply_evolution`, `join_with_kit` and `loser_base_stat_total`, which spells the same six fields in
-that file, call it. `content.rs`, `raising.rs` and `battle.rs` spell them too and are not in this slice: the PR
-names them. The `Species` literal in `join_with_kit` goes, and with it the `ability: None` it invents.
-
-Kept exactly: in `apply_evolution` and `join_with_kit`, the order of reads, the error text for a missing species,
-and the one `ctx.random()` draw in its place; the tier of the public row still comes from the species row. The
-error arm of `species_from_row` never ran, since it always returned `Ok`.
-
-Tests: a test that built a `Species` only to call one of the three passes an id and a `StatBlock`. A test that uses
-the species for anything else keeps it. `eg1_species_from_row_carries_tier` goes with its function; the PR's
-`moved-tests:` row names `nh_evolve_success_dual_writes_and_files_one_notice` in `evolution_tests.rs`, which holds
-the public row to the target's fresh tier, and the tester sees it fail once against a constant tier in
-`apply_evolution`, on an edit that is never committed.
-
-Pins: none. The mutation exclusions of `.cargo/mutants.toml` that name `tactics.rs` are keyed on the function
-`dev_arm_deadline` and a column, and stay true.
-
-- **ST71.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass with no asserted value edited.
-- **ST71.2:** WHEN the server's suite runs with `--features monster-realm-module/open_join` and with
-  `--features monster-realm-module/dev_reducers` IT SHALL pass, the evolution, starter-grant, wild-start and
-  recruit tests among them, with no asserted value edited.
-- **ST71.3:** WHEN `just ci` runs IT SHALL pass, with the bench compiled and no generated binding changed.
-
-Confirmed in the diff at merge, not by a criterion: no production site builds a `Species` from a table row; the
-bodies of the three rules differ from the base only in the two names they read; no reducer reads a table it did
-not read, or reads one in another order; the plan's line 2 and its two rows of 4.4 are gone.
 
 ### st-72 — design: what the encounter rules take now that a wild encounter is a countdown
 
