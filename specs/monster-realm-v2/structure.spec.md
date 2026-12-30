@@ -70,7 +70,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `test-pins.md` (all built, the file deleted by `st-67`; monster-realm#1167). Three or more plans
   listing extractions ask no further ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
-  structure pass of 2026-12-26): `client-join.md`'s one slice, then `desktop-bridge.md`'s. Every row of
+  structure pass of 2026-12-26): `client-join.md`'s one slice (built, the file
+  deleted by `st-68`; monster-realm#1169), then `desktop-bridge.md`'s. Every row of
   theirs, whatever its kind (a restructure, an interface or ownership change, a `type: docs` row), is
   sectioned as an extraction is, one of the next three a tick sections, and its slice deletes its plan
   line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
@@ -89,67 +90,10 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The one slice each of `docs/refactors/client-join.md` and `docs/refactors/desktop-bridge.md`, both measured at
-`1192b8fb`. Each deletes its plan file. After them: `tactics-content.md`'s.
+The one slice of `docs/refactors/desktop-bridge.md`, measured at `1192b8fb`. It deletes its plan file. After it:
+`tactics-content.md`'s.
 `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
 weather and entry-ability waves start from.
-
-### st-68 — client: the join decision is `decideJoin` in `net/joinGate.ts`
-
-type: refactor · tier: hard · size: M
-touches: client/src/net/joinGate.ts, client/src/net/joinGate.test.ts, client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/claimCode.test.ts, client/src/shell/account.ts, client/src/main.ts, client/src/ui/claimModel.ts, client/src/ui/claimModel.test.ts, ARCHITECTURE.md, docs/DECISIONS.md, docs/refactors/client-join.md
-after: []
-
-An interface change: the one slice of `docs/refactors/client-join.md`. Its section 6 is the contract (symbols,
-the shape it leaves, tests), with the names and shapes of 2.2, the owners of 5.2 and the rulings of 5.3 and 5.4.
-In short: new `JoinFacts`, `JoinStep`, `decideJoin` and `needsAccount` in `client/src/net/joinGate.ts`; in
-`connection.ts` the gate of the `onApplied` handler becomes the facts, the call and `runJoinStep`, a switch with
-a case for each step and `step satisfies never;` after it; `claimAtGate` holds the claim arm's statements as
-they are; `join()` asks `needsAccount`; and `attemptBuild` and `runScopeEffect` each gain one statement that
-ties them to their union.
-
-Re-measured: since the plan's commit `connection.ts` changed only where the OIDC renewal is shared
-(`resolveCredential`, `sharedRenewal`, the attempt's watchdog; `rb-180`). The gate, `join()`, `attemptJoin`,
-`runFirstContact` and `sendClaim` are as the plan reads them. `connection.runtime.test.ts` has changed since
-(`rb-180`, `st-65`), so its tests are found by title.
-
-Kept exactly: the claim code is read first, then the world's rows and only toward a world; `firstContactSpent`
-is set before the contact starts; the gate runs before the world scope opens, and every callback before
-`onReady` or `onReconnect`; the join goes through `wrapReducerLogging(c, opts.onSend)` and the claim goes on `c`,
-so a claim code never reaches the logger. No `let` changes owner. `connect`'s options and returned object keep
-their signatures.
-
-Tests, written by the tester before the production edit, as section 6 lists them: `joinGate.test.ts`, with no
-mock and every expected step written by hand (red until the module exists), and two tests in
-`connection.runtime.test.ts` that pass at the base (the snapshot's join reaches `onSend` once; the gate's claim
-send does not reach it). The tester sees each of the two fail once against a local edit that is never committed.
-No assertion is edited, no mock widened, no test deleted.
-
-Comment-only edits: the comments that name the `G18` pin or place the veto in `onApplied`, in `connection.ts`,
-`claimCode.test.ts`, `shell/account.ts`, `main.ts`, `claimModel.ts` and `claimModel.test.ts`. In `ARCHITECTURE.md`
-the passages section 6 names, one of which says the first ownership refusal teaches the connection toward any
-target but an official one: a `local` or `private` world's refusal does not. In `docs/DECISIONS.md` the two
-sentences of the plan's entry that point at the plan file.
-
-Pins: none. No test, eval or script reads `connection.ts` as text, and no mutation run covers TypeScript.
-
-- **ST68.1:** WHEN `npx vitest run src/net/joinGate.test.ts` runs in `client/` IT SHALL pass, with a case for each
-  step, a pair for each fact that flips the answer, and a case for every two clauses that can both hold.
-- **ST68.2:** WHEN the suites that reach the gate through `connect()` run (`npx vitest run
-  src/net/connection.test.ts src/net/connection.runtime.test.ts src/net/connection.conversationCoalesce.test.ts
-  src/main.protocolCheck.test.ts src/main.targetKindGate.test.ts` in `client/`) IT SHALL pass with the two logger
-  tests added and no assertion edited.
-- **ST68.3:** WHEN `client/e2e/signin-gate.spec.ts` and `client/e2e/local-identity.spec.ts` run IT SHALL pass
-  unedited.
-- **ST68.4:** WHEN `just desktop-e2e electron` runs with no argument IT SHALL pass with no file under `desktop/`
-  edited.
-- **ST68.5:** WHEN the client is type-checked and linted and its whole unit suite runs (the client recipes of
-  `just ci`) IT SHALL pass.
-
-Confirmed in the diff at merge, not by a criterion: `net/joinGate.ts` imports only the type `WorldEntry`;
-`runJoinStep` has no default arm; each case makes the calls of its old arm on the same connection object;
-`claimAtGate` is the base's statements; the six comment edits change no code; the plan file is gone and
-`docs/DECISIONS.md` no longer names it.
 
 ### st-69 — desktop: `main` of the Electron shell is an outline of its named parts
 
