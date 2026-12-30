@@ -67,8 +67,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 - **Plan order (operator decision claude-harness#410, 2026-12-22: the recommendation taken).**
   When several `docs/refactors/` plans list extractions, sectioning keeps file order after the
   `client/src/main.ts` rule: `combat-carried-rules.md` first (all its lines are built), then
-  `test-pins.md`. Three or more plans listing extractions ask no further
-  ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
+  `test-pins.md` (all built, the file deleted by `st-67`; monster-realm#1167). Three or more plans
+  listing extractions ask no further ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
   structure pass of 2026-12-26): `client-join.md`'s one slice, then `desktop-bridge.md`'s. Every row of
   theirs, whatever its kind (a restructure, an interface or ownership change, a `type: docs` row), is
@@ -86,61 +86,13 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   monster-realm#1159): `rain_boosts_water_damage_known_answer` in `combat/weather_tests.rs` says it catches
   the weather modifier applied before variance, and it cannot: its fixture's variance of 100 gives 3 in both
   orders. A wave that changes where the modifier applies adds a case whose variance tells the two apart.
-- **Carried from `st-57` (its section and notes; monster-realm#1119)**, for line 8 of `test-pins.md`, its last:
-  - The plan's counts are those of `485e8bca`, so a slice finds each site by what it asserts. A count
-    of the same fact that a later slice added and no row names takes the disposition of the row like
-    it, listed in the PR.
-  - For a protected fact, a survivor counts only once it has been seen red on the assertion its row
-    names. Where it stays green, the PR names the test that does go red; where none does, the
-    assertion stays. `st-56` and `st-57` each measured rows whose named survivor stayed green, because
-    both sides of its equality follow the same registry. In `st-57` what went red was the overlay
-    ids' hand-written roster and the hand-written tables.
-  - "Catalog keys" and "The locale registry" have no slice line and no duplicate left. They go with
-    the file when the last line does.
 
 ## Slices
 
-The last lines of three plans, all measured at `1192b8fb`: line 8 of `docs/refactors/test-pins.md`, then the
-one slice each of `docs/refactors/client-join.md` and `docs/refactors/desktop-bridge.md`. Each deletes its plan
-file. After them: `tactics-content.md`'s. `docs/refactors/combat-carried-rules.md` lists nothing to remove any
-more and keeps the values the tactical weather and entry-ability waves start from.
-
-### st-67 — client tests: the help entries have one owner
-
-type: refactor · tier: routine · size: S
-touches: client/src/ui/helpModel.test.ts, client/src/ui/helpView.test.ts, client/src/main.help.test.ts, client/src/ui/screens/helpScreen.test.ts, client/e2e/ui-help.spec.ts, docs/refactors/test-pins.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: []
-
-Line 8 of `docs/refactors/test-pins.md`, its last: tests only, and the tester makes the edit. The slice takes
-every row of "Help entries" and the title changes the rows and the owner paragraph name. The hand-written list
-`EXPECTED_ENTRY_KEYS` in `helpModel.test.ts` stays and is the one owner. All the rows still match their tests by
-title and count: 4 sites in `helpModel.test.ts`, 4 in `helpView.test.ts`, 5 in `main.help.test.ts`.
-
-The plan does not name `client/e2e/ui-help.spec.ts`, which counts 16 Encyclopedia rows at two sites: the "UIF14.4
-the Encyclopedia lists sixteen terms" test and one later test of the same file. Both become
-`ENTRY_KEYS.length`, imported from `client/src/ui/helpModel.ts` (other specs already import from `client/src`),
-and the title loses its count. Without them a new help entry would still edit a file outside its module.
-
-Pins: the open acceptance ledgers under the harness's `memory/projects/gates/` are searched for each title before
-it changes. The fact is not protected. The tester still re-creates the section's defect (one key removed from
-`ENTRY_KEYS`) on a scratch copy, and the PR shows the owner red on it.
-
-The slice deletes the plan file, and with it the two sections that have no duplicate left ("Catalog keys", "The
-locale registry"). In `docs/DECISIONS.md`, "Each client registry has one test that states its members" loses its
-closing sentence, which points at the file. The two later plans that cite the file are deleted by their own
-slices and are not edited here.
-
-- **ST67.1:** WHEN the four unit files run (`npx vitest run src/ui/helpModel.test.ts src/ui/helpView.test.ts
-  src/main.help.test.ts src/ui/screens/helpScreen.test.ts` in `client/`) IT SHALL pass with every row of the
-  plan's section applied.
-- **ST67.2:** WHEN `client/e2e/ui-help.spec.ts` runs through the project's e2e recipe IT SHALL pass with both
-  counts read from `ENTRY_KEYS`.
-- **ST67.3:** WHEN the client is type-checked and linted and its whole unit suite runs (the client recipes of
-  `just ci`) IT SHALL pass with no other test file edited.
-
-Confirmed in the diff at merge, not by a criterion: no production file changes; `EXPECTED_ENTRY_KEYS` is the
-base's, key for key; no per-member expectation (a term, a definition, `related`) changes; the plan file is gone
-and `docs/DECISIONS.md` no longer names it.
+The one slice each of `docs/refactors/client-join.md` and `docs/refactors/desktop-bridge.md`, both measured at
+`1192b8fb`. Each deletes its plan file. After them: `tactics-content.md`'s.
+`docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
+weather and entry-ability waves start from.
 
 ### st-68 — client: the join decision is `decideJoin` in `net/joinGate.ts`
 
