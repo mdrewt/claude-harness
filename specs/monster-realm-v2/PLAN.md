@@ -112,7 +112,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    step, not a milestone. It has no spec, nothing in it launches, and no spec is authored for it. It
    relies on every item above it: M-local-play, M-account-service (acs-11 gives it the game's own
    Steam app), M25, M-battle-tactics depth, the residual fill-work and the structural work.
-   It also relies on M21b-3 (§Built) and its one open repair, rb-185 (`residuals.spec.md`). Invited
+   It also relies on M21b-3 (§Built). Invited
    players play the Steam build on the game's own app. The block lifts when the operator records the
    closed beta as shipped; that is also the lifting event for M-steam-features's
    `blocked:closed-beta-release`.
@@ -239,16 +239,18 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   field of the game and the launcher: on Steam's keyboard where Steam draws it, which is not in
   desktop mode, and on the page's own elsewhere, a browser and the Tauri app included. The
   overlay, Steam's keyboard and what a page reads from a pad were measured on the operator's
-  Windows host as App ID 480, with one pad model; the launcher and the page's own keyboard are
-  proved with a mocked pad only. The records are the game's `docs/local-play.md` section 2 and its
+  Windows host as App ID 480, with one pad model; the launcher and the page's own keyboard were
+  worked with that pad in one sitting, in desktop mode, and are otherwise proved with a mocked pad.
+  The records are the game's `docs/local-play.md` section 2 and its
   `docs/DECISIONS.md` "The Steam overlay's state comes from Steam's callback, through the
   project's own build of the binding", "Under Steam the game reads the pad through the browser's
   Gamepad API, and the app calls no Steam Input API" and "Where Steam draws no keyboard, a pad
   types on the page's own". The operator's
-  second pad sitting (monster-realm#1164, 2026-12-30) finished Steam's keyboard over Name. Open:
-  rb-185 (`residuals.spec.md`). Started from the library in Big Picture mode, with a pad in the
-  hand, Steam accepted the request and drew nothing, and the pad opens no keyboard for up to two
-  minutes.
+  second pad sitting (monster-realm#1164, 2026-12-30) finished Steam's keyboard over Name. Started
+  from the library in Big Picture mode, Steam accepted the request and drew nothing: where no
+  overlay is reported open within a second of the request, the page's own keyboard opens (`rb-185`,
+  proved against a stand-in for Steam). Not measured: a pad's A that makes Steam draw its keyboard,
+  a start from the game's own library entry, and a Steam Deck.
 - Netcode: **M-netcode-presence** (`np-*`; one snapshot per position in the store and a
   bounded continued walk for remote players, slewed at walking speed; `MoveInput::Face`, so a
   press of a direction you do not face turns and a press you face steps; a battle start drops
