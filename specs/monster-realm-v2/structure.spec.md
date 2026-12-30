@@ -78,8 +78,9 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
-  `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its lines 1
-  and 2 are `st-70` and `st-71`, and `st-72` restates the lines the encounter countdown has overtaken.
+  `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
+  is built (`st-70`; monster-realm#1172), line 2 is `st-71`, and `st-72` restates the lines the encounter
+  countdown has overtaken.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -90,53 +91,12 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The first lines of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
+The next lines of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
 `26e1e085`, before the combat plan was built and before a wild encounter became a countdown: where a section and
 the plan differ, the section stands. Line 3 no longer describes the code, so a design slice restates it, with the
 parts of lines 4 and 8 that rest on it, before any of the three is sectioned.
 `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
 weather and entry-ability waves start from.
-
-### st-70 — game-core tests: a skill is built in one place
-
-type: refactor · tier: routine · size: S
-touches: game-core/src/fixtures.rs, game-core/src/lib.rs, game-core/Cargo.toml, server-module/Cargo.toml, game-core/src/combat/battle_core_tests.rs, game-core/src/combat/damage.rs, game-core/src/combat/weather_tests.rs, game-core/src/content.rs, game-core/src/monster/battle_redteam_tests.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/resolve_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: []
-
-Line 1 of `docs/refactors/tactics-content.md`, with its section 4.1 as the contract. Test scaffolding and the
-module it needs; the tester makes the edit. No production function changes.
-
-New `game-core/src/fixtures.rs` holds `fixtures::skill(id, affinity, power, accuracy) -> SkillDef`, compiled under
-`any(test, feature = "fixtures")`. `game-core/Cargo.toml` gains the feature, outside `default`, and
-`server-module/Cargo.toml` a dev-dependency on `game-core` that enables it. No server test builds a `SkillDef`
-today: the server's first use comes with line 4, and the manifest line is here so that the proof below is made
-once. The function's other fields hold values the checks of a skill's own row accept, spelt in its doc comment.
-
-The plan's 48 test literals are 15 now, in seven files: `damage.rs` 7 (all in its `mod tests`, one of them the
-helper `fire_skill_40`), `weather_tests.rs` 2, `battle_redteam_tests.rs` 2, and one each in
-`battle_core_tests.rs`, `content.rs` (`fixture_skill`, in its `mod tests`), `tactics/content_tests.rs` (`sk`) and
-`tactics/resolve_tests.rs`. Each becomes a call, with struct-update syntax where the test needs another value. A
-per-file helper calls the fixture or goes. A value a test depends on is written at the test, never left to the
-fixture: `f9_validate_content_accepts_zero_power_skill` keeps its power of 0 in sight. The two production literals
-(`dmg_ref` in `tactics/content.rs`, `skill_def_of` in `tactics/resolve.rs`) stay, and so do the RON texts.
-
-Pins: none. No test or eval reads these files or the two manifests as text for what changes here. No mutation
-exclusion names them; the PR states what `just mutate-diff` reports for the new function.
-
-The slice deletes line 1 from the plan, its row of the table and the sentences of section 5 that speak of line 1
-alone. `ARCHITECTURE.md` says where a test builds a content row.
-
-- **ST70.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass with the same number of tests as at the base
-  and no asserted value edited.
-- **ST70.2:** WHEN the workspace is linted for all targets, with all features and with none named (`just lint` and
-  `cargo check --workspace --all-targets`), IT SHALL pass.
-- **ST70.3:** WHEN `cargo tree -e normal,build -f '{p} [{f}]'` runs for `monster-realm-module` (target
-  `wasm32-unknown-unknown`, no default features, once with `world` and once with `official`) and for `client-wasm`
-  IT SHALL print a `game-core` line whose features do not hold `fixtures`.
-
-Confirmed in the diff at merge, not by a criterion: outside `mod tests` blocks and `*_tests.rs`, only the module's
-declaration in `lib.rs`, `fixtures.rs` and the two manifests change; no `SkillDef` literal is left in test code
-except the one in `fixtures.rs`; the plan's line 1 is gone.
 
 ### st-71 — game-core, server: the monster rules take the species id and base stats they read
 
