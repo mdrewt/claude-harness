@@ -79,8 +79,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
   `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
-  is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` restates the
-  lines the encounter countdown has overtaken.
+  is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` (built; monster-realm#1174) restated the
+  lines the encounter countdown had overtaken and set the order of the rest: 9, 3, 4, then 5 to 8.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -91,49 +91,163 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The next line of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
-`26e1e085`, before the combat plan was built and before a wild encounter became a countdown: where a section and
-the plan differ, the section stands. Line 3 no longer describes the code, so a design slice restates it, with the
-parts of lines 4 and 8 that rest on it, before any of the three is sectioned.
-`docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
-weather and entry-ability waves start from.
+The next three lines of `docs/refactors/tactics-content.md`, in the order `st-72` gave them (9, 3, 4), measured at
+`a375d70c`, whose code is that of `0c0df251`, the commit the plan counts them at. Lines 5 to 8, the fold, are
+sectioned when these are built. `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps
+the values the tactical weather and entry-ability waves start from.
 
-### st-72 — design: what the encounter rules take now that a wild encounter is a countdown
+### st-73 — game-core: the encounter roll per step goes
 
-type: design · tier: hard · size: S
-touches: docs/DECISIONS.md, docs/refactors/tactics-content.md
-after: [st-70, st-71]
+type: refactor · tier: routine · size: S
+touches: game-core/src/taming/rules.rs, game-core/src/taming/mod.rs, game-core/src/taming/types.rs, game-core/src/lib.rs, game-core/src/grass_encounter_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/benches/hot_paths.rs, game-core/benches/budgets.rs, game-core/benches/budget_check_tests.rs, server-module/src/movement_tests.rs, server-module/src/tactics_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
+after: []
 
-Line 3 of `docs/refactors/tactics-content.md` was written when a grass step rolled an encounter. Since then
-(`wr261204-r`, monster-realm#957; `wr261204-l`, monster-realm#1014) a zone has a rate for each encounter kind and the
-server spends a budget step by step. What the plan says and what the code does at `2ee3a3cd`:
+A removal: line 9 of `docs/refactors/tactics-content.md`, with its section 3.4 as the reason. The server spends an
+encounter budget step by step, and nothing it ships rolls per step. `resolve_encounter` and `encounter_triggers`
+leave `taming/rules.rs` and the re-exports in `taming/mod.rs` and `lib.rs`. No production code calls either.
 
-| The plan | The code |
+One thing goes that the plan does not name (`st-72`'s note n1): the field `individuality_seed` of `WildSpawn`. No
+production code reads it. `start_wild_prepared` seeds each wild from `wild_seed`, and the column of the same name in
+`battle_wild_unit` holds that seed and stays. The fourth sub-roll goes with the field.
+
+**Kept exactly:** `encounter_sub_rolls` draws the trigger roll first and `resolve_spawn` discards it, so every seed
+gives the wild it gives today.
+`the_spawn_roll_seed_mix_pins_the_wild_species_and_levels_of_known_encounters_mutw3` in
+`server-module/src/tactics_tests.rs` holds that; its comment names `resolve_encounter` and is brought in line, its
+values are not edited.
+
+**Tests** (the tester's edit). In `grass_encounter_tests.rs` 14 tests call `resolve_encounter`:
+
+| Tests | What becomes of them |
 | --- | --- |
-| The grass trigger calls `resolve_encounter` with the row's rate | No production code calls `resolve_encounter`: a bench and `grass_encounter_tests.rs` do. The countdown calls `encounter_step_cost` and `encounter_reveal`, each with an `Option<&EncounterTable>` |
-| `start_wild_tactical` builds an `EncounterTable` with the rate replaced | It passes the registry's table to `resolve_spawn`; the literal is gone |
-| `entries_from_encounter_row` replaces `table_from_encounter_row`, since the trigger needs only entries | `encounter_step_cost` reads the kind's rate and the entries' level bands, and `encounter_reveal` the rates, from a table built out of the `encounter` row |
-| Only the server reads an encounter table | `client-wasm` replays the same cost through `predicted_stop`, over the embedded tables in `EncounterContent` |
-| `fixtures::encounter_table(zone_id, encounter_rate, entries)` | `EncounterTable` holds `rates: Vec<KindRate>` |
+| `resolve_encounter_rate_max_always_some_within_bands`, `_is_deterministic_and_seed_sensitive`, `_no_eligible_species_is_none`, `_weighting_favors_heavier_species`, `_level_varies_across_band` | Call `resolve_spawn` with the same asserted values, and are renamed for it |
+| `resolve_encounter_at_rate_1000_is_resolve_spawn` | Keeps its half about `resolve_spawn`: a wild at every seed and every level a band holds |
+| `resolve_encounter_reads_the_sand_rate_only_for_sand_wr261204r_2`, `resolve_encounter_unlisted_sand_is_none_beside_rated_kinds_wr261204r_2` | Written again in `rules_countdown_tests.rs` as cases of `encounter_step_cost`: grass, sand and water priced with sand alone rated, and with grass and water rated and sand not |
+| `resolve_encounter_rate_zero_is_always_none`, `resolve_encounter_rate_zero_none_for_all_seeds`, `resolve_encounter_unlisted_or_none_kind_is_none`, `a_step_onto_zone_1_shallow_water_can_start_an_encounter_wr261204u_2`, `a_step_onto_zone_0s_pond_never_starts_an_encounter_wr261204u_2` | Go. The tests of `encounter_step_cost` hold each fact the game still has; the PR names the survivor of each |
+| `resolve_encounter_individuality_seed_is_deterministic_in_input_seed` | Goes with its field. `pack_of_one_start_inserts_every_row_and_runs_the_chain_to_the_first_player_window_bt8_2` in `tactics_tests.rs` rebuilds a wild from the seed its row holds |
 
-One production site still builds an `EncounterTable` from a row, and line 8 gives that struct two fields the row
-has no column for. The recorded rule stands ("a rule takes the values it reads") and Z3 stands: the two fields join
-`EncounterTable`, and the `encounter` row, its reader and the schema do not change. The questions left:
+The five tests of `encounter_triggers` in `taming/rules_tests.rs` go with the function.
 
-1. What do `encounter_step_cost`, `encounter_reveal`, `resolve_spawn` and `roll_encounter` take, so that the server
-   builds no `EncounterTable` from a row and the client and the server go on pricing a step by one rule? At least two
-   shapes are scored, the smallest among them (each rule takes the slices it reads).
-2. Does `resolve_encounter`, with its bench and its budget line, stay, change or go, given that nothing ships it?
-3. What does `fixtures::encounter_table` take?
+**The performance budget.** `encounter_step_cost` takes the place of `resolve_encounter` in `hot_paths.rs`,
+`budgets.rs` and the `EXPECTED_IDS` of `budget_check_tests.rs`. The bench prices a step onto grass on shipped
+content and asserts once, outside the measured closure, that it costs something. Its ceiling follows the rule at the
+head of `budgets.rs`: about 20 times a mean this slice measures, with the value, the date and the conditions beside
+it. The plan's trial read 218 ns; it is not the measurement. The other six ceilings stay.
 
-The slice rewrites lines 3, 4 and 8 of the plan and every passage of its sections 1 to 4 that the answers make
-false, with call sites and literals counted again, and leaves the lines it does not reach. It changes the
-decision's entry, "Tactical content is part of the row it describes", only where the answer changes what that entry
-says.
+Comments that name the removed rules, or count the budgeted paths of the observability plan as six, are brought in
+line in the files listed. Pins: none beside `EXPECTED_IDS`. No eval and no mutation exclusion names either function.
+The rosters under `docs/debloat/baseline/` are a dated record and stay.
 
-- **ST72.1:** WHEN the design is recorded THE SYSTEM SHALL answer the three questions in the plan, each with the
-  judged alternatives and what the choice rules out, and list the slices left with their symbols, files and order.
-- **ST72.2:** WHEN lines 3, 4 and 8 are read against the code at the slice's base THE SYSTEM SHALL name no function,
-  field, call site or count that is not there.
+The slice deletes line 9 from the plan and its row of the table, and corrects the sentences that say the two rules
+are there.
 
-Both are checked by reading. Confirmed at merge: no code changes; no table, column or binding is proposed for change.
+- **ST73.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, the two rewritten cases among them, with no
+  asserted value of a kept test edited.
+- **ST73.2:** WHEN the server's wild-start tests run (`cargo nextest run -p monster-realm-module --features open_join tactics_tests`)
+  IT SHALL pass with no asserted value edited.
+- **ST73.3:** WHEN `just perf-budget` runs IT SHALL pass with a measurement for `encounter_step_cost`.
+
+Confirmed in the diff at merge, not by a criterion: `resolve_spawn` and `encounter_sub_rolls` change only by the
+fourth sub-roll and their comments; each of the two rewritten cases was seen to fail once against a rate read from a
+fixed kind, on an edit never committed; the `moved-tests:` rows cover all 19 tests above; no binding changed; the
+plan's line 9 is gone.
+
+### st-74 — game-core, server: the encounter rules take the rates and entries they read
+
+type: refactor · tier: hard · size: M
+touches: game-core/src/taming/rules.rs, game-core/src/taming/types.rs, game-core/src/world.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/grass_encounter_tests.rs, game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/marshal.rs, server-module/src/marshal_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/tactics.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
+after: [st-73]
+
+An interface change: line 3 of `docs/refactors/tactics-content.md`, with the "`game-core` rules" row of its 4.3 and
+the `table_from_encounter_row` and `start_wild_prepared` rows of its 4.4 as the contract.
+
+| Rule | Takes |
+| --- | --- |
+| `encounter_step_cost` | `rates: &[KindRate]` and `entries: &[EncounterEntry]` where it takes an `Option<&EncounterTable>` |
+| `encounter_reveal` | the rates |
+| `resolve_spawn`, `roll_encounter` | the entries |
+
+Each returns what it returns today for the same values, and two empty slices return what `None` does.
+`predicted_stop`, `stop_owed` and `stop_bound` keep their signatures. `EncounterContent` keeps its fields and gains
+`rates_and_entries(zone_id)`, both lists empty for a zone with no table, and the two rules that price a step do it
+through that method. The rate of a kind is looked up in one function, `rate_of` over a slice in `taming/types.rs`,
+which `EncounterTable::rate_of` calls. It is public at that path and not re-exported.
+
+**The server.** `zone_encounters_from_row` in `marshal.rs` replaces `table_from_encounter_row` and returns a
+`ZoneEncounters`, a struct private to the crate that holds the row's `rates` and `entries`. `zone_encounters` in
+`movement.rs` replaces `zone_encounter_table` and gives the empty one for a zone with no row or a malformed one.
+`step_cost`, `latest_step_cost`, `published_hint` and `count_down` pass its lists on, and `start_wild_prepared` passes
+the registry table's entries. After it no production code holds an `EncounterTable` literal.
+
+Kept exactly: a row with more rates than kinds, or with a level `Level::new` refuses, is refused whole with the same
+text, logged once as `encounter_table_error` under the same limiter, and then costs nothing and reveals nothing; the
+tick reads a zone's row at most once, by the first hint that needs it; the order of reads and of `ctx.random()`
+draws. No reducer reads a table it did not read.
+
+**Tests.** A test that passes a table passes its lists, and one that passes `None` passes empty ones. The helpers
+`cost_table` (`rules_countdown_tests.rs`) and `table` (`world.rs`) build no table any more.
+`reveal_of_no_table_is_zero_wr261204_l3` in `world.rs` goes: it would repeat the first assertion of
+`reveal_of_a_table_without_a_positive_rate_is_zero_wr261204_l3`. In `marshal_tests.rs` the three assertions that read
+the zone id back go, since a `ZoneEncounters` has none; a rate is read back through `rate_of` over the slice. No other
+asserted value changes.
+
+Pins: `movement_tests.rs` reads `movement.rs` as text for the wander cadence, and `privacy_tests.rs` reads
+`marshal.rs` for the body of `now_ms`. Neither span moves; a comment in `marshal.rs` holds no bare double quote, or
+that second reader loses its place. No mutation exclusion names these functions.
+
+The slice deletes line 3 from the plan, its row of the table and the two rows of 4.4, and brings the paragraph of
+`ARCHITECTURE.md` on the `encounter` row and the comments that name the replaced functions in line.
+
+- **ST74.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, with a test that two empty slices cost
+  nothing and one that a zone with no table gives two empty lists.
+- **ST74.2:** WHEN the server's suite runs with `--features monster-realm-module/open_join` and with
+  `--features monster-realm-module/dev_reducers` IT SHALL pass, the countdown, malformed-row and wild-start tests
+  among them.
+- **ST74.3:** WHEN `just ci` runs IT SHALL pass, with the client's parity vectors and every generated binding
+  unchanged.
+
+Confirmed in the diff at merge, not by a criterion: the bodies of the four rules differ from the base only in where
+they read the rates and the entries; no rule takes an `EncounterTable`; no `EncounterTable` literal is left in
+production code; the plan's line 3 is gone.
+
+### st-75 — tests: a species, an item and an encounter table are built in one place
+
+type: refactor · tier: routine · size: S
+touches: game-core/src/fixtures.rs, game-core/src/content.rs, game-core/src/combat/ability_tests.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/recruit_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/src/grass_encounter_tests.rs, game-core/src/monster/rolls_tests.rs, server-module/src/marshal_tests.rs, server-module/src/raising_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
+after: [st-74]
+
+Line 4 of `docs/refactors/tactics-content.md`, with its section 4.1 as the contract. Test scaffolding; the tester
+makes the edit. No production function changes.
+
+`game-core/src/fixtures.rs` gains `species(id, affinity, base_stats) -> Species`, `item(id) -> ItemDef` and
+`encounter_table(zone_id, rates, entries) -> EncounterTable`. Every other field holds a value the checks of its own
+row accept, spelt in the doc comment. An encounter table has no other field today, and its fixture never fills in a
+rate or an entry. The feature and the server's dev-dependency are there since `st-70`.
+
+| Type | Test literals that become calls |
+| --- | --- |
+| `Species` | 7: `content.rs` 2, `tactics/content_tests.rs` 2, and one each in `combat/ability_tests.rs`, `tactics/recruit_tests.rs` and `taming/rules_tests.rs` |
+| `ItemDef` | 10: `content.rs` 6, `raising_tests.rs` 2, and one each in `monster/rolls_tests.rs` and `tactics/content_tests.rs` |
+| `EncounterTable` | 16 once `st-74` has merged: `taming/rules_tests.rs` 4, `rules_countdown_tests.rs` 4, `content.rs` 3, `grass_encounter_tests.rs` 3, `marshal_tests.rs` 2 |
+
+The literals of `content.rs` are all in its test modules. The frozen table in
+`zone_0_shipped_encounter_table_is_frozen_wr261204r_4` (`world.rs`) stays a literal, so that file is not touched. A
+per-file helper calls the fixture or goes. A value a test depends on is written at the test with struct-update
+syntax, never left to the fixture: the empty `rates` or `entries` of a refusal test, an item's `sell_price`,
+`cure_status`, `train_stat` or essence, a species' `ability`, `tier` or skills. The RON texts stay.
+
+Pins: none. The PR states what `just mutate-diff` reports for the new functions.
+
+The slice deletes line 4 from the plan and its row of the table. `ARCHITECTURE.md` names the three functions where it
+names `fixtures::skill`.
+
+- **ST75.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass with the same number of tests as at the base
+  and no asserted value edited.
+- **ST75.2:** WHEN the server's suite runs with `--features monster-realm-module/open_join` IT SHALL pass with the same
+  number of tests as at the base and no asserted value edited.
+- **ST75.3:** WHEN the workspace is linted for all targets, with all features and with none named (`just lint` and
+  `cargo check --workspace --all-targets`), IT SHALL pass.
+
+Confirmed in the diff at merge, not by a criterion: outside test modules and `*_tests.rs` only `fixtures.rs` changes;
+no literal of the three types is left in test code but the frozen table and those in `fixtures.rs`; the plan's line 4
+is gone.
