@@ -71,15 +71,15 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   listing extractions ask no further ranking question while this order holds. The plans written by `st-58` and `st-59` are sectioned
   after `test-pins.md`, in the order those slices merged and not in file order (set by the
   structure pass of 2026-12-26): `client-join.md`'s one slice (built, the file
-  deleted by `st-68`; monster-realm#1169), then `desktop-bridge.md`'s. Every row of
+  deleted by `st-68`; monster-realm#1169), then `desktop-bridge.md`'s (built, the file deleted by `st-69`;
+  monster-realm#1171). Every row of
   theirs, whatever its kind (a restructure, an interface or ownership change, a `type: docs` row), is
   sectioned as an extraction is, one of the next three a tick sections, and its slice deletes its plan
   line. `st-60`'s plan listed no slice and is deleted (monster-realm#1140; its text:
   `git show 25772808:docs/refactors/client-screens.md` in the game repo). Its rule for the next state
   of a screen or of the tactical shell is in the game's `docs/DECISIONS.md`.
-  `tactics-content.md` (`lpw-27`) also lists slices, and none is sectioned: no order named it while its
-  line 1 waited on the combat plan, whose last line is now built. Default, 2026-12-28: it comes last, after
-  `desktop-bridge.md`, in the order of its own table.
+  `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its lines 1
+  and 2 are `st-70` and `st-71`, and `st-72` restates the lines the encounter countdown has overtaken.
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -90,59 +90,131 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-The one slice of `docs/refactors/desktop-bridge.md`, measured at `1192b8fb`. It deletes its plan file. After it:
-`tactics-content.md`'s.
+The first lines of `docs/refactors/tactics-content.md`, measured at `2ee3a3cd`. The plan's counts are of
+`26e1e085`, before the combat plan was built and before a wild encounter became a countdown: where a section and
+the plan differ, the section stands. Line 3 no longer describes the code, so a design slice restates it, with the
+parts of lines 4 and 8 that rest on it, before any of the three is sectioned.
 `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical
 weather and entry-ability waves start from.
 
-### st-69 — desktop: `main` of the Electron shell is an outline of its named parts
+### st-70 — game-core tests: a skill is built in one place
 
-type: refactor · tier: hard · size: M
-touches: desktop/electron/src/main.ts, docs/DECISIONS.md, docs/refactors/desktop-bridge.md
+type: refactor · tier: routine · size: S
+touches: game-core/src/fixtures.rs, game-core/src/lib.rs, game-core/Cargo.toml, server-module/Cargo.toml, game-core/src/combat/battle_core_tests.rs, game-core/src/combat/damage.rs, game-core/src/combat/weather_tests.rs, game-core/src/content.rs, game-core/src/monster/battle_redteam_tests.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/resolve_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
 after: []
 
-A restructure of `main` in `desktop/electron/src/main.ts`: the one slice of `docs/refactors/desktop-bridge.md`,
-whose sections 5 and 6 are the contract, as amended here. The plan was measured before the overlay's and the
-keyboard's verbs were built (`sws-6` to `sws-8`; monster-realm#1142, #1153, #1163). Where it calls them unbuilt,
-or cites the harness's deleted Steamworks spec (1.3, 1.5, 3.3, 5.4, 5.5, 6, 6.1, 9), what follows stands instead.
+Line 1 of `docs/refactors/tactics-content.md`, with its section 4.1 as the contract. Test scaffolding and the
+module it needs; the tester makes the edit. No production function changes.
 
-**`main` today** is 268 lines with 19 `ipcMain.handle` lines: five of the game page (open a link, save a file, the
-account token, the world's ticket, the keyboard), then fourteen of the launcher (its keyboard first, then the
-thirteen the plan lists). `overlayOpen` has no line: each preload answers it. `main` has two locals the plan does
-not count: `steam`, the client `initSteam` returns, and `showKeyboard`, the one handler both pages ask.
+New `game-core/src/fixtures.rs` holds `fixtures::skill(id, affinity, power, accuracy) -> SkillDef`, compiled under
+`any(test, feature = "fixtures")`. `game-core/Cargo.toml` gains the feature, outside `default`, and
+`server-module/Cargo.toml` a dev-dependency on `game-core` that enables it. No server test builds a `SkillDef`
+today: the server's first use comes with line 4, and the manifest line is here so that the proof below is made
+once. The function's other fields hold values the checks of a skill's own row accept, spelt in its doc comment.
 
-**The shape it leaves.** Four private functions of the same file, `listedWorlds`, `gameBridge`, `launcherBridge`
-and `openFirstWindow`, and the type alias `ListedWorlds`. `main` holds, in this order: the Chromium switches;
-Steam and the account session; the schemes; `const worlds = listedWorlds();`; the three app events as they are,
-the quit with its two flags among them; `const showKeyboard = showKeyboardHandler(…);` under its comment;
-`gameBridge(account, showKeyboard);`; `launcherBridge(account, worlds, showKeyboard);`; and
-`app.whenReady().then(openFirstWindow)` with today's `catch`. `loadSteam`, `steam`, `account`, `privileges`,
-`worlds`, `stopping`, `stopped` and `showKeyboard` stay `main`'s; every other handler, each caller check and
-`worldBusy` becomes a local of the one part that uses it. In a page's part a handler that page alone uses is
-built directly above its line; every line keeps its arguments and its own page's caller check, and the lines
-are in today's order. The world ticket's two statements stay two. Every statement is lifted as it is.
+The plan's 48 test literals are 15 now, in seven files: `damage.rs` 7 (all in its `mod tests`, one of them the
+helper `fire_skill_40`), `weather_tests.rs` 2, `battle_redteam_tests.rs` 2, and one each in
+`battle_core_tests.rs`, `content.rs` (`fixture_skill`, in its `mod tests`), `tactics/content_tests.rs` (`sk`) and
+`tactics/resolve_tests.rs`. Each becomes a call, with struct-update syntax where the test needs another value. A
+per-file helper calls the fixture or goes. A value a test depends on is written at the test, never left to the
+fixture: `f9_validate_content_accepts_zero_power_skill` keeps its power of 0 in sight. The two production literals
+(`dmg_ref` in `tactics/content.rs`, `skill_def_of` in `tactics/resolve.rs`) stay, and so do the RON texts.
 
-**One effect changes place.** The plan rests on no factory acting while it is built. `showKeyboardHandler`
-(`steamKeyboard.ts`) does act: it joins the overlay's listeners. Built in `main`, as the decision entry asks of a
-handler two pages share, it joins before the game page's first four registrations instead of after them. Nothing
-can tell the two apart: `join` (`overlaySignal.ts`) adds a function to a set and tells nobody, no window has
-joined yet, so it is still the first listener, and `main` runs to its end without awaiting, so neither a report
-nor a call from a page can arrive between them. The builder checks this against the code, and the PR body states
-it. If it does not hold, the slice parks with the reason. No other side effect changes place.
+Pins: none. No test or eval reads these files or the two manifests as text for what changes here. No mutation
+exclusion names them; the PR states what `just mutate-diff` reports for the new function.
 
-Tests: none is added, for the reason section 6 gives. The tester reads the parts against the table of 1.4 and adds
-a test only for reshaped behaviour of a protected category that no test reaches at any level. The specs that start
-the app are nine: `shell`, `host`, `worlds`, `friends`, `tls`, `pad`, `steam`, `overlay` and `bigPicture`.
+The slice deletes line 1 from the plan, its row of the table and the sentences of section 5 that speak of line 1
+alone. `ARCHITECTURE.md` says where a test builds a content row.
 
-Pins: none. No test reads `main.ts` as text, and no mutation run covers TypeScript.
+- **ST70.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass with the same number of tests as at the base
+  and no asserted value edited.
+- **ST70.2:** WHEN the workspace is linted for all targets, with all features and with none named (`just lint` and
+  `cargo check --workspace --all-targets`), IT SHALL pass.
+- **ST70.3:** WHEN `cargo tree -e normal,build -f '{p} [{f}]'` runs for `monster-realm-module` (target
+  `wasm32-unknown-unknown`, no default features, once with `world` and once with `official`) and for `client-wasm`
+  IT SHALL print a `game-core` line whose features do not hold `fixtures`.
 
-The slice deletes the plan file, and corrects the two sentences of its `docs/DECISIONS.md` entry that point at it.
+Confirmed in the diff at merge, not by a criterion: outside `mod tests` blocks and `*_tests.rs`, only the module's
+declaration in `lib.rs`, `fixtures.rs` and the two manifests change; no `SkillDef` literal is left in test code
+except the one in `fixtures.rs`; the plan's line 1 is gone.
 
-- **ST69.1:** WHEN `just desktop-test` runs IT SHALL pass with no test file edited.
-- **ST69.2:** WHEN `just desktop-e2e electron` runs with no argument (the world-ticket build first, then the plain
-  one) IT SHALL pass with no spec edited.
+### st-71 — game-core, server: the monster rules take the species id and base stats they read
 
-Confirmed in the diff at merge, not by a criterion: each of the four parts is a function in `main.ts` that `main`
-calls; `main` takes and returns nothing and the file exports nothing, as at the base; all 19 registrations are
-there, in the base's order, each asking its own page's check; no module-level binding changes owner; no other
-production file is in the diff; the plan file is gone.
+type: refactor · tier: hard · size: M
+touches: game-core/src/monster/rolls.rs, game-core/src/monster/rolls_tests.rs, game-core/src/evolution/transform.rs, game-core/src/evolution/eligibility_tests.rs, game-core/src/tactics/recruit.rs, game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/evolution.rs, server-module/src/evolution_tests.rs, server-module/src/marshal.rs, server-module/src/marshal_tests.rs, server-module/src/movement.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/tactics_settle_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
+after: [st-70]
+
+An interface change: line 2 of `docs/refactors/tactics-content.md`, with the "`game-core` rules" row of its 4.3 and
+the `species_from_row` and `join_with_kit` rows of its 4.4. `evolve`, `build_monster` and `roll_starter` take a species id
+and a `&StatBlock` where they take a `&Species`. Each reads only those two today and returns what it returns today
+for the same values. The plan's count still holds: 54 call sites in 14 files, four of them the server's production
+code (`apply_evolution` in `evolution.rs`, `join_with_kit` in `movement.rs`, and the wild rebuild and
+`wild_anchor_monster` in `tactics.rs`). `rebuild_recruited` keeps its `&Species` and passes the two values on.
+
+`species_from_row` goes. `marshal.rs` gains one `pub(crate)` function that builds the `StatBlock` of a
+`SpeciesRow`; `apply_evolution`, `join_with_kit` and `loser_base_stat_total`, which spells the same six fields in
+that file, call it. `content.rs`, `raising.rs` and `battle.rs` spell them too and are not in this slice: the PR
+names them. The `Species` literal in `join_with_kit` goes, and with it the `ability: None` it invents.
+
+Kept exactly: in `apply_evolution` and `join_with_kit`, the order of reads, the error text for a missing species,
+and the one `ctx.random()` draw in its place; the tier of the public row still comes from the species row. The
+error arm of `species_from_row` never ran, since it always returned `Ok`.
+
+Tests: a test that built a `Species` only to call one of the three passes an id and a `StatBlock`. A test that uses
+the species for anything else keeps it. `eg1_species_from_row_carries_tier` goes with its function; the PR's
+`moved-tests:` row names `nh_evolve_success_dual_writes_and_files_one_notice` in `evolution_tests.rs`, which holds
+the public row to the target's fresh tier, and the tester sees it fail once against a constant tier in
+`apply_evolution`, on an edit that is never committed.
+
+Pins: none. The mutation exclusions of `.cargo/mutants.toml` that name `tactics.rs` are keyed on the function
+`dev_arm_deadline` and a column, and stay true.
+
+- **ST71.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass with no asserted value edited.
+- **ST71.2:** WHEN the server's suite runs with `--features monster-realm-module/open_join` and with
+  `--features monster-realm-module/dev_reducers` IT SHALL pass, the evolution, starter-grant, wild-start and
+  recruit tests among them, with no asserted value edited.
+- **ST71.3:** WHEN `just ci` runs IT SHALL pass, with the bench compiled and no generated binding changed.
+
+Confirmed in the diff at merge, not by a criterion: no production site builds a `Species` from a table row; the
+bodies of the three rules differ from the base only in the two names they read; no reducer reads a table it did
+not read, or reads one in another order; the plan's line 2 and its two rows of 4.4 are gone.
+
+### st-72 — design: what the encounter rules take now that a wild encounter is a countdown
+
+type: design · tier: hard · size: S
+touches: docs/DECISIONS.md, docs/refactors/tactics-content.md
+after: [st-70, st-71]
+
+Line 3 of `docs/refactors/tactics-content.md` was written when a grass step rolled an encounter. Since then
+(`wr261204-r`, monster-realm#957; `wr261204-l`, monster-realm#1014) a zone has a rate for each encounter kind and the
+server spends a budget step by step. What the plan says and what the code does at `2ee3a3cd`:
+
+| The plan | The code |
+| --- | --- |
+| The grass trigger calls `resolve_encounter` with the row's rate | No production code calls `resolve_encounter`: a bench and `grass_encounter_tests.rs` do. The countdown calls `encounter_step_cost` and `encounter_reveal`, each with an `Option<&EncounterTable>` |
+| `start_wild_tactical` builds an `EncounterTable` with the rate replaced | It passes the registry's table to `resolve_spawn`; the literal is gone |
+| `entries_from_encounter_row` replaces `table_from_encounter_row`, since the trigger needs only entries | `encounter_step_cost` reads the kind's rate and the entries' level bands, and `encounter_reveal` the rates, from a table built out of the `encounter` row |
+| Only the server reads an encounter table | `client-wasm` replays the same cost through `predicted_stop`, over the embedded tables in `EncounterContent` |
+| `fixtures::encounter_table(zone_id, encounter_rate, entries)` | `EncounterTable` holds `rates: Vec<KindRate>` |
+
+One production site still builds an `EncounterTable` from a row, and line 8 gives that struct two fields the row
+has no column for. The recorded rule stands ("a rule takes the values it reads") and Z3 stands: the two fields join
+`EncounterTable`, and the `encounter` row, its reader and the schema do not change. The questions left:
+
+1. What do `encounter_step_cost`, `encounter_reveal`, `resolve_spawn` and `roll_encounter` take, so that the server
+   builds no `EncounterTable` from a row and the client and the server go on pricing a step by one rule? At least two
+   shapes are scored, the smallest among them (each rule takes the slices it reads).
+2. Does `resolve_encounter`, with its bench and its budget line, stay, change or go, given that nothing ships it?
+3. What does `fixtures::encounter_table` take?
+
+The slice rewrites lines 3, 4 and 8 of the plan and every passage of its sections 1 to 4 that the answers make
+false, with call sites and literals counted again, and leaves the lines it does not reach. It changes the
+decision's entry, "Tactical content is part of the row it describes", only where the answer changes what that entry
+says.
+
+- **ST72.1:** WHEN the design is recorded THE SYSTEM SHALL answer the three questions in the plan, each with the
+  judged alternatives and what the choice rules out, and list the slices left with their symbols, files and order.
+- **ST72.2:** WHEN lines 3, 4 and 8 are read against the code at the slice's base THE SYSTEM SHALL name no function,
+  field, call site or count that is not there.
+
+Both are checked by reading. Confirmed at merge: no code changes; no table, column or binding is proposed for change.
