@@ -112,7 +112,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    step, not a milestone. It has no spec, nothing in it launches, and no spec is authored for it. It
    relies on every item above it: M-local-play, M-account-service (acs-11 gives it the game's own
    Steam app), M25, M-battle-tactics depth, the residual fill-work and the structural work.
-   It also relies on M21b-3 (§Built), whose pad sitting (monster-realm#1164) is still open. Invited
+   It also relies on M21b-3 (§Built) and its one open repair, rb-185 (`residuals.spec.md`). Invited
    players play the Steam build on the game's own app. The block lifts when the operator records the
    closed beta as shipped; that is also the lifting event for M-steam-features's
    `blocked:closed-beta-release`.
@@ -244,12 +244,11 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   `docs/DECISIONS.md` "The Steam overlay's state comes from Steam's callback, through the
   project's own build of the binding", "Under Steam the game reads the pad through the browser's
   Gamepad API, and the app calls no Steam Input API" and "Where Steam draws no keyboard, a pad
-  types on the page's own". Open: the operator's pad sitting (monster-realm#1164), and the two
-  residuals that wait for it. `R-sws-11-sws-11.1` is Backspace on Name, typed on Steam's keyboard
-  in Big Picture mode. `R-sws-11-NOTE3B636C` is a request Steam accepts and draws nothing for,
-  seen in Big Picture mode in a start from the library with no pad held, after which a pad opens
-  no keyboard for up to two minutes; its fix is built only once the sitting shows whether that
-  happens with a pad in the hand.
+  types on the page's own". The operator's
+  second pad sitting (monster-realm#1164, 2026-12-30) finished Steam's keyboard over Name. Open:
+  rb-185 (`residuals.spec.md`). Started from the library in Big Picture mode, with a pad in the
+  hand, Steam accepted the request and drew nothing, and the pad opens no keyboard for up to two
+  minutes.
 - Netcode: **M-netcode-presence** (`np-*`; one snapshot per position in the store and a
   bounded continued walk for remote players, slewed at walking speed; `MoveInput::Face`, so a
   press of a direction you do not face turns and a press you face steps; a battle start drops
