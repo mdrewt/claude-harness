@@ -2701,6 +2701,64 @@ after: [lpw-42]
 - **lpw-43.6:** WHEN a ticket's only name is an `ip:` name the world has confirmed under lpw-43.5, THE SYSTEM SHALL allow lpw-42's move.
 - DoD: lpw-43.1 to lpw-43.6 green; `just ci` green, `bindings-drift` clean; the changed-address part of the game's `docs/DECISIONS.md` entry rewritten to the built state.
 
+Build note (lpw-43): lpw-43.5's presentation rule can leave a world closed to first contact: once
+the stored address of a family is 25 hours old or differs from the world's ip: name, the name is not
+presented, and only an answer refreshes the row (the hourly host check when a host is marked, or the
+re-check of a known identity that connects). A world reached only by an ip: name, with no marked
+host and no returning player, then refuses every first contact (no name to present) until the owner
+adds a spki: or dns: name. Plan red-team MED-1. Smallest fix: present an ip: name of the asked
+family whatever the row says and keep the decision where lpw-43 already makes it, in the transaction
+that stores the answer, against the address that answer reports; it needs lpw-43.5 reworded. Weaker
+fix: a names change deletes the world_egress rows.
+
+Build note (lpw-43): The client-surface privacy check's hidden-type roster does not list lpw-43's
+two private row types, WorldEgress and HostCheckSchedule (the check's script is outside lpw-43's
+touches and cannot be granted). privacy_enforcement_tests.rs proves both tables private in the
+generated definition and that no view returns their rows; the roster is the second net that would
+catch a later view over them. Add both type names to that roster.
+
+Build note (lpw-43): lpw-43 as built, where the spec text is silent or narrower. (1) A world whose
+ip: names are of both address families asks over IPv4 and never presents the IPv6 one: one request
+reports one family, and lpw-43.5's 'only while' is read as a necessary condition. (2)
+set_host_identity refuses, after the owner check and in this order, an identity whose account is
+pending deletion, a build that names no account service, and an identity with no world_account row
+('that identity holds no account here'). (3) A redeem stores the answer's address in a transaction
+of its own before the one that stores the account, where docs/refactors/account-checks.md section
+5.1 has one transaction: a refusal aborts the storing transaction and lpw-43.5 stores the address of
+every answer. (4) The answered name must be one the world presents when the answer lands, that
+answer's own address counted, so a world whose requests leave from another address than its ip: name
+checks nobody in through that name, the first redeem included. (5) 'The last success' is
+host_check_schedule.last_success_ms; the row is deleted and re-inserted, never updated (the pinned
+host re-queues an updated scheduled row at the call and drops the entry when the transaction aborts;
+read in its source at v2.16.1, not measured). (6) The host's check sends nothing while the marked
+account is pending deletion, stores no status for one that entered deletion during the wait, and
+stamps a success only when the world still asks over the address family the request went over. (7)
+world_egress is NotOwned in the lifecycle manifest: the world's own address, keyed by no identity.
+(8) The ip: prefix is case-sensitive, as the account service writes it: a name spelled IP: is not an
+address name and is always presented. (9) An answer that reports an address of the other family than
+the one asked, which needs a check name that resolves to both families, is stored under its own
+family and leaves the asked family's row to vouch for up to 25 hours. (10) On the pinned host each
+transaction of a procedure carries the time it opened
+(crates/core/src/host/wasmtime/wasm_instance_env.rs, procedure_start_mut_tx, v2.16.1), not the time
+the procedure started; the native test host gives every transaction of one run the run's time.
+
+Build note (lpw-43): The closed-to-first-contact case is wider than a world reached only by an ip:
+name. A world that also lists a spki: or dns: name withholds its ip: name once the stored address is
+stale or differs; the account service then spends every ticket issued under that name and answers
+403 with no address (account-service/src/worldTicket.ts), so a browser joiner's ticket is refused,
+spent and refreshes nothing. Only a re-check of a known identity or the host's own check refreshes
+the row. The refusal a world gives when it withholds every name is 'this world has no name to check
+an account under', which reads as if the owner had set none.
+
+Build note (lpw-43): Text outside lpw-43's files that the slice left stale. ARCHITECTURE.md's server
+module table names three procedures of account_checks and neither set_host_identity nor
+host_account_check, and its table list lacks world_egress and host_check_schedule.
+docs/refactors/account-checks.md section 5.1 stores a redeem's egress address in the transaction
+that stores the account (it is stored first, in its own), and section 5.5 says a new world's first
+contact can redeem through an ip: name before an address is stored (it can only when the answer
+reports the name's own address). .claude/skills/spacetimedb-reducer/SKILL.md says no std::net, while
+account_checks.rs uses std::net::IpAddr as a pure value type that clippy allows.
+
 ### lpw-24 — the client gets a world its ticket, and a browser keeps nothing past its session
 
 type: feature · tier: hard
