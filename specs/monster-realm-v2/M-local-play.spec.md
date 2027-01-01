@@ -2063,6 +2063,34 @@ after: [lpw-33]
 - **lpw-51.4:** WHEN a client built before this consolidation connects, THE CLIENT SHALL be told to update the game.
 - DoD: lpw-51.1 to lpw-51.4 green; `just ci` (its `eval` step runs the account e2e) and the browser e2e green; `bindings-drift` clean; the `docs/DECISIONS.md` entry that lists `trade_offer` among the tables public on purpose, and `ARCHITECTURE.md`'s trading and accepted-exposure paragraphs, say what is built. The supervisor then rewrites the M25 spec's S1, which has nothing left to close.
 
+Build note (lpw-51): Spec gap: lpw-51's touches omit evals/client-surface-privacy.eval.mjs. Its
+HIDDEN_TYPES row 'TradeOfferReaperSchedule' (line 100) fails the roster liveness check (lines
+264-267) once the regenerated bindings lose the type, so just eval cannot be green inside the
+touches (measured at 79d9a4d8: 14 of 15 evals pass, this one fails). mr-touches widen refused the
+file as a gate file; decision issue monster-realm#1187 asks for it. The same refusal met
+.claude/skills/spacetimedb-reducer/SKILL.md, whose line 60 names the removed
+guards::reject_if_monster_in_trade (the surviving guard is reject_if_monster_locked); that line
+fails no gate.
+
+Build note (lpw-51): game_core::validate_proposal and ProposalSide
+(game-core/src/trading/rules.rs:35-118) have no product caller, and TradeError::{SelfTrade,
+EmptyOffer, AlreadyInTrade, DuplicateMonster, DuplicateItem} are constructed only there. They had
+none at the base either (propose_trade was already a fixed error), so they are not among the items
+lpw-51 leaves callerless and its contract does not list them; lpw-51 keeps them with their tests
+(game-core inline tests and server-module/src/trading_tests.rs validate_proposal_*).
+
+Build note (lpw-51): ops/observability/rules/recording.rules.yml states that every scheduled
+function the module declares is in exactly one of two lists (the two function=~ selectors, or the
+excluded bullets). Six are in neither: trade_session_reaper, tactical_deadline_fire,
+tactical_advance, battle_gc, recheck_account, host_account_check. lpw-51 removed trade_offer_reaper
+and pvp_deadline_reaper from the selectors (neither is declared any more) and classified nothing
+new, so no trade reaper's dispatch delay is recorded.
+
+Build note (lpw-51): Measured by lpw-51's security audit: evals/client-surface-privacy.eval.mjs
+HIDDEN_TYPES names neither TradeSessionReaperSchedule nor TradeSessionSnapshot (the snapshot row
+holds hidden genes). No client accessor reaches either type today; the roster predates lpw-51, and
+the file is outside its touches.
+
 ### lpw-30 — the mutation gates judge rules, not log lines: game-core stays zero-tolerance nightly, the server is gated on a pull request's changed lines
 
 type: feature · tier: hard
