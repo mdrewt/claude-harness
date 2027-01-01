@@ -3347,6 +3347,19 @@ after: [lpw-38]
 - **lpw-39.2:** WHEN the server-module tests are built against crate 2.12.0, THE SYSTEM SHALL link the test binary with no duplicate host-ABI symbol and no linker flag that permits one.
 - DoD: lpw-39.1 and lpw-39.2 green; `just ci` green; `ARCHITECTURE.md` and the plan updated to the built state.
 
+Build note (lpw-39): SCA cadence (reducer-security-auditor, lpw-39): with spacetimedb and
+spacetimedb-bindings-sys as path packages, cargo audit no longer covers them on every CI run, and
+the runbook's manual advisory read (docs/runbooks/spacetimedb-upgrade.md, 'Re-vendor the two patched
+crates' step 6: OSV + GitHub advisories) runs only at a hop. An advisory published against the
+vendored version between hops goes unseen until the CI step of R-lpw-38-NOTEF3FF74 lands (a cargo
+audit over a generated lockfile naming the two crates at their PRISTINE.sha256 versions with a
+crates.io source). Interim: run the step-6 OSV query on a schedule (weekly or at each merge touching
+vendor/). OSV and GitHub returned none for both at 2.12.0 on 2026-11-22.
+
+Build note (lpw-39): account-service/src/deployment.test.ts flakes on Docker Desktop port forwarding
+(container Up, published port refuses for 60 s); reproduced on master; it red two of three just ci
+runs during lpw-39 before a green one.
+
 ### lpw-34 — SpacetimeDB moves from 2.11.0 to 2.16.1, with every measured fact re-measured
 
 type: feature · tier: hard
