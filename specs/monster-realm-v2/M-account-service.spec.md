@@ -383,7 +383,7 @@ after: [acs-9]
 ### acs-11 — production: the issuer deployed and release builds turned on
 
 type: feature · tier: hard
-touches: docs/runbooks/account-service.md, docs/account-service.md, ops/auth/.env.example, server-module/src/accounts.rs, server-module/src/accounts_tests.rs
+touches: docs/runbooks/account-service.md, docs/account-service.md, ops/auth/.env.example, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, desktop/electron/build.mjs
 after: [acs-4, acs-6, acs-10]
 blocked: operator-steamworks — lifted when the operator supplies the game's own Steam app id and publisher Web API key (Valve is verifying the operator's identity as of 2026-11-23, about four weeks; App ID 480 stands in until then), and the operator names the production host and issuer domain (operator questions); fallback: none — early access waits on it.
 - Contract: the game's app id replaces 480 in `production` and in the shell's release build, and `checkAppOwnership` makes its first live call. acs-4's recipe with the `production` profile on the operator's production host; signing keys in its KMS through `oidc-provider`'s external signing; discovery and keys copied to a CDN on every key change. The release build's trusted issuer takes the real production value, and `audience_allowed` tightens to exact single-value equality, as that constant's sequencing note requires.
@@ -397,6 +397,12 @@ blocked: operator-steamworks — lifted when the operator supplies the game's ow
   Electron 45.8.2, Linux; the game's `docs/local-play.md` section 2). A `Connection-Allowlist` naming the world's addresses did,
   but it breaks the refusal of a navigation (`[lpw-11.2]`), and the operator kept the list that admits every address
   (monster-realm#1157). Before the release build, look for another way or record that it stays open.
+- **A release build can carry a loopback server or issuer** (`R-acs-12-NOTE5D4F91`, LOW). `desktop/electron/build.mjs` takes
+  `ws://` and `http://` on localhost, which the desktop e2e build needs, and nothing tells a release build apart. Such a
+  release would sign its players in at whatever listens on their own machine: a release build refuses both values.
+- **Nothing checks that a release raised its ordinal** (`R-wr261225-a-NOTE8A4EC2`, MED). `RELEASE_ORDINAL` in
+  `desktop/electron/build.mjs` is raised by hand, and the app decides from it whether a world may be upgraded. From the
+  second release on, the release build refuses an ordinal that is not above the last one released on its line.
 
 - **acs-11.1:** WHEN the deployed production service is exercised with a real Steam ticket and a real browser sign-in by an owning account and by a non-owning account (the operator's two accounts), THE SYSTEM SHALL issue tokens only to the owner, recorded in the runbook.
 
