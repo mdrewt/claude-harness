@@ -3181,6 +3181,27 @@ after: []
 - Verified by run, not by a test (CI wiring is not tested): one pull-request run with a planted server survivor that is never committed fails the diff gate and passes without it; one workflow-dispatch run of the weekly sweep on the branch exits zero with survivors listed, its issue step dry-run. Both run ids are in the PR.
 - DoD: lpw-30.1 green; the two runs recorded; `just ci` green; "The nightly mutation gates run sharded and both are zero-tolerance" and `CONTRIBUTING.md`'s survivor rule rewritten.
 
+Build note (lpw-30): Docs outside lpw-30's touches still describe the old server mutation gate:
+README.md:127 lists `just mutate-server` among 'The nightly checks' (it is now the weekly report
+sweep); ARCHITECTURE.md:885 says 'server mutation survivor cap' (already stale before lpw-30; the
+server is now gated on a pull request's changed lines by the ci.yml job mutation-diff);
+.claude/agents/verifier.md:13 tells agents to run `just mutate-server` as a nightly gate (it now
+exits 0 with survivors listed). A docs slice should rewrite the three lines.
+
+Build note (lpw-30): Harness standards/testing-tdd.md (§The pyramid, the sentence 'monster-realm's
+nightly game-core zero-miss run and server cap') still names a server survivor cap as the game's
+recorded mutation exception. After lpw-30 the exception is: game-core zero-miss nightly, and the
+server zero-miss on a pull request's changed lines (ci.yml mutation-diff), with the full server
+sweep a weekly report. A harness doc edit should restate it.
+
+Build note (lpw-30): The lpw-30 weekly-sweep dispatch (run 45027382574, at origin/master eb3cf06c
+plus lpw-30) found three server survivors already on master, from code merged after the last Nightly
+(11-21): server-module/src/access.rs:322:21 and :340:72 'replace && with || in set_world_access',
+and server-module/src/world_binding.rs:401:5 'replace require_binding_build -> Result<(), String>
+with Ok(())'. Under the old nightly gate they would red tonight's mutation-server; once lpw-30
+merges they surface only in the weekly report issue. Each is a candidate under the access/ownership
+rules: kill it with a test, or exclude it with an equivalence proof.
+
 ### lpw-38 — the native test host on SpacetimeDB 2.12.0 and later (design)
 
 type: design · tier: hard
