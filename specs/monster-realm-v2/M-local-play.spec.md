@@ -2430,6 +2430,34 @@ after: [lpw-15, lpw-21]
 - **lpw-22.6:** WHEN an unbound identity later calls `join_game` on an enforcing build, THE SYSTEM SHALL refuse it as lpw-15.7 defines, until it binds again.
 - DoD: lpw-22.1 to lpw-22.6 green; `just ci` green, `bindings-drift` clean; the game's `docs/DECISIONS.md` world-binding entry amended.
 
+Build note (lpw-22): lpw-22 as built, where the section is silent or says otherwise. (1) The unbind
+also withdraws the caller's world_admission row when the erased binding is one the build counts,
+under every rule; this goes beyond the Contract's and lpw-22.1's 'and nothing else' and is what
+closes R-lpw-21-UNBIND-READMIT: while a counted binding exists Allowlist governs the identity by its
+account and leaves the row unread, so a kept row let a removed account back in (unbind after the
+delisting; unbind while listed, then the delisting; either with the unbind under Password or under
+Open and the player offline at the change back). Withdrawing only under Allowlist, or only for a
+caller refused at the call, was measured to leave paths open. An uncounted binding (a key the build
+does not hold) keeps the row. The wrong-password record is never touched. (2) lpw-22.6 as built:
+under Open, and for the owner under every rule, an unbound caller's join_game gets acs-6.1's error
+until it binds again; a non-owner who unbinds under Password or Allowlist is refused earlier by the
+access check (no write) and binds again only through the owner (door, admission list, relayed bind).
+(3) lpw-22.2 read literally: no binding row -> Ok with no write, an outstanding nonce kept; the
+Contract's 'any outstanding nonce' applies when a binding is erased, expired nonce rows included.
+(4) A bound caller whose account is pending deletion is refused by the deletion gate (DEL-06 census;
+the cascade erases the binding); an unbound one gets lpw-22.2's Ok. (5) The build guard is lpw-15's:
+refused on every build holding no attestation key (official, default, conflict, and world while
+PRODUCTION_ATTESTATION_KEYS is empty). (6) The ungated reducer is reachable only over a connection
+the connect reducer admitted: a removed player who has disconnected cannot unbind (every route runs
+the connect reducer first, measured at 2.11.0, not re-measured at 2.12.0). (7) PROTOCOL_VERSION 2 ->
+3, MIN_CLIENT_PROTOCOL stays 1. (8) client/src/net/wireContract.json, named in touches, does not
+exist and was not created; types.ts and lib.rs needed no change.
+
+Build note (lpw-22): Stale docs outside lpw-22's touches, for a slice that holds docs/local-play.md:
+line 1335 says 'there is no unbind reducer' and line 549 'An unadmitted identity can call nothing'
+(both false since lpw-22: unbind_world_account is ungated); lines 643-645 list the reducers the
+official build refuses (unbind_world_account is a fifth).
+
 ### lpw-41 — the native test host runs procedures, with the HTTP answer stubbed
 
 type: feature · tier: hard
