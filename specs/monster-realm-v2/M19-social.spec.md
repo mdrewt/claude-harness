@@ -37,7 +37,8 @@ Client-set role/mute → server role-checks, mod-gated. PII in logs → no-PII d
 ## Recency check (2026-08-23, review pass — not a ceremony; M19 stays `blocked:playtest-gate`)
 
 This sketch's "RLS-scoped channels" framing (Scope + Key design + the Risks line above, pre-edit) predates
-the now-repeated finding that `client_visibility_filter` RLS is **confirmed unenforced** at the pinned
+the decision to use no row filter (RLS). SpacetimeDB 2.16.1 enforces a one-table filter, but the game declares
+none (`docs/spacetimedb-2.16.md`). The finding at the time was that it was **confirmed unenforced** at the
 2.8.1 toolchain (`ADR-0197` FF3/W0-6 — an `unstable`-gated, unimplemented feature, not merely "experimental
 and unverified" as `security-threat-model.md` still worded it before today's companion fix). Two production
 precedents now show the actual mechanism to design channel/guild/friend visibility around: **ADR-0198**

@@ -16,8 +16,8 @@
 Security is not a bolt-on: every reducer takes identity from `ctx.sender`, accepts **intent only**,
 **rejects (never clamps)**, and re-validates ownership/legality (the M0 reducer-security-auditor agent review);
 confidentiality is **stakes-classified, private-table-plus-scoped-view** (ADR-0015's original intent,
-delivered in practice via ADR-0194/ADR-0198 — see §4, `client_visibility_filter` RLS is **confirmed
-unenforced** at the pinned 2.8.1 toolchain, not a live mechanism); supply chain is gated (gitleaks/Semgrep/
+delivered in practice via ADR-0194/ADR-0198 — see §4; the game uses no
+`client_visibility_filter` row filter); supply chain is gated (gitleaks/Semgrep/
 SCA/SBOM, M0); and the netcode is integer-tile + server-authoritative so position/damage/odds can't be
 forged. This threat model **consolidates** those into one surface view and names what M25 must audit.
 
@@ -33,7 +33,7 @@ forged. This threat model **consolidates** those into one surface view and names
 | **PvP** | read opponent's pick; rage-quit voids loss; double-submit | secret picks in a **private** `battle_action` table (confirmed no `public` accessor), turn-deadline reaper, forfeit-not-delete, serialized double-submit guard (M16, ADR-0025) |
 | **Ranked** | self-report a win; double-count rating | server applies rating once from the authoritative outcome; module-write-only profile (M17, ADR-0026) |
 | **User-generated text** (`set_profile_name`, ADR-0132) | markup / bidi-control / length abuse of a player-chosen display name shown to other players | server-side `validate_name` (`server-module/src/guards.rs`) **rejects, never clamps**: trim and NFC-normalize, then refuse anything but alphanumerics and spaces (so markup and bidi control characters never reach the table) or longer than `MAX_NAME_LEN` (24); `set_profile_name` (`server-module/src/ranking.rs`) is gated by `require_not_deleting` and writes **only** `player.name`; every client sink renders the name as text (`textContent`, never `innerHTML` — M24 deleted the client's HTML-parsing sinks, ADR-0255), and the leaderboard row additionally isolates it in a `<bdi>` built with `document.createElement('bdi')` + `textContent` (I18N-20, ADR-0261 D3). **There is no chat system** (M19 is a post-gate sketch) — a future chat/social milestone must add its own row here before shipping; this strike does not pre-judge it |
-| **Privacy (confidentiality)** | hidden genes/picks/rows leak | stakes-classified: **private table + owner/participant-scoped `#[view]`** is the standing mechanism for anything with real stakes (ADR-0015's intent, proven by ADR-0194 `monster_pub` + ADR-0198 `battle`); RLS is **not** a live option (see §4) |
+| **Privacy (confidentiality)** | hidden genes/picks/rows leak | stakes-classified: **private table + owner/participant-scoped `#[view]`** is the standing mechanism for anything with real stakes (ADR-0015's intent, proven by ADR-0194 `monster_pub` + ADR-0198 `battle`); RLS is **not** used (see §4) |
 | **Reducer rejection payloads** (channel 2) | an `Err(String)` distinguishes a predicate over a **private** table (information disclosure) — e.g. `build_cards` in `server-module/src/trading.rs` returns two distinct rejection strings over the private `monster` table for any caller probing any id (literals and verdict in §4), and the `"target is already in an ongoing battle"` branch in `server-module/src/pvp.rs` reveals a predicate over the private `battle` table (M25 spec §2.1) | the **§2.1 severity rule** — an `Err` string is an oracle **iff** the predicate it reveals is not already readable from a `public` table — plus the **coupling invariant**: closing a read-side visibility gap on table T converts every reducer branch predicating on T into a new write-side oracle, so a visibility transition re-triages those branches in the same PR. M25 S2 adds the `[oracle-coupling-01..03]` checks (spec §2.3; `evals/reducer-oracle-coupling.eval.mjs` + `evals/baselines/oracle-coupling.json` as specified) |
 | **Auth / accounts** | account takeover; guest-claim steal; PII leak | delegate to OIDC (no in-game passwords); atomic one-time guest-claim; email hashed/private (M21, ADR-0030) |
 | **Data / privacy** | incomplete deletion retains PII; export of another's data | registry-driven deletion-completeness eval; owner-scoped export (M22, ADR-0031) |
@@ -87,22 +87,11 @@ covers.
   are gateable.
 
 ## 4. Known accepted risks (documented, not hidden)
-- **RLS (`client_visibility_filter`) is confirmed unenforced**, not merely experimental — `ADR-0197` FF3/
-  W0-6 verified it byte-identically `unstable`-gated and unimplemented at the pinned 2.8.1 toolchain, and
-  `OBS-47` (M20) instructs any read path to use a `#[view]` "unless a subsequent SpacetimeDB release
-  documents RLS as stable" (still not the case as of 2026-08-23). **The standing mitigation is private
-  table + owner/participant-scoped `#[view]`, not RLS** — delivered twice already (ADR-0194 `monster_pub`,
-  ADR-0198 `battle`); treat that as the default for any new confidentiality-sensitive surface (M22 shipped on
-  it; any future chat/social surface inherits it). Re-check for RLS stabilization on each SpacetimeDB version
-  bump (the same OBS-47 trigger), but do not design around RLS becoming available before then. **Unrelated to
-  this:** the 2026-08-23 general unstable/beta-feature policy ruling (`mdrewt/monster-realm#342`) softened a
-  *different*, overstated "avoid all unstable APIs" stance in M20's original OBS-48 criterion to "require
-  justification, not blanket avoidance" — that ruling does not extend to RLS specifically, which stays inert
-  on its own evidence (unimplemented, not merely under-justified). **The re-check obligation will be
-  mechanized by M25 S7, not left as prose:** S7 adds a nightly `evals/rls-stabilization-tripwire.eval.mjs`
-  (spec §2.8) that diffs the pinned SpacetimeDB version against
-  `docs/security/last-verified-spacetime-version.txt` and **fails with an artifact** on divergence, so
-  ADR-0200's `notify` job opens an issue. OBS-47 becomes a gate with a trigger, not a reminder.
+- **No row filter (RLS, `client_visibility_filter`) is used.** SpacetimeDB 2.16.1 does enforce a one-table
+  filter (the game's `docs/spacetimedb-2.16.md`; older versions did not), but the game declares none and the
+  check of the built module refuses one. **The standing mechanism is private table +
+  owner/participant-scoped `#[view]`**: treat it as the default for any new confidentiality-sensitive
+  surface. Each SpacetimeDB bump re-checks the fact in the upgrade runbook (M25 S3); no nightly tripwire does.
 - **Residual 1 — `trade_offer`, a SPLIT verdict** (spec §2.4). **(a) The oracle half is in scope (S3):**
   `build_cards` in `server-module/src/trading.rs` returns `"monster {mid} not found"` vs
   `"monster {mid} not owned by caller"` for **any** caller probing **any** `monster_id` over the **private**
@@ -131,9 +120,9 @@ covers.
   S4).
 - **Public-table composition** (spec §3 cut 6 / §9-2). `character` + `player` + `profile` + `inventory` +
   `player_quest`, cross-joined across all players, enables stalking, sniping and market inference. **No
-  mechanism available today closes it without deleting the gameplay reads these tables exist for** — RLS is
-  unenforced, and (per the `inventory` doc comment in `server-module/src/schema.rs`) its `Filter::Sql` form
-  could not express per-id membership in a `Vec<u64>` column even if it were — and each individual
+  mechanism available today closes it without deleting the gameplay reads these tables exist for** — the game
+  uses no row filter (RLS), and (per the `inventory` doc comment in `server-module/src/schema.rs`) its
+  `Filter::Sql` form could not express per-id membership in a `Vec<u64>` column — and each individual
   disclosure is already accepted (ADR-0117 D6 for `trade_offer`'s currency lower bound; that same `inventory`
   comment for world-readable counts). Accepted deliberately: to be recorded as an `accepted-risk` row in
   `findings.json` with a **named owner** (M25 S5), not dropped.
@@ -193,7 +182,9 @@ about it alone. The other two change who is trusted, not the code.
   third party. The one allowed addition is diagnostics used to improve the game itself — bug and
   crash reports, performance metrics — which is never shared with a third party either, carries
   no more identity than the diagnosis needs, and is off by default outside the official server
-  (`M-local-play.spec.md` LP10). Every way to play signs in through the account issuer, so that account record is
+  (the game's `docs/DECISIONS.md`, "A target's kind gates telemetry and account sign-in…"). A world that
+  checks accounts does it against our account service, so that account record is
   ours to answer for even for a player who only uses private servers or single-player worlds.
-- **Player data on a private server** (export, deletion) is answered by its host, not by us; what the
-  client tells a player before joining one is an open question in `game-design.md` §14.
+- **Player data on a private server** (export, deletion) is answered by its host, not by us; the
+  client tells a player once per `private` server, before playing there, that its host can read and change
+  their data in that world (`client/src/ui/hostNoticeModel.ts`).

@@ -28,13 +28,14 @@ Steam's own social and progression features, in the desktop shell:
 
 - **P2P under SpacetimeDB.** The client speaks WebSocket to the host. Can a Steam relay carry that
   connection, through a local tunnel in each shell with the host's gate as one end? What does it do
-  to the TLS and pinning lpw-18 builds, to the access rule (lpw-9) and to the world binding
-  (lpw-15)? This is a `type: design` slice with a measured prototype, whatever the outcome.
+  to the TLS and pinning lpw-18 builds, to the gate's password and friends window (DECISIONS "A world opened to
+  friends has a door the gate keeps") and to the world's own account check (DECISIONS "A private world
+  checks an account itself…")? This is a `type: design` slice with a measured prototype, whatever the outcome.
 - **Who decides an unlock.** The client sets Steam achievements. On the official server the unlock
   can follow a server-owned row. On a private world the host owns the database. Is an unlock earned
   there acceptable, and is it recorded as such?
-- **Which shell.** The bindings differ between Electron (`steamworks.js`) and Tauri (the Rust
-  `steamworks` crate). The elaboration follows lpw-10's decision and its comparison.
+- **Which shell:** answered. It is Electron (DECISIONS "The desktop shell is Electron; a preload script
+  hands the client its connection"), with the project's own build of `steamworks.js`.
 
 ## Constraints known now
 
@@ -44,5 +45,5 @@ Steam's own social and progression features, in the desktop shell:
   operator input, like M-account-service acs-11). Its lobbies share one namespace with every
   developer using 480, so every lobby query filters on a key of ours.
 - The Steamworks SDK is never committed: the game repo is public and the SDK's licence forbids
-  redistributing it.
+  redistributing it (operator, 2026-11-23).
 - Steam Input onto the virtual buttons is `M21b-3 Steamworks in the shell`, not this milestone.
