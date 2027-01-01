@@ -2506,6 +2506,12 @@ days ahead it waits half of what is left of the life (warned); at 6.7 days or mo
 reads as expired when issued and the failure waits apply. A clock more than 53 h 20 min behind
 renews after the real expiry. docs/hosting.md and the DECISIONS entry state it as not defended.
 
+Build note (lpw-49): Follow-up (lpw-49): ARCHITECTURE.md line 39 names only the domain and its dns:
+name for the standalone server's certificate; the server also certifies a public IPv4 address and
+lists its ip: name. The file is outside this slice's touches and the line is incomplete, not false.
+
+Build note (lpw-49): the ARCHITECTURE.md desktop row now names the public IPv4 address and the ip: name beside the domain and the dns: name; the slice corrected it as a line its change made stale, so the follow-up filed for that row has nothing left to do.
+
 ### lpw-50 — the bundled host listens on the world's fixed internal port, with alternatives
 
 type: feature · tier: routine · size: S
