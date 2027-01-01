@@ -6,8 +6,8 @@ publisher key about two months before early access); revised 2026-11-23 (phase 2
 `08d4d12f` · **Project:** monster-realm (a new `account-service/` package, the server module, the
 client, the desktop shell) · **Design SSOT:** the game's `docs/DECISIONS.md` entries "Every player
 must own the game on Steam, for now", "The account service is our own small OIDC issuer; Steam is
-the only player sign-in" and "A private world verifies an account by a per-world attestation our
-account service signs" · **Target:** the early-access release (ownership on every world) and the
+the only player sign-in" and "A private world checks an
+account itself: a one-use ticket at first contact, then the account's handle" · **Target:** the early-access release (ownership on every world) and the
 official server (sign-in). **Anchors are symbols and files, never line numbers.** **Doctrine:**
 `standards/testing-tdd.md` (no new eval scripts, source-text scans or checks-of-checks).
 
@@ -18,7 +18,7 @@ until its lifting event.
   shape as production, with an email-and-password sign-in step in place of Steam and an
   entitlement each dev account carries or lacks as an admin sets it. It runs on `localhost` for
   development and tests, and at `auth.monster-realm.spookyowltech.com` for testing from other
-  machines. Everything that consumes accounts (the attestation, the module's ownership rule, the
+  machines. Everything that consumes accounts (the world ticket, the module's ownership rule, the
   client's sign-in screen, M-local-play's world binding) builds and tests against it.
 - **Phase 2 — Steam and production (acs-8 to acs-12).** It adds the Steam sign-in steps and the
   ownership check behind the same token shape, so nothing built in phase 1 changes but
@@ -44,9 +44,11 @@ single-player world. Three things follow, and none exists today:
    Steam and sign the JWT. `ALLOWED_ISSUERS` in `server-module/src/accounts.rs` is still the
    fail-closed `.invalid` placeholder.
 2. **Proof of ownership in worlds we do not run.** A friend's host cannot call Steam's publisher
-   APIs (it would need our key), and a browser has no Steam ticket at all. The attestation design
-   (M-local-play lpw-15) already carries a signed statement from our service to one world; it now
-   also carries the entitlement, and every player of a `local` or `private` world binds.
+   APIs (it would need our key), and a browser has no Steam ticket at all. A world
+   checks the account itself: the player's one-use ticket at first contact and the account's handle
+   after it, each answered by our service with the entitlement (`acs-14`; built in the module by
+   lpw-23 and in the client by lpw-24). It replaced a signed per-world attestation, which acs-15 and
+   lpw-33 removed; where a section below says "attestation", it is the record of that design.
 3. **A sign-in for browser players that proves ownership.** Steam's OpenID 2.0 proves a Steam
    account, not a purchase, so the service checks the licence with `CheckAppOwnership` before it
    issues anything.
@@ -247,12 +249,12 @@ after: [acs-1]
 - **acs-2.7:** WHEN a token from this flow is checked with the key set from acs-1.1, THE SYSTEM SHALL verify it, and a token whose `exp` has passed SHALL not verify.
 - DoD: acs-2.1 to acs-2.7 green; `just ci` green.
 
-### acs-3 — the attestation route
+### acs-3 — the attestation route (superseded by acs-14, removed by acs-15)
 
 type: feature · tier: hard
 touches: account-service/src/attest.ts, account-service/src/attest.test.ts, account-service/src/keys.ts, account-service/src/keys.test.ts, account-service/src/server.ts, account-service/src/rateLimit.ts, account-service/src/rateLimit.test.ts, docs/account-service.md
 after: [acs-2]
-- Contract: `POST /attest` takes a bearer ID token from this issuer and `{world, nonce}` (the world's identifier as M-local-play lpw-8 (c) defines it, and the nonce that world issued). It returns a compact JWT signed with the attestation key (its own `kid`, its own issuer name `<issuer>/attest`, never the login key): `sub` the account, `aud` the world, `nonce`, `mr_ent`, `iat`, `exp` five minutes, `jti`. The route logs the account and the time, never the world. The public attestation keys of each profile are published as a file the module embeds as data (lpw-15); a dev build embeds the dev profiles' keys, a release build the production keys.
+- Contract: `POST /attest` takes a bearer ID token from this issuer and `{world, nonce}` (the world's name: `spki:<fingerprint>/<db>`, `dns:<host>:<port>/<db>` or `ip:<address>:<port>/<db>`, as the player's own software authenticated the server; and the nonce that world issued). It returns a compact JWT signed with the attestation key (its own `kid`, its own issuer name `<issuer>/attest`, never the login key): `sub` the account, `aud` the world, `nonce`, `mr_ent`, `iat`, `exp` five minutes, `jti`. The route logs the account and the time, never the world. The public attestation keys of each profile are published as a file the module embeds as data (lpw-15); a dev build embeds the dev profiles' keys, a release build the production keys.
 
 - **acs-3.1:** WHEN an entitled account's valid token asks for an attestation, THE SYSTEM SHALL return one signed by the attestation key whose claims are exactly those in the contract.
 
@@ -298,7 +300,7 @@ blocked: operator-dev-host — lifted when the operator points `auth.monster-rea
 type: feature · tier: hard
 touches: server-module/src/accounts.rs, server-module/src/accounts_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/lib.rs, server-module/Cargo.toml, evals/account-e2e.eval.mjs, justfile
 after: [lpw-9, acs-2]
-- Contract: the trusted issuer list becomes a property of the build (lpw-8 (e) designs the build input, merged before lpw-9): test and dev builds trust the two dev issuers; release builds trust only the production issuer, which stays the fail-closed `.invalid` placeholder until acs-11. One function `entitled(ctx)` in `accounts.rs`, called by `join_game` before any write: on an enforcing build the caller's connection must carry a token from a trusted issuer whose `mr_ent` names `base-game`, or (from lpw-15) a world binding that carried it. Release builds enforce; test builds do not, so the e2e suite's anonymous joins keep working; a dev-enforcing build (the dev issuers plus enforcement) is what developers and testers run against acs-1 or acs-5. `join_game` is the only door to a player row, so every gameplay reducer inherits the rule. The game's `docs/DECISIONS.md` "Accounts, guest identity and the claim flow" is amended in place: anonymous connections are accepted but cannot join on an enforcing build.
+- Contract: the trusted issuer list becomes a property of the build (the game's `docs/DECISIONS.md`, "Ownership is enforced unless a dev feature switches it off"): test and dev builds trust the two dev issuers; release builds trust only the production issuer, which stays the fail-closed `.invalid` placeholder until acs-11. One function `entitled(ctx)` in `accounts.rs`, called by `join_game` before any write: on an enforcing build the caller's connection must carry a token from a trusted issuer whose `mr_ent` names `base-game`, or (from lpw-15) a world binding that carried it. Release builds enforce; test builds do not, so the e2e suite's anonymous joins keep working; a dev-enforcing build (the dev issuers plus enforcement) is what developers and testers run against acs-1 or acs-5. `join_game` is the only door to a player row, so every gameplay reducer inherits the rule. The game's `docs/DECISIONS.md` "Accounts, guest identity and the claim flow" is amended in place: anonymous connections are accepted but cannot join on an enforcing build.
 
 - **acs-6.1:** WHEN an anonymous connection calls `join_game` on an enforcing build, THE SYSTEM SHALL refuse it with one fixed error and write nothing.
 
@@ -322,7 +324,7 @@ after: [acs-2, acs-6, lpw-4]
 
 - **acs-7.2:** WHEN `join_game` is refused for ownership, THE CLIENT SHALL show the not-owned message with the store link and offer sign-in again.
 
-- **acs-7.3:** WHEN the target is `local` or `private`, THE CLIENT SHALL not show this screen (lpw-15 owns the binding prompt there).
+- **acs-7.3:** WHEN the target is `local` or `private`, THE CLIENT SHALL not show this screen (the world's own account check has its messages there, lpw-24).
 
 - **acs-7.4:** WHEN the sign-in screen is shown, THE CLIENT SHALL be navigable with the arrow keys, Enter as A and Escape as B, and every string SHALL come from the catalogs in both locales.
 - DoD: acs-7.1 to acs-7.4 green; `just ci` and the new e2e green.
@@ -500,12 +502,79 @@ after: [lpw-33, acs-14]
 - **acs-15.2:** WHEN the service starts in any profile, THE SYSTEM SHALL need, read and write no attestation key, and sign-in, `POST /ticket` and `POST /world/check` SHALL answer as before.
 - DoD: acs-15.1 and acs-15.2 green; `just ci` green; no document but the design record states the attestation as current.
 
+Build note (acs-15): After acs-15 removes attest.ts, account-service/src/worldTicket.ts keeps
+surface only the attestation route used: IdTokenHolder.claims (worldTicket.ts:100, set at :140) has
+no reader, and createIdTokenCheck, isVisibleAscii, mediaType, readBody and sendJson are exported
+with no importer outside the file (errorClass keeps grants/steamTicket.ts). acs-15 leaves them:
+worldTicket.ts is outside its touches and its scope says code the ticket and check routes share with
+the attestation route stays. A slice whose touches name worldTicket.ts drops the claims member and
+the five export keywords; no behaviour changes.
+
+Build note (acs-15): As built (acs-15): POST /attest is answered exactly as a path the service never
+had: 404 text/plain 'Not Found' under the service's own host, 421 under another host, for every
+method and on both dev profiles. The start order is readHandleKeys, loadSigningKeys,
+createHandleKeys; a hosted-dev start with no key files is refused naming MR_ACCOUNT_HANDLE_KEY_FILE
+(before acs-15 it named the attestation key file). A file called attestation-keys.json in the data
+or key directory is not opened, statted, written or removed, in any state (regular, mode 0000,
+directory, FIFO, symlink). A setting (MR_ACCOUNT_KEY_FILE or MR_ACCOUNT_HANDLE_KEY_FILE) that names
+a file called attestation-keys.json is read as that setting's file. rateLimit.ts, config.ts,
+deployment.test.ts, the Dockerfile and ops/auth held nothing of the attestation and are unchanged.
+
+Build note (acs-15): As built (acs-15): docs/DECISIONS.md entries retitled in place. 'The
+attestation is signed with Ed25519, and no module build checks one' is now 'Login tokens are ES256
+under P-256 keys, and no module build verifies a signature'. 'An attestation names the server as the
+player's own software authenticated it' is now 'A world's name is the server as the player's own
+software authenticated it'. 'A browser binds a friends server by a sign-in on the account service's
+own origin; the attestation names the address the browser is sent back to' now ends 'the ticket
+names the address the browser is sent back to'. A spec or document that cites one of the three by
+its former title cites a title that no longer exists. Three more entries keep their titles with
+restated bodies: the official build holds no key of the account service; private servers carry their
+own encryption; the account service is our own small OIDC issuer.
+
+Build note (acs-15): As built (acs-15): the attestation's token, origin, preflight, body,
+rate-limit, log and store-failure tests live on POST /ticket in
+account-service/src/worldTicket.test.ts (149 assertions re-pointed, the file widened into the slice
+by mr-touches), and its key-file tests on the login and handle key files in keys.test.ts.
+account-service/src/server.fileCalls.test.ts records every node:fs call of a start and fails on any
+call that names attestation-keys.json.
+
+### acs-16 — a browser signs in on the account service's own page and goes back to its friends server with a one-use code
+
+type: feature · tier: hard · size: L
+touches: account-service/src/bind.ts, account-service/src/bind.test.ts, account-service/src/bindName.ts, account-service/src/bindName.test.ts, account-service/src/bindName.vectors.json, account-service/src/publicSuffixes.ts, account-service/src/worldTicket.ts, account-service/src/worldTicket.test.ts, account-service/src/server.ts, account-service/src/server.test.ts, account-service/src/interactions/pages.ts, account-service/src/interactions/pages.test.ts, account-service/src/interactions/router.ts, account-service/src/interactions/router.test.ts, account-service/src/interactions/steamOpenId.ts, account-service/src/interactions/steamOpenId.test.ts, client/src/net/worldTicket.test.ts, docs/account-service.md, docs/runbooks/account-service.md, docs/local-play.md, docs/refactors/account-checks.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [acs-10, acs-14, acs-15]
+- Residuals: the account service's part of R-lpw-19-BUILD, which stays open for the rest; R-acs-15-NOTEC3B861 (`worldTicket.ts` loses `IdTokenHolder.claims`, and the export of each name this slice does not import).
+- Why: a browser cannot join a friends server that enforces ownership (operator, monster-realm#833), because the page a gate serves must never hold a login token. This slice is the service's half. The page's half and the gate's (a start from a press, `/bind-return`, the referrer and content security policies, the door under `Allowlist`) is sectioned when this one has merged, against the routes as built.
+- Design SSOT: the game's `docs/local-play.md` §3, "A browser binds a friends server it reached by address", forks (f) and (g), as `docs/refactors/account-checks.md` §5.7 and `docs/DECISIONS.md` ("A browser binds a friends server by a sign-in on the account service's own origin; the ticket names the address the browser is sent back to") change it: a ticket in place of the attestation, no nonce, a bind at every browser session. The table "What the bind route requires" holds, without `nonce`.
+- Contract: `POST /bind` takes a form of `return`, `db` and `challenge` (the SHA-256 of the page's verifier, base64url). It runs the profile's sign-in step on the service's own origin, creating no session, ID token, authorization code or refresh token; then it shows the server's address and database as the ticket will name them and asks for consent, every time. Continue answers `303` to `<return>/bind-return#code=<code>`, Cancel to `#error=access_denied`. `POST /bind/redeem` takes the code and the verifier and answers `{ "ticket" }` once. The ticket is made at the redemption, by the one function that makes tickets (`WorldTickets.issue`), so its 60 s start there; until then the account, the name, the return address and the challenge wait in memory for a minute at most. A redemption counts against the account's ticket limit, one limiter shared with `POST /ticket`.
+- `decision-defaulted:bind-not-owned=the-sign-in-step's-own-page` — the design shows the consent to an account that does not own the game too. The sign-in steps as built answer `not-owned` with no subject and end on the service's own page; a bind keeps that, and nothing is sent to the server, which so learns nothing. Reversible.
+- `decision-defaulted:bind-caps=as-sign-ins` — binds started are capped for one source address and for all together, apart from the caps on sign-ins started, so that a flood of binds does not stop a sign-in to the official server. Reversible.
+- The public suffix list (its ICANN section) and the special-purpose address blocks are snapshots held in the repository, each with its source and date; `docs/account-service.md` says how one is refreshed. No dependency is added for them.
+- The design was written before the sign-in gained its per-address caps and before acs-10's Steam step existed: where the code has moved, its rule holds and its anchor is re-read. The sign-in steps are shared with the authorization request, whose behaviour does not change: every existing sign-in test keeps its asserted outcome.
+
+- **acs-16.1:** WHEN a request to `POST /bind` fails any one row of the design's table (its method or body type, `return`, `Origin`, the domain, the address, `db` or `challenge`), THE SYSTEM SHALL refuse it on a page of its own before any sign-in, and redirect nowhere; the `local-dev` profile alone SHALL also take the three loopback spellings.
+
+- **acs-16.2:** WHEN a bind's `return` is accepted, THE SYSTEM SHALL derive the world name from it and `db` alone, equal for every row of one table of addresses held in the repository to the name that table gives, and the client's `worldNameFor` SHALL give the same name for every row whose address it takes.
+
+- **acs-16.3:** WHEN a player signs in during a bind, by password or by Steam, THE SYSTEM SHALL issue no ID token, authorization code or refresh token and start no session, and SHALL send nothing to `return` before the player presses Continue or Cancel on a page that shows the address and the database.
+
+- **acs-16.4:** WHEN a code is redeemed with its verifier and from its bind's origin within a minute, THE SYSTEM SHALL answer one ticket, which `POST /world/check` answers for the signed-in account under the derived name; a second redemption and an expired code SHALL get none.
+
+- **acs-16.5:** WHEN a redemption carries another verifier or comes from another origin, THE SYSTEM SHALL refuse it, and the code SHALL still be good for the right one.
+
+- **acs-16.6:** WHEN a bind is continued twice, or its cookie is presented for another bind, changed or expired, THE SYSTEM SHALL issue no second code; two binds in one browser SHALL each end as their own.
+
+- **acs-16.7:** WHEN any request of a bind is answered, refused or fails, THE SYSTEM SHALL write no return address, database, name, challenge, verifier or code to a log or to the database; the ticket's own record is the exception, as for `POST /ticket`.
+
+- **acs-16.8:** WHEN binds are started past their caps, THE SYSTEM SHALL refuse further ones and still start a sign-in for the game; WHEN an account is past its ticket limit, THE SYSTEM SHALL refuse the redemption.
+- DoD: acs-16.1 to acs-16.8 green; `just ci` green; `docs/account-service.md` states both routes; the design record, the DECISIONS entry and `docs/refactors/account-checks.md` no longer say the service has no bind route, and still say that no page starts a bind.
+
 ## Post-integration verification
 
 - Phase 1: `just ci` green with acs-1 to acs-7 merged; a developer runs `just account-dev`, makes an
   entitled and a not-entitled account with the admin command, and on a dev-enforcing build only the
-  entitled one plays; with M-local-play lpw-15, both bind a `local` world through the attestation
-  route and only the entitled one joins. From another machine the same holds against
+  entitled one plays; on a `world` build that names that service, each presents a one-use ticket
+  (`POST /ticket`) to a `local` world, which checks it itself, and only the entitled one joins. From another machine the same holds against
   `auth.monster-realm.spookyowltech.com` (acs-5).
 - Phase 2: against the production issuer (acs-11), an owning operator account signs in on the
   desktop and in a browser as one `sub`; a non-owning account is refused in both; a refund or

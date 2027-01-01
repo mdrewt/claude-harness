@@ -57,8 +57,10 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    rule, production deployment and the shell's Steam sign-in. acs-8, acs-9, acs-10 and acs-12 build
    now against App ID 480 in the dev profiles (operator, 2026-11-23: the Steamworks account exists,
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
-   Only acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
-   own app id and publisher key. **Early access is gated on it** (every world checks its players' accounts with it).
+   acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
+   own app id and publisher key. **Open now: acs-16**, the service's half of a browser's sign-in
+   toward a friends server; the page's and the gate's half is sectioned when it merges
+   (`R-lpw-19-BUILD`). **Early access is gated on it** (every world checks its players' accounts with it).
 2. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
    operator's ratification at the harness-revision Checkpoint 2, which lifts this block. S1 is
@@ -131,7 +133,7 @@ ONE gate after every coverage milestone closes. No interim playtest.
   2026-11-16) and on M-steam-features (operator, 2026-11-23), both open. What else it is gated on is
   built (§Built): M-local-play, M-gamepad (operator, 2026-10-01 and 2026-11-13), and the second
   schema consolidation, `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade offer).
-  `acs-15`, which follows `lpw-33`, removes the account service's half of the attestation. One ruling
+  `acs-15` removed the account service's half of the attestation (monster-realm#1189). One ruling
   is revisited first: counting a trailing added column as a protocol break (monster-realm#873; the
   game's DECISIONS.md, "The module publishes its protocol numbers…").
   **Opening the official server** is gated on M25 completion (human sign-off checklist,
