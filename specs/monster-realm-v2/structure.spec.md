@@ -81,31 +81,37 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
   is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` (built; monster-realm#1174) restated the
   lines the encounter countdown had overtaken and set the order of the rest: 9, 3, 4, then 5 to 8. Line 9 is built
-  (`st-73`; monster-realm#1175), and so are line 3 (`st-74`; monster-realm#1177) and line 4 (`st-75`; monster-realm#1178).
+  (`st-73`; monster-realm#1175), and so are line 3 (`st-74`; monster-realm#1177), line 4 (`st-75`; monster-realm#1178) and
+  line 5 (`st-76`; monster-realm#1179).
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
   wave's first test asserts the plan's values for them itself. From `st-64` (its note n2;
   monster-realm#1159): `rain_boosts_water_damage_known_answer` in `combat/weather_tests.rs` says it catches
   the weather modifier applied before variance, and it cannot: its fixture's variance of 100 gives 3 in both
-  orders. A wave that changes where the modifier applies adds a case whose variance tells the two apart.
+  orders. A wave that changes where the modifier applies adds a case whose variance tells the two apart. From `st-76`
+  (its note n2; monster-realm#1179): no behavioural test asserts the tier and geometry of the four weather setters
+  (skills 7 to 10, in no kit), only the content hash. The wave's first test that puts a setter in a kit asserts its
+  `tactics` block with the kit.
 
 ## Slices
 
-Lines 5 to 7 of `docs/refactors/tactics-content.md`, the first three of the fold, measured again at monster-realm
-`aafbf3f2` (`st-75`). Line 8, the zone's two fields, is sectioned when they are built. The plan's sections 4.1 to 4.4 are
-the contract of all three; where a section here and the plan differ, the section stands.
+Lines 6 and 7 of `docs/refactors/tactics-content.md`, the next two of the fold, measured at monster-realm
+`aafbf3f2` (`st-75`), before line 5 (`st-76`) was built. Line 8, the zone's two fields, is
+sectioned when they are built. The plan's sections 4.1 to 4.4 are the contract of both; where a section here and the plan differ, the section stands.
 `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps the values the tactical weather and
 entry-ability waves start from.
 
-Common to the three:
+Common to the two:
 
 - **Every value moves as it is.** No skill, species or item value changes, no check is dropped that can still fail, and no
   table, binding, protocol number or `client-wasm` export changes. Before the first production edit the tester writes, as
   literals, what the engine reads from the shipped content, and sees it green on the base; the production change leaves
   those literals alone. What the test calls to reach them may change with the interface.
 - **A test of a state the types no longer allow goes**, and its `moved-tests:` row says so: an entry that appears twice,
-  names a row that is not loaded, or is absent for a row that is. Its survivor is the RON test its section names. Every
+  names a row that is not loaded, or is absent for a row that is. Its survivor is the RON test its section names, except
+  for an entry that appears twice: two rows of the destination registry can still share an id, each with its own block, so
+  the survivor there is the test that `validate_content` refuses a duplicate id in that registry (`st-76`'s note n1). Every
   other check keeps its test, re-pointed.
 - **`CONTENT_VERSION` rises by one** in each and `evals/baselines/content-hash.json` is regenerated. Each closes the
   tactical battles in progress at the publish that carries it (the plan's 4.3), which the plan accepts.
@@ -115,56 +121,11 @@ Common to the three:
   of the row it describes" in `docs/DECISIONS.md` (how many registries are left), the paragraph of `ARCHITECTURE.md` that
   counts them, and comments that cite a deleted file by line. The slice deletes its line from the plan and that line's row.
 
-### st-76 — game-core, server, client-wasm: a skill's tier and geometry join its row
-
-type: refactor · tier: hard · size: M
-touches: game-core/content/skills/000-core.ron, game-core/content/skills/070-wave3.ron, game-core/content/tactics_skills/000-core.ron, game-core/build.rs, game-core/src/lib.rs, game-core/src/content.rs, game-core/src/fixtures.rs, game-core/src/tactics/content.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/mod.rs, game-core/src/tactics/resolve.rs, game-core/src/combat/status_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/load_test_zones_tests.rs, game-core/benches/hot_paths.rs, game-core/tests/tactics_pacing.rs, client-wasm/src/lib.rs, client-wasm/src/tactics_tests.rs, server-module/src/content.rs, server-module/src/content_cache.rs, server-module/src/content_cache_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/tactics_settle_tests.rs, client/src/tactics/wasm.test.ts, client/src/tactics/queueStrip.test.ts, evals/baselines/content-hash.json, docs/refactors/tactics-content.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: []
-
-An interface change: line 5 of the plan. `SkillDef` gains `tactics: TacticsSkillDef`, which RON must spell, and
-`TacticsSkillDef` loses `skill_id` and keeps `deny_unknown_fields`. The 15 rows of `tactics_skills/` move into the two
-files of `skills/` (11 and 4) and the directory goes, with its name in `build.rs`.
-
-- `build_kits` takes `(species, skills, tactics_species)`. It checks each skill's row in the order of `skills/`, with the
-  three checks and their order as today and the skill's own id in the error, and all of them before any species check.
-- `load_tactics_skills`, `DuplicateSkillEntry`, `UnknownSkill` and `MissingSkillEntry` of `TacticsContentError`,
-  `TacticsRegistries.tactics_skills`, `cached_tactics_skills` with its static and its two tests, and `client-wasm`'s load
-  of the registry go. The `UnknownSkill` of the action queue (`SubmitError`, `HaltReason`, `HaltKind`, `ResolveError`)
-  is another thing and stays.
-- `cover` stays: species, items and zones still use it.
-- `dmg_ref` and `skill_def_of`, the two production sites that build a `SkillDef`, fill `tactics` from the
-  `SkillTactics` they are given, its tier and its geometry. Neither invents a value.
-- `fixtures::skill` fills `tactics` with one value its own row's checks accept, spelt in the doc comment. A test whose
-  result depends on a tier or a geometry writes it.
-
-RON texts of skills in tests gain the block: `SKILLS_GOLDEN` (its six rows take the values the shipped rows carry, since
-it is compared with them) and three rows more in `content.rs`, two texts in `combat/weather_tests.rs` and two in `combat/status_tests.rs`. In
-the last, the test that an omitted `applies_status` reads as `None` keeps omitting it.
-
-The survivor of the deleted join tests: a skill's row without `tactics`, and one with a misspelt or a missing key inside
-it, is refused by the parser.
-
-Pins: none. No exclusion in `.cargo/mutants.toml` names a file or function this slice changes.
-
-- **ST76.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, with a test that holds as literals, by species id,
-  the 20 kits the shipped content gives (base speed, movement, role, stance, and for each of the two skills its id, tier,
-  affinity, power, accuracy, status and geometry).
-- **ST76.2:** WHEN a skill's RON row omits `tactics`, or a key inside it is missing or misspelt, THE SYSTEM SHALL refuse
-  to parse it.
-- **ST76.3:** WHEN the server's suite runs with `--features monster-realm-module/open_join`, and the `client-wasm` suite
-  runs, THE SYSTEM SHALL pass both, with no asserted expected value edited.
-- **ST76.4:** WHEN `just ci` runs IT SHALL pass, with the load-test build and the bench compiled, `CONTENT_VERSION` one
-  above the base and no generated binding changed.
-
-Confirmed in the diff at merge, not by a criterion: each of the 15 rows carries the tier and geometry it had; the
-literals of ST76.1 were written before the production edit; each deleted test is one of a state the types no longer
-allow; the plan's line 5 is gone.
-
 ### st-77 — game-core, server, client-wasm: a species' battler levers and kit join its row
 
 type: refactor · tier: hard · size: M
 touches: game-core/content/species/000-core.ron, game-core/content/species/010-derived.ron, game-core/content/species/020-playtest-wave1.ron, game-core/content/species/050-wave2.ron, game-core/content/species/051-wave2-derived.ron, game-core/content/species/060-item-evo-derived.ron, game-core/content/species/070-wave3.ron, game-core/content/species/071-wave3-derived.ron, game-core/content/tactics_species/000-core.ron, game-core/build.rs, game-core/src/lib.rs, game-core/src/content.rs, game-core/src/fixtures.rs, game-core/src/tactics/content.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/mod.rs, game-core/src/combat/ability_tests.rs, game-core/src/combat/weather_tests.rs, game-core/src/load_test_zones_tests.rs, game-core/benches/hot_paths.rs, game-core/tests/tactics_pacing.rs, client-wasm/src/lib.rs, client-wasm/src/tactics_tests.rs, server-module/src/content.rs, server-module/src/content_cache.rs, server-module/src/content_cache_tests.rs, server-module/src/tactics.rs, server-module/src/tactics_tests.rs, server-module/src/tactics_settle_tests.rs, client/src/tactics/wasm.test.ts, client/src/tactics/queueStrip.test.ts, client/src/tactics/provisionalBoard.test.ts, evals/baselines/content-hash.json, docs/refactors/tactics-content.md, docs/DECISIONS.md, ARCHITECTURE.md
-after: [st-76]
+after: []
 
 An interface change: line 6 of the plan. `Species` gains `tactics: TacticsSpeciesDef`, which RON must spell, and
 `TacticsSpeciesDef` loses `species_id` and keeps `deny_unknown_fields`. The 20 rows of `tactics_species/` move into the
@@ -189,9 +150,9 @@ the part texts of the merge tests, and one text each in `combat/ability_tests.rs
 malformed part is refused stays malformed for the reason it names.
 
 The survivor of the deleted join tests: a species' row without `tactics`, and one with a misspelt or a missing key inside
-it, is refused by the parser.
+it, is refused by the parser. The survivor of the duplicate-row test is `rejects_duplicate_species_ids` in `content.rs`.
 
-Pins: none, as in `st-76`.
+Pins: none. No exclusion in `.cargo/mutants.toml` names a file or function this slice changes.
 
 - **ST77.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, with the literals of ST76.1 unedited.
 - **ST77.2:** WHEN a species' RON row omits `tactics`, or a key inside it is missing or misspelt, THE SYSTEM SHALL refuse
@@ -228,9 +189,11 @@ Antidote: range 1, `Ally`) moves into `items/` and the directory goes, with its 
 Nothing reads `range` or `target_filter` in a battle: the engine refuses every item action, and goes on refusing it.
 
 The survivor of the deleted duplicate and not-loaded tests: a misspelt key inside `battle_use` is refused by the parser, and the
-two rules above each keep their test.
+two rules above each keep their test. No test reaches `validate_content`'s refusal of a duplicate item id (measured at `81efc798`), so the
+slice adds `rejects_duplicate_item_ids` in `content.rs`, in the shape of `rejects_duplicate_skill_ids`, as the survivor of the
+duplicate-row test.
 
-Pins: none, as in `st-76`.
+Pins: none. No exclusion in `.cargo/mutants.toml` names a file or function this slice changes.
 
 - **ST78.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, with a test that holds as literals the shipped
   battle-usable items: item 3, range 1, `Ally`, and no other.
