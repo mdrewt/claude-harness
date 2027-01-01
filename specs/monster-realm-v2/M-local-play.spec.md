@@ -2625,6 +2625,91 @@ after: [lpw-15, lpw-19, lpw-23, lpw-42]
 - **lpw-24.8:** WHEN the client boots toward any target and opens no `local` or `private` world, THE CLIENT SHALL make zero requests to the account service for a world.
 - DoD: lpw-24.1 to lpw-24.8 green; `just ci` green.
 
+Build note (lpw-24): lpw-24 as built, where the section is silent or differs. (1) The shell document
+gains two optional fields (client/src/net/connectionConfig.ts): top-level host, whose only value is
+'desktop', and connection.fingerprint (1 to 128 characters of A-Z a-z 0-9 - _); both accepted with
+every kind; shell/config.ts exports DESKTOP_SHELL and WORLD_FINGERPRINT. 'In a browser' is: the
+document carries no host. (2) tokenPersistenceFor(kind, desktop) keeps a token on the device only
+for local or private in the desktop shell; connect() removes this target's localStorage token once
+before its first build for a local or private target kept per tab (removed, not carried over). (3) A
+ticket comes from one interface, TicketSource { ticket(world), signIn() }
+(client/src/net/worldTicket.ts); the one source built holds an ID token in memory and is built only
+for a local or private target, outside the desktop shell, when the new build value
+VITE_MR_WORLD_TICKET_ISSUER is set (the OIDC client id and redirect are the existing
+VITE_MR_OIDC_CLIENT_ID and VITE_MR_OIDC_REDIRECT_URI) and worldNameFor gives a name. lpw-1.1 and
+lpw-1.4 therefore hold unless that value is set, and then OIDC requests are made only during a first
+contact; connect still gets signIn off and no account token. With no source (every shipped build
+today, the desktop shell included) a world is joined as before and the module's answer is shown; an
+ownership refusal from a world that does not know the identity reads 'a first visit needs the
+account service' as a status line, not the not-owned line. (4) worldNameFor names a local target
+spki:<fingerprint>/<db> only on a loopback host with a fingerprint in the document, and a private
+target only over wss, as ip:<address>:<port>/<db> or dns:<host>:<port>/<db>; a fingerprint names
+nothing for private in a browser. (5) Only the page's first snapshot of an unknown identity runs
+first contact by itself; later ones say again what the gate was last told and wait for the player
+(Connection.checkIn), because an account gets ten tickets a minute across every world. This also
+holds when the link dropped before that first ticket arrived: the player then presses the gate's row
+once. A ticket request gets 15 seconds. (6) check_account answering 'this server checks no account'
+is joined as before; 'the account service gave no answer' reads as lpw-24.3; any other refusal shows
+the world's text when it is 1 to 160 printable ASCII characters. (7) A local or private world's
+ownership refusal never withholds a later join (the world asks about a known account again by
+itself). (8) The world's gate is the menu frame's gate mode (shell/session.ts buildWorldGateView),
+12 new catalog keys world.gate.*. (9) net/store.ts and net/oidc.ts needed no change: the join gate
+reads the SDK cache and the OIDC client already keeps its flow per tab. touches widened:
+client/src/shell/config.ts, client/src/ui/i18n/catalogParity.test.ts. (10) The whole path against a
+live account service runs only against hosted-dev (a procedure cannot reach a loopback service); the
+PR body names the development recipe.
+
+Build note (lpw-24): For lpw-11, lpw-17, lpw-18 and acs-12 (from lpw-24). lpw-11: the shell's
+worldEntry.ts must write top-level host: 'desktop' into every document it builds, or a relaunch
+starts a new identity (lpw-11.7) and the page builds a page-held ticket source; the client reads
+nothing else to tell the shell from a browser. lpw-17 and lpw-18: a gate that serves the page to a
+browser must never write host, or a browser joiner keeps its token in localStorage (lpw-24.6).
+lpw-18: the fingerprint the invite prints must fit connection.fingerprint's alphabet (A-Z a-z 0-9 -
+_, 128 at most) or connectionConfig.ts is widened there; spki: for a pinned private target is not
+computed by worldNameFor, because only a shell that enforced the pin may name it, so the shell names
+it (or worldNameFor gains a pinned input then); whatever writes a world's ip: and dns: names must
+spell them as worldNameFor does (host as the URL parser writes it, IPv6 in brackets, the port always
+written). acs-12 and R-lpw-19-BUILD: the shell bridge and the code redemption are two more
+TicketSource implementations handed to connect() as world.tickets; until one exists the desktop
+shell has no source and a first visit to an enforcing world reads 'a first visit needs the account
+service'.
+
+Build note (lpw-24): Stale text lpw-24 found outside its files: (a) docs/local-play.md section 3
+'What identifies a player between launches' says a local or private target keeps its token in the
+origin's localStorage and cites the decision entry by its earlier title; the entry is now 'The
+desktop shell keeps a single-player or friends world's reconnect token on the device; a browser
+keeps every target's per tab'. (b) docs/local-play.md 'The design later work elaborates against'
+lists the client's bind flow and the name function in client/src/net/attestation.ts as not built; a
+browser page's names are worldNameFor in client/src/net/worldTicket.ts and the client flow is the
+ticket flow. (c) docs/refactors/account-checks.md section 5.4's table says a browser's private
+target 'never writes localStorage' is proved in authToken.test.ts alone; connection.runtime.test.ts,
+main.targetKindGate.test.ts and e2e/local-identity.spec.ts hold it too, and section 5.7's lpw-2 row
+should name the shell document's host field. (d) README.md's paragraph on kind does not state the
+storage rule.
+
+Build note (lpw-24): A browser page removes only its own target's reconnect token from localStorage
+(lpw-24.6 names that target's). Tokens that earlier builds left there under other targets' keys
+(another world served from the same origin, or another spelling of the same uri) stay on a shared
+computer until that target is opened again. Smallest fix: a page that keeps its token per tab
+removes every mr.authToken.v1 key of its origin's localStorage once at connect.
+
+Build note (lpw-24): Two things the world's gate does not show yet. (1) A re-check that turns
+my_world_account.entitled false while the player is connected shows nothing: the join gate reads the
+row only at a snapshot, so the player meets reducer refusals (lpw-36) until the next connection,
+where the join's refusal raises the not-owned gate. (2) With no ticket source, a my_world_move row
+that is deleted while the page is open (the owner relays a check for that identity) does not rejoin
+until the next connection, and the status line stays. Smallest fix for both: handle the two views'
+insert and delete on the live connection as the join gate handles a snapshot.
+
+Build note (lpw-24): The development recipe lpw-24's section asks for is not in the repository:
+justfile and client/vite.config.ts are outside the slice's files. The dev server's shell document is
+always kind test with no fingerprint (client/vite.config.ts shellDocument), so no vite dev page can
+be a local world that names itself. The recipe needs two plugin inputs (a kind and a fingerprint for
+the served document), a publish of the module with --no-default-features --features dev_issuers (it
+asks hosted-dev's /world/check), a set_world_names call with spki:<fingerprint>/<db>, and the client
+built with VITE_MR_WORLD_TICKET_ISSUER, VITE_MR_OIDC_CLIENT_ID and VITE_MR_OIDC_REDIRECT_URI for an
+origin hosted-dev registers as a sign-in redirect. The pull request body has the recipe text.
+
 ### lpw-25 — a change an older client cannot read fails the build until `MIN_CLIENT_PROTOCOL` rises
 
 type: feature · tier: hard
