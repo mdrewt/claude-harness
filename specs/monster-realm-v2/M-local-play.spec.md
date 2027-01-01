@@ -839,6 +839,34 @@ after: [lpw-8, lpw-3, lpw-6]
 - **lpw-9.6:** WHEN a player first joins a `private` target, THE CLIENT SHALL show once, for that server, that its host can read and change their data in that world.
 - DoD: lpw-9.1 to lpw-9.6 green; `just ci` green, `bindings-drift` clean.
 
+Build note (lpw-9): lpw-9.3 as built: the door admit(who, password) answers Ok on a wrong password
+and records the attempt, because a reducer that returns Err is rolled back by the host and would
+lose the count; every other refusal of admit is an Err with no write. The caller reads the
+world_admission row to learn the outcome. The wrong attempts live in a third private table,
+world_admission_attempt (identity, up to five times, the latest of them indexed), beside the two
+tables the slice names. The lockout is a sliding window: five wrong passwords less than ten minutes
+old refuse that identity, the right password included.
+
+Build note (lpw-9): lpw-9.2 as built: the 'no row of any table' half is held by the connect
+reducer's refusal (on_connect tests in access_tests.rs) and was measured on a 2.11.0 host with the
+built module: an identity never admitted is refused a sql read of all 68 tables the schema lists,
+seven reducers, and its subscription socket (log: memory/projects/gates/lpw-9.live-probe.log). The
+design's reducer census is an executing test (privacy_enforcement_tests.rs mod admission_roster: the
+roster is the generated bindings' file names; each shipped reducer is called as an unadmitted
+caller), not a parse of source; an HTTP handler or row filter cannot be declared while the
+spacetimedb crate's unstable feature is off. Dev-only reducers make no admission check. There is no
+removal reducer: lpw-9 has no criterion for one; the owner deletes the row over SQL.
+
+Build note (lpw-9): Measured on 2.11.0: the host's commit log keeps the arguments of every committed
+reducer call in the clear, so the password given to set_world_access and every password given to
+admit (wrong guesses included) is on the host's disk whatever the table stores. The salted hash
+protects the row, not a copied world directory. The callers (the shell that sets the password, the
+gate that relays the door) must stretch the typed password before the call; neither is built.
+
+Build note (lpw-9): A connection the rule refuses reaches the client as a socket that closes with no
+message, before module_info can be read, so the client shows its generic connect failure. The join
+flow that asks for a password (the door first, then the connection) is the gate's and the shell's.
+
 ### lpw-10 — the Steam overlay draws over the desktop shell's window: Electron, and Tauri beside it
 
 type: design · tier: hard
