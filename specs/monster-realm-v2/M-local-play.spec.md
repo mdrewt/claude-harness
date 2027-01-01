@@ -2511,6 +2511,52 @@ after: [lpw-15, lpw-22, lpw-35, lpw-41, acs-14]
 - **lpw-23.11:** WHEN an identity reads `my_world_account`, THE SYSTEM SHALL return its own row alone.
 - DoD: lpw-23.1 to lpw-23.11 green with the HTTP answer stubbed (lpw-41); `just ci` green, `bindings-drift` clean; in the game's `docs/DECISIONS.md` the private-world account entries and "Observability: the module never times itself or calls out" rewritten to the built state.
 
+Build note (lpw-23): From M-weekly-review-2026-11-27 (wr261127-a): a completed guest claim must also
+erase the retired guest's world_account row (lpw-23 keys it by identity, like world_binding), and
+the owner needs a drop of another identity's world_account row like wr261127-a's drop_world_binding,
+else the allowlist seed-cap DoS (R-lpw-21-SEED-CAP-DOS) returns on design B's handles. Add both to
+lpw-23's contract or to lpw-33's removal.
+
+Build note (lpw-23): lpw-23 as built, where the section is silent or differs. (1) lpw-23.2:
+check_account refuses at 30 redeems a minute; the owner's check_account_for counts in the same row
+and is never refused by it (plan-review finding: free identities in an Open world could otherwise
+starve the host's own relay). The spec text 'refuse the call' should name check_account. (2)
+lpw-23.5: arming a re-check at connect stamps world_account.checked_at_ms, so an identity is asked
+about at most once in 10 minutes whatever the run does (security lens: the host spends the one-shot
+row before the run ends, and a failed run stores nothing, so a reconnect loop sent a request per
+connection). checked_at_ms therefore means 'when the world last asked', not 'last answered':
+lpw-43's 'last success 23 hours old' needs its own stamp. An identity pending deletion arms nothing.
+(3) A re-check answered under a newer handle that another identity holds stores the standing on the
+old row and keeps its handle (lpw-42's move settles which identity keeps the account). (4) An answer
+with no handle is stored as not entitled whatever its entitled member says. (5) Procedures return
+Result<bool, String> (check_account, check_account_for) and Result<(), String> (recheck_account); a
+refusal is the Err text. (6) The wire contract gained a procedure rule
+(client/src/net/wireContract.ts, widened): clientToServer.procedures {name: {args, returns}}; a
+named type a return reaches is server-sent. (7) Spec note n1 is built here: a guest claim erases the
+retired guest's world_account row, and drop_world_binding erases a named identity's world_account
+row with its admission row. (8) For lpw-33: trusted_binding, bound_entitled, bound_accounts and
+counts_under are already removed (dead once nothing reads a binding); drop_world_binding and
+unbind_world_account now also serve world_account and must stay; bind_identity no longer writes
+world_allowlist. (9) evals/account-e2e.eval.mjs seeds one world_account row for its deletion subject
+with a check time a day ahead, so the rig sends nothing to an account service.
+
+Build note (lpw-23): set_world_access gives every live connection an admission row when the rule
+leaves Open, and drop_world_binding answers 'that identity holds no world binding' for an identity
+with neither a world_account row nor a binding, so a host that closes an Open world its
+account-check budget was being spent in cannot put those identities out (lpw-23 plan red-team
+HIGH-1; the carry-over predates lpw-23). Smallest fix: let the owner's drop withdraw the admission
+row of an identity that holds neither row, or add an owner-only reducer for it.
+
+Build note (lpw-23): Stale text lpw-23 found outside its files: (a) justfile: 'just
+module-definition' prints 'declares no HTTP handler, HTTP route or row filter' on success although
+the check now also refuses an unlisted procedure or schedule. (b)
+.claude/skills/spacetimedb-reducer/SKILL.md describes reducers only; it should name the three
+procedures of account_checks.rs, their two-transaction shape (read again what you decide on; a body
+logs nothing) and the definition check's allow-lists. (c) docs/refactors/account-checks.md section
+5.8's removal list for lpw-33 still names functions lpw-23 removed (trusted_binding, bound_entitled,
+bound_accounts). (d) Test names in world_binding_tests.rs and accounts_tests.rs still say 'bound' or
+'counted' where the subject is now a world_account row.
+
 ### lpw-42 — one character per account in a world, whatever the client
 
 type: feature · tier: hard
