@@ -93,8 +93,8 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 ## Slices
 
 Line 4 of `docs/refactors/tactics-content.md`, its literals counted again at monster-realm `3d5a68ae` (`st-74`).
-Lines 5 to 8, the fold, are sectioned when it is built. `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps
-the values the tactical weather and entry-ability waves start from.
+Lines 5 to 8, the fold, are sectioned when it is built. `docs/refactors/combat-carried-rules.md` lists nothing to
+remove any more and keeps the values the tactical weather and entry-ability waves start from.
 
 ### st-75 — tests: a species, an item and an encounter table are built in one place
 
