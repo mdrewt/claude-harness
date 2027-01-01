@@ -629,6 +629,15 @@ after: []
 - **lpw-40.4:** WHEN two identities join with the same default name and each opens Profile, THE CLIENT SHALL show each the tag the other's Players tab lists for them, both read against the minted `player.discriminator` from owner SQL (`identity-handles.spec.ts`).
 - DoD: lpw-40.1 to lpw-40.4 green; `just ci` and the e2e green (the i18n completeness suite included, when the section gains a label).
 
+Build note (lpw-40): Gate env: ~/.local/bin/spacetime is 2.12.0 while the pin is 2.16.1, and
+mr-gates prepends ~/.local/bin to a CHECK's PATH; the lpw-40.3/.4 e2e CHECKs put
+/tmp/mr-spacetime-2.16.1/bin (a symlink to the 2.16.1 spacetimedb-cli) first and need a 2.16.1 host
+on 127.0.0.1:3000 (spacetime start --data-dir <scratch> --in-memory).
+
+Build note (lpw-40): The Players-tab tag class mr-player-tag is written in two views
+(leaderboardView.ts PLAYER_TAG_CLASS, renameView.ts literal); one exported constant in
+ui/playerTag.ts would make it one (leaderboardView.ts was outside lpw-40's touches).
+
 ### lpw-7 — an attestation verifier compiled into the module (spike)
 
 type: design · tier: hard
