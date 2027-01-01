@@ -2006,15 +2006,50 @@ after: [lpw-32]
 - DoD: lpw-33.1 to lpw-33.4 green; `just ci` (its `eval` step runs the account e2e) and the browser e2e green; `bindings-drift` clean; the `docs/DECISIONS.md` entries that state the binding as compiled or the attestation as what a world checks say what is built ("The attestation is signed with Ed25519…", "An attestation names the server…", "A browser binds a friends server…", "The official build holds no attestation key…"), keeping what acs-15 still has to remove; §5.8 of `docs/refactors/account-checks.md` and "The attestation binding is compiled beside it" of `ARCHITECTURE.md` brought in line.
 - Confirmed in the diff at merge: `cargo tree -p monster-realm-module -e normal` names neither `ed25519-dalek` nor a direct `base64`; no column of a remaining table changed.
 
+Build note (lpw-33): Spec gap: lpw-33's touches omit evals/spacetime-type-snapshot.eval.mjs. Its
+self-test (lines 149, 339-341) and the one in evals/battle-schema-snapshot.eval.mjs (517, 753-755)
+use 'lpw-33' as the example of an undeclared consolidation marker, so appending 'lpw-33' to
+DECLARED_CONSOLIDATIONS fails both self-tests (measured at 656aea9e: pass=false, 'self-teeth failed:
+the undeclared marker "lpw-33" ...'). mr-touches widen refused the file as a gate file. lpw-51 meets
+the same trap if the fixtures are moved to 'lpw-51': its touches name evals/baselines/** but not
+this eval.
+
+Build note (lpw-33): For acs-15: account-service/src/keys.ts:175-179 (comment) says a game-module
+build holds the attestation keys it accepts as data. After lpw-33 no module build holds an
+attestation key or takes an attestation. lpw-33 changes nothing under account-service/, so the
+comment is left for acs-15, which removes the attestation route.
+
+Build note (lpw-33): Tests kept and re-pointed by lpw-33 keep their base names, and several now
+describe the retired binding, e.g. in world_binding_tests.rs:
+an_entitled_attestation_binding_entitles_nobody_on_an_enforcing_build_lpw23_7 (body: an identity
+with no world_account row is not entitled, an entitled row entitles its own identity),
+the_attestation_nonce_name_and_allowlist_bounds_hold_their_agreed_values_lpw15_2 (checks only the
+name and allowlist bounds), the_owner_replaces_the_world_names_and_any_one_of_them_binds_lpw15_1,
+a_non_owner_cannot_relay_or_set_the_names_or_the_allowlist_lpw15_2,
+a_build_keeps_no_account_only_with_no_key_and_no_account_service_lpw23_10. A doc comment near
+world_binding_tests.rs:734 says 255 bytes where the body tests 1024 (wrong at the base too). The
+each_build six-profile table repeats binding_build's.
+
+Build note (lpw-33): Measured by lpw-33's verifier at fab6846c: in both schema evals the case 'with
+the merge-base list unreadable, the undeclared marker lpw-0 reports <break> and names it'
+(evals/spacetime-type-snapshot.eval.mjs:339-341, evals/battle-schema-snapshot.eval.mjs:753-755) also
+passes with a declared id in place of lpw-0, because plusMarker only tests that the violation text
+includes the marker. The predicate is the same on master 656aea9e. Undeclared-marker detection is
+held by the UNDECLARED list (line 149 / 517): with a declared id there, 8 cases fail. lpw-33 changed
+the fixture id alone, as its amendment allows; mr-gates refuses a tracked row for this (checking
+apparatus: wontfix).
+
 ### lpw-51 — the second schema consolidation: the legacy trade offer goes
 
 type: feature · tier: hard · size: L
-touches: server-module/src/schema.rs, server-module/src/trading.rs, server-module/src/trading_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/monster_mgmt.rs, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/pvp.rs, server-module/src/lib.rs, server-module/src/*_tests.rs, game-core/src/lib.rs, game-core/src/trading/**, game-core/src/accounts/**, evals/battle-schema-snapshot.eval.mjs, evals/account-e2e.eval.mjs, evals/baselines/**, scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, client/src/net/wireContract.json, client/src/net/*.test.ts, client/src/module_bindings/**, client/e2e/trade-*.spec.ts, ops/observability/**, .cargo/mutants.toml, docs/DECISIONS.md, ARCHITECTURE.md
+touches: server-module/src/schema.rs, server-module/src/trading.rs, server-module/src/trading_tests.rs, server-module/src/trading_session.rs, server-module/src/trading_session_tests.rs, server-module/src/guards.rs, server-module/src/guards_tests.rs, server-module/src/monster_mgmt.rs, server-module/src/accounts.rs, server-module/src/accounts_tests.rs, server-module/src/privacy.rs, server-module/src/privacy_tests.rs, server-module/src/privacy_enforcement_tests.rs, server-module/src/pvp.rs, server-module/src/lib.rs, server-module/src/*_tests.rs, game-core/src/lib.rs, game-core/src/trading/**, game-core/src/accounts/**, game-core/src/combat/pvp.rs, game-core/src/raising/rules_tests.rs, evals/battle-schema-snapshot.eval.mjs, evals/account-e2e.eval.mjs, evals/baselines/**, scripts/verify-release-reducers.mjs, scripts/verify-release-reducers.test.mjs, client/src/net/wireContract.json, client/src/net/*.test.ts, client/src/module_bindings/**, client/e2e/trade-*.spec.ts, ops/observability/**, .cargo/mutants.toml, .claude/skills/spacetimedb-client/SKILL.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-33]
 
 - The other half of the consolidation. `trade_offer` has had no writer since M-trade-sessions: `propose_trade`, `respond_trade` and `confirm_trade` return one fixed error, and the table, its reaper, `cancel_trade` and every guard that reads it exist to drain rows a wipe removes. It is also the one table whose public rows show part of a private balance.
-- Contract: a declared consolidation, always-serial. It removes the tables `trade_offer` and `trade_offer_reaper_schedule` with their manifest entries, exporter and cascade steps; the reducers `propose_trade`, `respond_trade`, `confirm_trade`, `cancel_trade` and `trade_offer_reaper`; the offer half of each escrow guard in `guards.rs`, which leaves a confirmed trade session's side as the one source of a lock; and the game-core items left with no caller (`TradeStatus`, `authorize_respond`, `authorize_confirm`, `TRADE_OFFER_TTL_MS` and `is_offer_stale`; measured at the slice's base, and a type a session still uses stays). `set_trade_offer` and the rest of `trading_session.rs` are live and do not change. The touches are re-measured at the slice's base.
-- Both protocol numbers rise, `'lpw-51'` joins `DECLARED_CONSOLIDATIONS`, and both baselines carry its marker. No run wipes a database it did not create, as in lpw-33.
+- Contract: a declared consolidation, always-serial. It removes the tables `trade_offer` and `trade_offer_reaper_schedule` with their manifest entries, exporter and cascade steps; the reducers `propose_trade`, `respond_trade`, `confirm_trade`, `cancel_trade` and `trade_offer_reaper`; the offer half of each escrow guard in `guards.rs`, which leaves a confirmed trade session's side as the one source of a lock; and the game-core items left with no caller (`TradeStatus`, `authorize_respond`, `authorize_confirm`, `TRADE_OFFER_TTL_MS` and `is_offer_stale`; measured at the slice's base, and a type a session still uses stays). `set_trade_offer` and the rest of `trading_session.rs` are live and do not change. The touches were re-measured at the base, monster-realm `45e358c7` (lpw-33), by a search for the removed names. The client reads no offer row: the tests under `client/src` outside `net/` that name one assert its absence and stay as they are.
+- Both protocol numbers rise, `'lpw-51'` joins `DECLARED_CONSOLIDATIONS`, and both baselines carry its marker. No run wipes a database it did not create, as in lpw-33. The self-tests of both schema evals use `'lpw-0'` as their undeclared id, so declaring `'lpw-51'` needs no fixture change, and `evals/spacetime-type-snapshot.eval.mjs` is not in the touches.
+- `MIN_CLIENT_PROTOCOL` rises with `PROTOCOL_VERSION` (both 18 at the base), as in lpw-33.
+- Every comment, alert and recording rule in the touches that names a removed reducer, table or constant says what is built (the part of R-ts-4-STALECOMMENTS that lies there).
 - Trading is a protected category: a test that a locked asset cannot be spent, released, trained or traded twice is re-pointed at a confirmed session where it uses an offer row, and goes only when a session test of the same rule is named as its survivor.
 
 - **lpw-51.1:** WHEN the module's tables and reducers are listed from its generated definition, THE SYSTEM SHALL hold neither table and none of the five reducers, and SHALL hold every other one it holds at the base.
