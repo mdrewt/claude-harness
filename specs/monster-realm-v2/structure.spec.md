@@ -81,7 +81,7 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
   `tactics-content.md` (`lpw-27`) comes last, in the order of its own table (default, 2026-12-28): its line 1
   is built (`st-70`; monster-realm#1172), line 2 is built (`st-71`; monster-realm#1173), and `st-72` (built; monster-realm#1174) restated the
   lines the encounter countdown had overtaken and set the order of the rest: 9, 3, 4, then 5 to 8. Line 9 is built
-  (`st-73`; monster-realm#1175).
+  (`st-73`; monster-realm#1175), and so is line 3 (`st-74`; monster-realm#1177).
 - **Carried from `st-51` (its notes; monster-realm#1111)**, for the tactical weather wave: no
   `game-core` test pins the weather chip order (side A first, side B not chipped once the battle has
   ended) or the countdown clearing at 0: hand mutants of both survived before and after `st-51`. The
@@ -92,74 +92,15 @@ deleted and never counts toward a playtest gate, and an empty `## Slices` means 
 
 ## Slices
 
-Lines 3 and 4 of `docs/refactors/tactics-content.md`, in the order `st-72` gave them, measured at `a375d70c`; the plan
-counts their call sites and literals again with the roll per step gone (`st-73`). Lines 5 to 8, the fold, are
-sectioned when these are built. `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps
+Line 4 of `docs/refactors/tactics-content.md`, its literals counted again at monster-realm `3d5a68ae` (`st-74`).
+Lines 5 to 8, the fold, are sectioned when it is built. `docs/refactors/combat-carried-rules.md` lists nothing to remove any more and keeps
 the values the tactical weather and entry-ability waves start from.
-
-### st-74 — game-core, server: the encounter rules take the rates and entries they read
-
-type: refactor · tier: hard · size: M
-touches: game-core/src/taming/rules.rs, game-core/src/taming/types.rs, game-core/src/world.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/grass_encounter_tests.rs, game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/marshal.rs, server-module/src/marshal_tests.rs, server-module/src/movement.rs, server-module/src/movement_tests.rs, server-module/src/tactics.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: []
-
-An interface change: line 3 of `docs/refactors/tactics-content.md`, with the "`game-core` rules" row of its 4.3 and
-the `table_from_encounter_row` and `start_wild_prepared` rows of its 4.4 as the contract.
-
-| Rule | Takes |
-| --- | --- |
-| `encounter_step_cost` | `rates: &[KindRate]` and `entries: &[EncounterEntry]` where it takes an `Option<&EncounterTable>` |
-| `encounter_reveal` | the rates |
-| `resolve_spawn`, `roll_encounter` | the entries |
-
-Each returns what it returns today for the same values, and two empty slices return what `None` does.
-`predicted_stop`, `stop_owed` and `stop_bound` keep their signatures. `EncounterContent` keeps its fields and gains
-`rates_and_entries(zone_id)`, both lists empty for a zone with no table, and the two rules that price a step do it
-through that method. The rate of a kind is looked up in one function, `rate_of` over a slice in `taming/types.rs`,
-which `EncounterTable::rate_of` calls. It is public at that path and not re-exported.
-
-**The server.** `zone_encounters_from_row` in `marshal.rs` replaces `table_from_encounter_row` and returns a
-`ZoneEncounters`, a struct private to the crate that holds the row's `rates` and `entries`. `zone_encounters` in
-`movement.rs` replaces `zone_encounter_table` and gives the empty one for a zone with no row or a malformed one.
-`step_cost`, `latest_step_cost`, `published_hint` and `count_down` pass its lists on, and `start_wild_prepared` passes
-the registry table's entries. After it no production code holds an `EncounterTable` literal.
-
-Kept exactly: a row with more rates than kinds, or with a level `Level::new` refuses, is refused whole with the same
-text, logged once as `encounter_table_error` under the same limiter, and then costs nothing and reveals nothing; the
-tick reads a zone's row at most once, by the first hint that needs it; the order of reads and of `ctx.random()`
-draws. No reducer reads a table it did not read.
-
-**Tests.** A test that passes a table passes its lists, and one that passes `None` passes empty ones. The helpers
-`cost_table` (`rules_countdown_tests.rs`) and `table` (`world.rs`) build no table any more.
-`reveal_of_no_table_is_zero_wr261204_l3` in `world.rs` goes: it would repeat the first assertion of
-`reveal_of_a_table_without_a_positive_rate_is_zero_wr261204_l3`. In `marshal_tests.rs` the three assertions that read
-the zone id back go, since a `ZoneEncounters` has none; a rate is read back through `rate_of` over the slice. No other
-asserted value changes.
-
-Pins: `movement_tests.rs` reads `movement.rs` as text for the wander cadence, and `privacy_tests.rs` reads
-`marshal.rs` for the body of `now_ms`. Neither span moves; a comment in `marshal.rs` holds no bare double quote, or
-that second reader loses its place. No mutation exclusion names these functions.
-
-The slice deletes line 3 from the plan, its row of the table and the two rows of 4.4, and brings the paragraph of
-`ARCHITECTURE.md` on the `encounter` row and the comments that name the replaced functions in line.
-
-- **ST74.1:** WHEN `cargo nextest run -p game-core` runs IT SHALL pass, with a test that two empty slices cost
-  nothing and one that a zone with no table gives two empty lists.
-- **ST74.2:** WHEN the server's suite runs with `--features monster-realm-module/open_join` and with
-  `--features monster-realm-module/dev_reducers` IT SHALL pass, the countdown, malformed-row and wild-start tests
-  among them.
-- **ST74.3:** WHEN `just ci` runs IT SHALL pass, with the client's parity vectors and every generated binding
-  unchanged.
-
-Confirmed in the diff at merge, not by a criterion: the bodies of the four rules differ from the base only in where
-they read the rates and the entries; no rule takes an `EncounterTable`; no `EncounterTable` literal is left in
-production code; the plan's line 3 is gone.
 
 ### st-75 — tests: a species, an item and an encounter table are built in one place
 
 type: refactor · tier: routine · size: S
 touches: game-core/src/fixtures.rs, game-core/src/content.rs, game-core/src/combat/ability_tests.rs, game-core/src/tactics/content_tests.rs, game-core/src/tactics/recruit_tests.rs, game-core/src/taming/rules_tests.rs, game-core/src/taming/rules_countdown_tests.rs, game-core/src/grass_encounter_tests.rs, game-core/src/monster/rolls_tests.rs, server-module/src/marshal_tests.rs, server-module/src/raising_tests.rs, docs/refactors/tactics-content.md, ARCHITECTURE.md
-after: [st-74]
+after: []
 
 Line 4 of `docs/refactors/tactics-content.md`, with its section 4.1 as the contract. Test scaffolding; the tester
 makes the edit. No production function changes.
@@ -173,7 +114,7 @@ rate or an entry. The feature and the server's dev-dependency are there since `s
 | --- | --- |
 | `Species` | 7: `content.rs` 2, `tactics/content_tests.rs` 2, and one each in `combat/ability_tests.rs`, `tactics/recruit_tests.rs` and `taming/rules_tests.rs` |
 | `ItemDef` | 10: `content.rs` 6, `raising_tests.rs` 2, and one each in `monster/rolls_tests.rs` and `tactics/content_tests.rs` |
-| `EncounterTable` | 16 once `st-74` has merged: `taming/rules_tests.rs` 4, `rules_countdown_tests.rs` 4, `content.rs` 3, `grass_encounter_tests.rs` 3, `marshal_tests.rs` 2 |
+| `EncounterTable` | 16: `taming/rules_tests.rs` 4, `rules_countdown_tests.rs` 4, `content.rs` 3, `grass_encounter_tests.rs` 3, `marshal_tests.rs` 2 |
 
 The literals of `content.rs` are all in its test modules. The frozen table in
 `zone_0_shipped_encounter_table_is_frozen_wr261204r_4` (`world.rs`) stays a literal, so that file is not touched. A
