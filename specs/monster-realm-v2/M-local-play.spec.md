@@ -3373,6 +3373,126 @@ after: [lpw-39]
 - **lpw-34.7:** WHEN the module is built with `unstable` on, THE SYSTEM SHALL build for the module target, link its native tests, publish and run on the 2.16.1 host, and the record SHALL list what the feature added to the artefact.
 - DoD: lpw-34.1 to lpw-34.7 green; the statements in `docs/local-play.md` §3 and `docs/DECISIONS.md` that rest on `unstable` being off rewritten; the live two-client e2e the lockstep entry requires for an SDK bump; `docs/spacetimedb-2.16.md` merged; the list for the harness in the PR body.
 
+Build note (lpw-34): SPEC GAP (blocks launch, measured 2026-11-22): (1) the npm spacetimedb SDK from
+2.14.0 on declares engines.node '^22.23.4 || ^24.22.1 || >=26.12.1' (npm view,
+2.14.1/2.15.0/2.16.0/2.16.1; 2.11.0-2.13.0 declare none). The game pins Node 24.22.3 with
+engine-strict=true in .npmrc and client/.npmrc; on Node 24.22.3, npm 11.19.1 refuses
+spacetimedb@2.15.0 with notsup, and 2.13.0 resolves. So the lockstep SDK leg needs Node >=24.22.1
+(24.22.1, 24.22.2 and 24.22.3 exist). The sites: .tool-versions:2,
+.github/workflows/ci.yml:41,71,92,113,128,151, .github/workflows/nightly.yml:85,125 (mr-touches
+REFUSED both workflows on 2026-11-22: loop-control), .npmrc:3 (comment),
+.devcontainer/devcontainer.json:6, account-service/Dockerfile:10,18 (node:24.22.3-alpine digest);
+AGENTS.md:12, README.md:56 and docs/PLAYTEST.md:12 are already in touches. Either lpw-34's touches
+gains these files or a toolchain slice moves Node first. (2) client/.npmrc min-release-age=7: npm
+refuses spacetimedb@2.16.1 (published 2026-11-20T03:14:38Z) with ETARGET ('no matching version ...
+with a date before 11/15/2026') until 2026-11-27T03:14:38Z; 2.16.0 resolves from
+2026-11-26T22:11:49Z. The runbook says a fresh release gates the whole lockstep hop until the SDK
+ages, so lpw-34 cannot launch before 2026-11-27T03:15Z unless the operator rules a one-off cooldown
+bypass (not taken here).
+
+Build note (lpw-34): SPEC GAP (blocks lpw-34 at every target version, measured 2026-11-22): from
+2.12.0 on, spacetimedb-bindings-sys defines a native_link_stubs module under cfg(not(target_arch =
+"wasm32")), with no feature to turn it off (src/lib.rs:990-991 at 2.12.0, 2.14.1 and 2.16.1; the
+crate's only feature is unstable). It holds strong #[unsafe(no_mangle)] extern "C" definitions of
+the host ABI that answer NOT_IN_TRANSACTION. server-module/src/native_host_tests.rs implements the
+host by defining those same 22 symbols. With spacetimedb = 2.12.0 (cargo update --precise; the
+workspace cargo check is clean), the server-module test binary fails to link on 18 duplicate symbols
+(table_id_from_name, index_id_from_name, datastore_* x9, row_iter_bsatn_advance/close,
+bytes_sink_write, bytes_source_read/remaining_length, identity, get_jwt). Linked with
+-Wl,--allow-multiple-definition, the vendor stubs win (bindings-sys binds its own safe wrappers to
+them): 769 of 1311 server-module tests fail ('unexpected error from
+datastore_index_scan_point_bsatn: ... error 1'). The vendor's replacement is the test-utils feature
+(2.12.0 on: spacetimedb = { features = ["test-utils"] }, which pulls spacetimedb-test-datastore and
+spacetimedb-auth). It dispatches at the Rust level (table.rs:18-73 carries an Arc<TestDatastore> in
+the table handle), not at the ABI. So the upgrade first needs a design slice that chooses how the
+Fixture in native_host_tests.rs gets its host on >= 2.12 (port it onto test-utils or another way)
+and a refactor slice that does it with the Fixture API kept, before lpw-34 can go green at any hop.
+lpw-34's spec names the vendor harness only as a candidate to assess in docs/spacetimedb-2.16.md,
+and its touches omit everything such a port changes. The hops the release notes mark: 2.12.0 (commit
+log: rollback-safe system-table additions), 2.14.0 (generated TS bindings: import extensions),
+2.16.1 (old clients skip new columns; TS SDK callback errors now fail the connection). 2.13.0 and
+2.15.0 mark none.
+
+Build note (lpw-34): SPEC GAP (blocks every hop, measured 2026-11-23): lpw-34's touches omit
+vendor/, which lpw-39 created after this spec was written. The runbook's re-vendor step
+(docs/runbooks/spacetimedb-upgrade.md, 'Re-vendor the two patched crates') rewrites both copies at
+each hop. Without it, cargo answers 'patch spacetimedb v2.12.0 (vendor/spacetimedb) was not used in
+the crate graph', and the same for spacetimedb-bindings-sys: the registry crates come back, with the
+native link stubs that break the native test host. mr-touches REFUSED vendor/spacetimedb/Cargo.toml
+and vendor/spacetimedb-bindings-sys/Cargo.toml (basename Cargo.toml: 'gate or loop-control file:
+never self-granted, the spec declares it'). The touches must declare, for the 2.12.0 -> 2.16.1 end
+state (the crates.io packages, measured): vendor/PRISTINE.sha256; vendor/native-host.patch (it
+applies at 2.14.1 and 2.16.1 with offsets only, up to 53 lines, so step 4 regenerates it; no hand
+edit); vendor/README.md if its version text moves; and in vendor/spacetimedb-bindings-sys/:
+.cargo_vcs_info.json, Cargo.toml. In vendor/spacetimedb/, changed: .cargo_vcs_info.json, Cargo.toml,
+README.md, src/http.rs, src/lib.rs, src/rt.rs, src/table.rs, src/test_utils.rs, tests/test_utils.rs,
+tests/ui/http_handlers.rs, tests/ui/http_handlers.stderr, tests/ui/tables.stderr,
+tests/ui/views.stderr. In vendor/spacetimedb/, added: tests/cache_policy.rs,
+tests/fixtures/idc_receiver/mod.rs, tests/pass/outbox_arg_columns.rs, tests/ui/outbox_mutation.rs,
+tests/ui/outbox_mutation.stderr, tests/ui/outbox_receiver_typecheck.rs,
+tests/ui/outbox_receiver_typecheck.stderr, tests/ui/outbox_table_shape.rs,
+tests/ui/outbox_table_shape.stderr. The 2.14.1 intermediate hop also adds
+tests/fixtures/idc_receiver/lib.rs, which 2.16.1 replaces with mod.rs (so declaring vendor/** is
+simplest).
+
+Build note (lpw-34): CONTRACT CHANGE for lpw-25 (measured 2026-11-23 on a 2.16.1 host, lpw-34.5):
+lpw-25's premise, docs/DECISIONS.md protocol-number entry ('An appended column is breaking because
+the 2.11.0 SDK decodes a row list back to back ... an older client throws inside the SDK'), no
+longer holds for a client on SDK >= 2.16.1. Vendor 2.16.1 release notes (#6091): old TS clients skip
+trailing added columns. Measured: module_info with an appended u32 (#[default(7u32)]) published over
+a database the unmodified module created; a node client bundled from the unchanged bindings with SDK
+2.16.1 received its applied callback and the row's known fields
+({id:0,protocol:4,minClientProtocol:1}). Every client built since master's SDK reached 2.16.1 (#869)
+has that reader. lpw-34 amended the DECISIONS entry (AMENDED 2026-11-23) and kept the bump rule
+standing until lpw-25 rules whether an appended column still bumps the protocol number; lpw-25's
+spec text that rests on the old SDK behaviour needs that ruling. Evidence:
+memory/projects/gates/lpw-34.x2-upgrade-rehearsal.md, section 'A column appended to a subscribed
+table'.
+
+Build note (lpw-34): NOT RE-MEASURED at 2.16.1 (lpw-34 contract, 'every statement that says measured
+on 2.11.0 is measured again or removed'): (1) the query sharing and value pruning 'World rows are
+subscribed by zone' rests on (docs/DECISIONS.md: 50 clients share one zone query; 2 evaluations per
+character write at 20 and 120 walkers; 8,400 compared sequences; ~20 us per subscribe/unsubscribe
+pair) needs the load driver at 20-500 walkers with host metrics; (2) the local-play budgets of
+docs/local-play.md section 6 (memory, idle CPU, start-up, disk growth) need the section-7 method
+(systemd scopes, pinned cores); (3) the host's JWKS refresh/drop interval
+(docs/runbooks/account-service.md, 300 s / 7,200 s read at 2.11.0); (4) the token rows of local-play
+section 3's route table (the issuer rig). Each statement keeps the version it was measured on, and
+docs/spacetimedb-2.16.md lists them under 'Not measured again'. Also measured: on a host holding ~25
+databases /v1/metrics is 16.8 MB and mr_load_driver aborts with 'HTTP response exceeded 8388608
+bytes' (a one-database host's is 479 KB; load-smoke passes there).
+
+Build note (lpw-34): SECURITY FOLLOW-UP (security lens, lpw-34): with the crate's unstable feature
+on, spacetimedb::volatile_nonatomic_schedule_immediate! is callable and nothing refuses it. It is a
+host call, not a declaration, so findDefinitionViolations (extract-schema) cannot see it, and no
+census names it. At v2.16.1 the host queues the call when it runs
+(crates/core/src/host/scheduler.rs:262-267), so it runs even if the calling reducer then returns
+Err, and runs the target as the database identity (function_to_reducer_call_params,
+CallReducerParams::from_system, scheduler.rs:953-971), so it passes every 'ctx.sender() !=
+ctx.database_identity()' scheduler-only guard (14 reducers). A client-callable reducer that called
+it with a client-chosen argument before its own ownership check would run e.g. tactical_advance or
+account_deletion_reaper as the module. The module calls it nowhere today; docs/DECISIONS.md ('The
+crate's unstable feature is on...') rules a client-reachable call out and says review is the only
+guard. Fix: in just module-definition and just release-module, refuse an artefact whose WebAssembly
+imports include volatile_nonatomic_schedule_immediate, or pin the built module's import set (18 at
+2.16.1) so any new host capability is a reviewed change.
+
+Build note (lpw-34): LENS FINDINGS NOT FIXED IN lpw-34 (each outside its contract or touches): (1)
+server-module/src/lib.rs:294 (outside touches) gives 'the vendor's insert_or_update is
+unstable-gated' as the reason for delete-then-insert in open_player_session; with the feature on the
+reason is the panic/no-fail contract (insert_or_update panics on a constraint violation;
+try_insert_or_update is the same delete then insert), so the comment should say that. (2) just
+release-module reads the artefact into bytes, then extract-schema re-reads the path, then writes the
+bytes: a concurrent build into a shared CARGO_TARGET_DIR between the two reads would check another
+build's definition (local-only race; fix: extract from the bytes written to a temp file, which the
+justfile tests' 'exactly the built artefact' pin must then follow). (3) just publish,
+playtest-up/-wipe and scripts/smoke-republish.sh publish a working-tree build without the definition
+check; playtest-verify-release checks only dev-reducer names. (4) pre-existing: the procedure census
+in privacy_enforcement_tests.rs matches an attribute path's last segment, so #[cfg_attr(all(),
+spacetimedb::procedure)] escapes it (read, not compiled), and findDefinitionViolations passes a
+non-empty Procedures section. (5) the two recipes' ~25-line definition-reading blocks are duplicated
+(a readModuleDefinition(wasmPath) export would halve them and their tests).
+
 ### lpw-35 — a world's server checks a player's account itself (design)
 
 type: design · tier: hard
