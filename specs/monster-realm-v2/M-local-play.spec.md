@@ -1782,6 +1782,84 @@ after: [lpw-8]
 - **lpw-19.3:** WHEN the design is recorded, THE SYSTEM SHALL list the changes it makes to lpw-15's client bind flow, lpw-17, lpw-18.7, acs-3's route and the world's names, and state what a joiner at a server whose address has no publicly trusted certificate is shown.
 - DoD: the record, a `docs/DECISIONS.md` update of "An attestation names the server as the player's own software authenticated it" (the desktop-only default is overruled), and the slices that build it named in this spec by a note.
 
+Build note (lpw-19): The browser bind design (game docs/local-play.md section 3, 'A browser binds a
+friends server it reached by address') leaves two cases open when a server's address changes hands,
+both stated in its attack table. (1) The past holder: a browser that loaded an earlier server's page
+at the same address and port can still run that page's service worker or cached pages, which act as
+the new server's page (measured in Chromium 149: the worker answered the navigation to /bind-return
+and read the fragment with no request reaching the new server). The design's only mitigation is a
+random public port per world. (2) The new holder: a world that moved and still runs, configured for
+its old address and holding an unexpired certificate for it, keeps listing the ip: name for up to
+160 hours (longer while the new holder forwards the certificate authority's validation to it), and
+the new holder can bind its own identity there under a visiting player's account. Three ways to
+tighten, none designed: the standalone server asks a party outside its network which address its
+connections come from and drops the name on a mismatch; it watches the certificate-transparency logs
+for a certificate for its address that it did not order; or we operate a DNS zone and certificate
+broker that give each server a name derived from its key (alternative G2, scored 54 against the
+chosen 61), which closes both cases and the certificate warning as well, at the cost of an always-on
+service whose compromise reaches every browser joiner. A domain name that changes hands has case (2)
+for its certificate's whole life, for the shell's unpinned dns: path too.
+
+Build note (lpw-19): Ruling monster-realm#833 has a player join a friends server from a public
+computer. Two things specified before it do not fit that case, and the browser bind design (game
+docs/local-play.md section 3) states both without changing them. (1) lpw-2 keeps a private world's
+anonymous token in the origin's localStorage
+(decision-defaulted:local-private-reconnect-token=device-storage), so the next person at that
+browser resumes the player until the site's data is cleared; the spec's 'Device-kept tokens' risk
+says a shared machine is out of scope. A gate-served page needs at least a way to play without
+keeping the token, or to clear it on leaving. (2) A world identity is that token, so a player who
+joins from another browser is a new identity with a new character, bound to the same account:
+nothing carries a character between the desktop app and a browser, or between two browsers. If a
+browser joiner is meant to play their own character, a world needs a way to hand a bound account its
+existing identity's player, which no slice designs.
+
+Build note (lpw-19): lpw-19's design (game docs/local-play.md section 3, 'A browser binds a friends
+server it reached by address') is built by these slices; its last table has the detail for each. (1)
+A NEW M-account-service slice, after acs-3 (merged), not blocked: POST /bind, the consent page and
+POST /bind/redeem beside POST /attest, the name derivation with its public-suffix and address-block
+snapshots, one limiter shared with /attest, a cap of its own, the local-dev loopback exception;
+suggested files account-service/src/bind.ts, bindName.ts, bind.test.ts, bindName.test.ts, the
+sign-in pages and request handler (one more cookie passed on), docs/account-service.md; it runs on
+the dev sign-in now and on Steam once acs-10 lands (acs-10 gains a second return address). (2)
+lpw-24 (already after: lpw-19): the bind route as a third attestation source for a private target on
+the page's own origin, /bind-return handling, the two identity rules, the cannot-bind message, the
+bind address as a build value for local and private targets; add client/e2e/browser-bind.spec.ts to
+its touches and the two DECISIONS.md amendments the design names; lpw-24.1 becomes 'when the world
+needs one, and once a day' for a gate-served page (a default put to the operator). (3) lpw-17: a
+certificate for a public IP address over ACME (ip identifier, shortlived profile, the world's own
+key), where lpw-17.5 has the self-signed certificate; ip: and dns: names by the design's rule; a
+random public port per world by default. (4) lpw-18: lpw-18.7 excepts the account service during a
+bind; the gate serves the client page at /bind-return, serves a browser a shell document that
+carries the fingerprint exactly when its certificate is the self-signed one, and sends a referrer
+policy that discloses its origin and a content security policy naming the account service. (5)
+lpw-14: the gate's door for a browser joiner under Allowlist. (6) lpw-23: bind_world_account refuses
+an attestation for another account over an existing binding. (7) R-lpw-8-RELAYRIG: the run over two
+real hosts gains the browser rows of the design's attack table, over TLS under a test certificate
+authority; it still has no slice.
+
+Build note (lpw-19): Spec text the lpw-19 design changes or found wrong, for the fold. lpw-19: its
+touches: lists docs/local-play.md alone while its DoD requires the docs/DECISIONS.md update (edited
+as the doc set allows). lpw-15's contract 'in a browser it signs in to our issuer (acs-2's flow)'
+does not hold for a page a gate serves: that page never signs in, it sends the browser to the
+account service's bind route. lpw-18.7 'the joiner SHALL play without any other origin' excepts the
+account service, by one navigation and one request during a bind. lpw-24.1 'before each join_game'
+cannot hold for a page a gate serves, where each bind is a sign-in and a consent; the design's
+default is when the world needs one and once a day. acs-3.5 (no world identifier and no nonce in a
+log) extends to the bind route's return address, database, nonce and challenge, in logs and in the
+database. The Sign-in design section's attacker is silent on two things the browser design writes
+out: no browser-trusted certificate for an address the host does not control, and not on the network
+path; and it adds that a player's browser may have loaded the hostile host's page before. The
+Operator questions entry for monster-realm#833 says lpw-19 designs the browser flow 'extended to a
+server reached by IP address'; the design does so only for an address with a publicly trusted
+certificate, and a server under its self-signed certificate stays shell-only on an enforcing build.
+
+Build note (lpw-19): Merge check for lpw-19 (operator's decision review, 2026-11-22): lpw-19.1's
+alternatives must cover the shape Plex uses for home servers: the account service issues the server
+a hostname pointing at its address and the server obtains an ordinary certificate for it. The record
+states which certificate authority issues the certificates and how its per-domain rate limits are
+met, and that the service can then obtain a certificate for any friends-server name and what that
+means for fork (c). A record that does not weigh it goes back to its run.
+
 ### lpw-20 — the module never receives a world password
 
 type: feature · tier: hard
