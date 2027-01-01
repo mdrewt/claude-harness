@@ -31,7 +31,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
 - §9 lines are one-line summaries + status only.
 - Verification doctrine: `standards/testing-tdd.md` (harness-wide SSOT). No eval-script gates,
   no coverage/mutation thresholds (except the grandfathered nightly mutation config: game-core
-  zero-miss and the server cap — that project decision stands), no proof-of-teeth ceremony.
+  zero-miss, and server zero-miss on a pull request's changed lines — that project decision stands), no proof-of-teeth ceremony.
 - The standing residual file is `residuals.spec.md` (open items only; 29 sections as of
   2026-10-15 — the 25 triage survivors plus 4 LOW rows the 21r-a run disclosed; 0 HIGH/CRITICAL
   among its sections, but ONE HIGH ledger row is open:
@@ -44,31 +44,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
   (mr-gates promote is closed to follow-up chains).
 
 ## §9 Roadmap (build order — first unfinished, non-`blocked:` item wins)
-1. **M-local-play** (`M-local-play.spec.md`, elaborated 2026-11-16 into 18 `lpw-` slices): the
-   early-access shape — sign-in off and a kept identity for local and private worlds, protocol
-   numbers and unattended upgrade, the solo-completeness audit, the access design and the host's
-   open or password rule, then the desktop shell, worlds, opening a world to friends and the
-   standalone server package. lpw-1 to lpw-9 build first. The overlay proof (lpw-10) waits on the client platform refactor
-   (`structure.spec.md` st-21 and the extractions its plan lists; operator, 2026-11-23). It then
-   runs against Steam's development App ID 480 on the operator's Windows host, which the loop may
-   drive (it parks `blocked:operator-steam-machine` only if it cannot). The packaging slices bundle
-   the host (licence clarified, operator 2026-11-29: player-run servers are not production);
-   the world binding (lpw-15, every player binds) builds on M-account-service's attestation route. lpw-25 to
-   lpw-33 come from the operator's review of the recorded decisions (2026-11-22): the
-   wire-contract check (lpw-25), the idle-tick design (lpw-26), tactical content's home (lpw-27),
-   the PvP roster reveal (lpw-29), the mutation gates (lpw-30), the schema consolidation (lpw-32)
-   and the second one before early access (lpw-33 and lpw-51, built 2027-01-01). **lpw-34 upgrades SpacetimeDB from 2.11.0 to 2.16.1 and turns the crate's `unstable` feature on**
-   (operator, 2026-11-22), alone, and resumes next from the operator's dependency commit on
-   `slice/lpw-34` (Node 24.22.3, SDK 2.16.1 installed ahead of the npm cooldown with the operator's
-   approval, 2026-11-23); lpw-23 to lpw-27, lpw-32 and lpw-35 to lpw-37 wait on it; lpw-35 then designs account checks made
-   by the world's server (the operator allows the crate's `unstable` feature for procedures; design B,
-   monster-realm#874). lpw-41 (procedures on the native test host), acs-14 (the service's routes),
-   lpw-23, lpw-42 and lpw-43 (the module) and lpw-24 (the client) build it in that order. lpw-36 and lpw-37 close the two ownership
-   gaps (every reducer checks; a build that names no feature enforces). lpw-40 shows the player their own tag on Profile (pulled from M19, operator
-   2026-11-23). The decision log's trim is `structure.spec.md`'s `type: docs` sections
-   (st-14 to st-20). Groundwork built (§Built). **Early access is
-   gated on it.**
-2. **M-account-service** (`M-account-service.spec.md`, authored 2026-11-16, 12 `acs-` slices in
+1. **M-account-service** (`M-account-service.spec.md`, authored 2026-11-16, 12 `acs-` slices in
    two phases): **every player must own the game on Steam, for now** (operator, 2026-11-16),
    browser players included, in every way to play. Our own small OIDC issuer (`oidc-provider`).
    **Phase 1 (acs-1 to acs-7), now:** the dev and test service (email-and-password sign-in, a
@@ -81,13 +57,13 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
    Only acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
    own app id and publisher key. **Early access is gated on it** (every world checks its players' accounts with it).
-3. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
+2. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
    operator's ratification at the harness-revision Checkpoint 2, which lifts this block. S1 is
    done: the legacy trade offer and its reducers are gone (`ts-4`, lpw-51), and the spec names the
    session tests that meet its criteria.
    **Opening the official server is gated on its completion.**
-4. **M-battle-tactics depth** (unspecced) — `blocked:playtest-4-read`: the operator-deferred tactical
+3. **M-battle-tactics depth** (unspecced) — `blocked:playtest-4-read`: the operator-deferred tactical
    features, specced after the Playtest-4 read. Obstacles/cover blocking movement and ranged/AoE
    (pt3-2026-10-138; the `blocks_los` tile column and LoS(blockers) signature are already in place),
    tile elevation with attack bonuses (-139; `elevation` column, default 0), line/cone AoE (-141;
@@ -97,41 +73,41 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    `M-battle-tactics-design.md`. Hold Y already clears a READY plan (M-gamepad); a distinct
    tap-vs-hold B (a tap undoes during playback, only a hold skips) comes here; until then B skips
    at the press, from every source.
-5. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
+4. **Residual fill-work** (`residuals.spec.md`): MED items first when a fan-out slot is idle. A
    row a pt3 milestone absorbs is marked in its spec.
-6. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
+5. **Structural work** (`structure.spec.md`, standing): open `type: refactor` slices
    (`standards/spec-driven.md` §Refactor slices). The supervisor's structural share schedules it
    ahead of this position; when no earlier item has a launchable slice, its slices launch in
    file order. Its `type: design` slices decide internal-design questions; those are not operator
    decisions. An empty file is a finished item once no plan file under the game's
    `docs/refactors/` lists an extraction still to make. With no section open and a plan file
    listing extractions, the tick's action is to section the next three.
-7. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
+6. **⛩ Closed beta** (operator, 2026-11-23) — `blocked:operator-closed-beta`: an operator release
    step, not a milestone. It has no spec, nothing in it launches, and no spec is authored for it. It
-   relies on every item above it: M-local-play, M-account-service (acs-11 gives it the game's own
+   relies on every item above it: M-account-service (acs-11 gives it the game's own
    Steam app), M25, M-battle-tactics depth, the residual fill-work and the structural work.
-   It also relies on M21b-3 (§Built). Invited
+   It also relies on M-local-play and M21b-3 (§Built). Invited
    players play the Steam build on the game's own app. The block lifts when the operator records the
    closed beta as shipped; that is also the lifting event for M-steam-features's
    `blocked:closed-beta-release`.
-8. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
+7. **M-steam-features** (`M-steam-features.spec.md`, sketch, 2026-11-23) —
    `blocked:closed-beta-release`. Steam lobbies and invites, P2P networking over Steam's relay, and
    achievements, in the desktop shell (operator, 2026-11-23: after the closed beta, before early
    access). Elaborated via `milestone-loop-prompt.md` once the closed beta has shipped. Its P2P
    question (can a Steam relay carry the client's SpacetimeDB connection?) opens with a
    `type: design` slice. **Early access is gated on it.**
-9. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
+8. **M19 Guilds/chat/social** (`M19-social.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M18). Its friend requests and
    chat show players through the tag helpers M-identity-handles built (`formatTag` and
    `taggedName` in the game's `client/src/ui/playerTag.ts`); the player's own tag on the Profile
-   screen moved out of it into M-local-play `lpw-40` (operator, 2026-11-23). Ordered AHEAD of M18 —
+   screen is built (M-local-play `lpw-40`; operator, 2026-11-23). Ordered AHEAD of M18 —
    operator-CONFIRMED (#588 D4, 2026-10-24). M23's social a11y retrofit scope un-defers with it.
-10. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
+9. **M18 Co-op raids** (`M18-coop-raids.spec.md`, sketch) — `blocked:early-access-release`
    (operator, 2026-11-23: deferred until after early access, with M19). The playtest-3
    read did NOT confirm it as next content; its 1v1 "additive resolve_coop_turn" premise dies
    with the tactical overhaul. Re-sketch on the tactical engine (M-battle-tactics P2 is built; tactical sides natively support
    allies).
-11. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
+10. **M-modding** (`M-modding.spec.md`, sketch) — `blocked:early-access-release`: host-moddable
    private worlds, part of the official release. Until it opens, its standing constraint binds
    every slice: content is loaded data, one seam per kind of extension, no content id named in
    rules or views.
@@ -146,16 +122,14 @@ ONE gate after every coverage milestone closes. No interim playtest.
   a closed beta (invited players, on the game's own Steam app) → early access = the Steam build
   with single-player worlds and friends hosting → the official server opens → official release adds
   modding. The closed beta (operator, 2026-11-23) comes after §9's structural work and relies on every
-  §9 item before it and on M21b-3 (§Built). M-steam-features (`blocked:closed-beta-release`, lifted
+  §9 item before it and on M-local-play and M21b-3 (§Built). M-steam-features (`blocked:closed-beta-release`, lifted
   when the operator records the closed beta as shipped) builds between the closed beta and early access. M19 and
   M18 rely on early access (`blocked:early-access-release`) and come after the closed beta and
-  before modding. **Early access** is gated on M-local-play, on
-  M-account-service (every player must own the game on Steam, operator 2026-11-16) and on
-  M-steam-features (operator, 2026-11-23); M-gamepad, also required before early access
-  (operator, 2026-10-01 and 2026-11-13), is built.
-  The second schema consolidation is part of that gate: `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade
-  offer), both built. Every schema-changing slice of M-local-play and M-account-service had merged when it was elaborated, 2027-01-01
-  (M-gamepad had no schema change). `acs-15` follows `lpw-33`.
+  before modding. **Early access** is gated on M-account-service (every player must own the game on Steam, operator
+  2026-11-16) and on M-steam-features (operator, 2026-11-23), both open. What else it is gated on is
+  built (§Built): M-local-play, M-gamepad (operator, 2026-10-01 and 2026-11-13), and the second
+  schema consolidation, `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade offer).
+  `acs-15`, which follows `lpw-33`, removes the account service's half of the attestation.
   **Opening the official server** is gated on M25 completion (human sign-off checklist,
   operator-approved) and on M-scale-readiness's 1,000-client run of record meeting the
   official-server budgets (the milestone is built; the run is residual
@@ -169,13 +143,14 @@ ONE gate after every coverage milestone closes. No interim playtest.
   the end of the available content, checked against the solo rule in `game-design.md` §14.
 - **Playtest-3** completed (PASS WITH CHANGES, 2026-10). **Playtest-4** = strict §10: ONE gate
   after all coverage milestones close (operator ruling 2026-10-24, #583 D5 — no interim gate).
-- **RLS remains unenforced at SpacetimeDB 2.11.0** — privacy is enforced by the private-table +
-  owner-scoped-view pattern (DECISIONS.md "Table privacy"); the RLS re-open triggers recorded in
-  `security-threat-model.md` and `validation-checklist.md` still do not fire.
+- **No row filter (RLS) is used.** Privacy is enforced by the private-table + owner-scoped-view
+  pattern (DECISIONS.md "Table privacy"). SpacetimeDB 2.16.1 does enforce a one-table filter (the game's
+  `docs/spacetimedb-2.16.md`); `security-threat-model.md`, `validation-checklist.md` and the M25 spec
+  still say it does not. The check of the built module refuses one.
 - Frozen surfaces: `client/src/module_bindings/` is generated-only (game repo AGENTS.md) and
   schema changes are additive-only (DECISIONS.md "Schema changes are additive"); any schema
   change needs bindings regen + a publish-over-data proof (docs/debloat/REPORT.md §maintainer).
-- Toolchain: SpacetimeDB 2.11.0 CLI/host + 2.11.0 module crate; 2.x syntax
+- Toolchain: SpacetimeDB 2.16.1 CLI/host + 2.16.1 module crate; 2.x syntax
   (`#[table(accessor = x)]`, `ctx.sender()`); upgrade runbook in the game repo's
   `docs/runbooks/spacetimedb-upgrade.md`.
 
@@ -218,14 +193,37 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   the big-bang cutover that removed the 1v1 system; design SSOT `M-battle-tactics-design.md`).
 - Trading: **M-trade-sessions** (`ts-*`; trade sessions opened face to face — each side edits its
   own offer, confirms the revision it reviewed, locks its assets at confirm, and the last confirm
-  executes — with auto-cancel, the propose path reduced to a fixed-error stub, and server range
+  executes — with auto-cancel, the older propose path since removed (`lpw-51`), and server range
   checks on trades, challenges, shops and heals; the `ts-6` sweep triaged every open residual and
   fixed the survivors).
-- Local play: **M-local-play** groundwork (`lpg-0`, `lpg-1`, `lpg-10`; the feasibility record
-  `docs/local-play.md` — licence state, the Electron shell and its preload hook, the sign-in
-  answers, the measured footprint and the budgets set from it — the connection target as a
-  run-time shell document, and the target-kind gate that keeps telemetry and the build's account
-  sign-in to servers we operate). LP2–LP9 are §9's M-local-play item (its `lpw-` slices).
+- Local play: **M-local-play** (`lpg-*`, `lpw-*`; `lpw-28` and `lpw-31` were never used). The same
+  module, rules and client run as a single-player world, a world opened to friends and a standalone
+  server. The connection target is a run-time shell document whose kind keeps account sign-in to
+  servers we operate, and telemetry to them and to a single-player world whose player turned it on.
+  The Electron app creates, opens, upgrades (from a copy it can go back to) and deletes worlds, runs
+  the bundled host behind a gate that is its only door, and opens a world to friends under the
+  world's own certificate, which the invite names and the joining app pins, and a password the gate
+  checks. The Tauri app joins a world by address and stays as the compared alternative
+  (monster-realm#1085). The server package does the same hosting with no window, and certifies a
+  domain or a public IPv4 address by ACME. A world checks each player's account itself, by a one-use
+  ticket at first contact and a handle after it, keeps one character per account and, on a build
+  that enforces ownership, refuses a caller who is not entitled in every gameplay reducer. Under it:
+  protocol numbers with a contract test that fails a change an older client cannot read, a solo
+  audit of the content, SpacetimeDB 2.16.1 with the native test host, mutation gating on a pull
+  request's changed server lines, tactical content in the rows it describes, and two schema
+  consolidations. Open, as residuals: a browser cannot join a friends server that enforces ownership
+  (`R-lpw-19-BUILD`), no packaged Electron app carries the host binary (`R-lpw-12-NOTEB66D79`), and
+  an NPC's step is written twice (`R-lpw-26-NOTE575048`). The desktop flows are proved end to end on
+  Linux only, in separate specs: no run went from a clean install to a friend's visit in one flow,
+  and none has had a world redeem a ticket the desktop app got. The records are the game's
+  `docs/local-play.md`, `docs/hosting.md` and `docs/refactors/account-checks.md`, and its
+  `docs/DECISIONS.md` "The connection target is run-time configuration: a shell document set before
+  the client module runs", "The desktop shell is Electron; a preload script hands the client its
+  connection", "The host gate is the only door to a bundled host; its rules are TypeScript in the
+  shell that runs it", "Private servers carry their own encryption: a real certificate for a domain,
+  a pinned self-signed one otherwise; plaintext only on loopback", "A private world checks an
+  account itself: a one-use ticket at first contact, then the account's handle" and "Ownership is
+  enforced unless a dev feature switches it off".
 - Steam in the desktop shell: **M21b-3 Steamworks in the shell** (`sws-*`; `sws-3` was never
   used). In the Electron app the opening of Steam's overlay lets go of held input, heard through
   the project's own build of `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the
