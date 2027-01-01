@@ -1476,6 +1476,34 @@ after: [lpw-11, lpw-45]
 - **lpw-46.2:** WHEN the comparison is recorded, THE SYSTEM SHALL rewrite `docs/DECISIONS.md` "The desktop shell is Electron" in place to the shell the figures choose, weighted to the less powerful machine, with the figures that decide it, and name by a spec note the slices the choice changes.
 - DoD: the record, the decision entry and the spec note; `just ci` green.
 
+Build note (lpw-46): The comparison keeps Electron (docs/DECISIONS.md "The desktop shell is
+Electron; a preload script hands the client its connection"; 104 / 89 / 92 of 135 for Electron
+everywhere / Tauri everywhere / Tauri on Windows alone, docs/local-play.md section 2). The slices a
+Tauri choice would rewrite keep what they build: lpw-12 (the child process and its gate), acs-12
+(the Steam ticket hand-off) and the M21b-3 elaboration stand as written for an Electron main
+process, as do lpw-13, lpw-14, lpw-15 and lpw-20. Their `touches:` read the built layout:
+`desktop/src/<file>` is `desktop/electron/src/<file>` (main.ts, host.ts, hostGate.ts, worlds.ts,
+publish.ts, worldCert.ts, tlsPin.ts, openToFriends.ts, serverCli.ts, acme.ts, steamTicket.ts, each
+with its test), `desktop/src/preload.ts` is `desktop/electron/src/gamePreload.ts` (the launcher page
+has `launcherPreload.ts`), `desktop/src/launcher/<file>` is `desktop/launcher/src/<file>`;
+`desktop/e2e/**`, `desktop/package.json` and its lock file stay where they are, and an e2e spec
+there runs through `desktop/e2e/electronDriver.ts`. On Windows the Electron app keeps Direct3D 11
+and passes no `--use-angle` switch: through Vulkan the Steam overlay draws nothing. The Electron app
+as measured is a plain tree with the app under `resources/app`; its start to first frame is 426 ms
+with no cap and 598 ms under the low-end profile, which lpw-12.7 leaves out of its 800 ms.
+
+Build note (lpw-46): No recipe of `just ci` runs `scripts/shell-compare/*.test.mjs` (187 tests) or
+the two checks of the record (`record.mjs check`, `score.mjs check`): the justfile holds a door for
+`scripts/*.test.mjs` and one for `scripts/net-experiment/*.test.mjs`, and it is outside this slice.
+The checks compare generated tables and the totals sentence and read no prose; a document with a
+stale second copy of a table passes them.
+
+Build note (lpw-46): The comparison measured one machine. Not measured, and each could change the
+choice or a later slice: a slower processor or an integrated GPU, the Steam Deck, Linux with a GPU
+(which also decides whether the Electron app passes Vulkan switches there), macOS (no package is
+built), the Electron app packed into an archive loading the shared core, the Tauri suite on
+WebView2, and the Steam overlay over either app on Linux.
+
 ### lpw-47 — the shell comparison questioned: what the operator asked before ruling (design)
 
 type: design · tier: hard
