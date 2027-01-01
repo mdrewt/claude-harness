@@ -603,6 +603,13 @@ after: [lpw-4]
 - **lpw-6.2:** WHEN a lone player opens Social in a fresh world, THE CLIENT SHALL show an empty line on each of the four tabs (one e2e flow in `ui-social.spec.ts`).
 - DoD: lpw-6.1 and lpw-6.2 green; `just ci` and the e2e green.
 
+Build note (lpw-6): With no request, buildPvpChallengeViewModel always returns
+{incoming:null,outgoing:null} (never null), so pvpView's status reads 'PvP Challenge' above the new
+'No challenges' line; 'pvp.title.idle' is reachable only from tests and the 'pvp.title.challenge'
+@desc ('while an incoming or outgoing challenge exists') is already false. Predates lpw-6; fix =
+pick title.idle when no card renders (pins PV-01/PV-02 change) or retire pvp.title.idle. Also the
+pvp.* @desc 'pvpView.ts:NNN' citations have drifted.
+
 ### lpw-40 — the Profile screen shows the player their own tag
 
 type: feature · tier: routine
