@@ -342,6 +342,17 @@ after: []
 - Tests: `credentialDecision.test.ts` (the pure decision, every combination of mode, marker and return leg), `connection.runtime.test.ts` (a fetch spy over `connect`), `main.targetKindGate.test.ts` (a fetch spy over the whole booted page per kind).
 - DoD: lpw-1.1 to lpw-1.5 green, the docs bullet done; `just ci` green.
 
+Build note (lpw-1): With sign-in off the client never reads the OIDC return leg, so a ?code=&state=
+on the page URL and any stored OIDC flow record (state, verifier, refresh token) under that target's
+uri/db stay as they are: unread, unsent, and not scrubbed. Accepted for lpw-1 (no request leaves the
+page; a hostile host already knows any code it put in the URL).
+
+Build note (lpw-1): Red-team mutant: dropping the single-use reset of the OIDC return-leg flag in
+connect()'s credential resolve (isReturnLegAttempt = false) keeps every client test green, so in
+'oidc' mode a reconnect could re-drive the code exchange. Pre-existing gap, not lpw-1's change; an
+oidc-mode runtime test that reconnects after a return-leg attempt and counts renewOrExchange calls
+would close it.
+
 ### lpw-2 — a local or private world keeps its player across launches
 
 type: feature · tier: hard
