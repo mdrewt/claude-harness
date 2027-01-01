@@ -2782,6 +2782,57 @@ after: [lpw-25, lpw-34]
 
 - DoD: the record, a judge's scores over the alternatives, and "An empty zone does no work; no state depends on a tick having run" amended in the game's `docs/DECISIONS.md`.
 
+Build note (lpw-26): lpw-26 chose C: the movement interval row stays, and an NPC's wander step is
+written once, at rest (the game's docs/refactors/idle-tick.md; a judge scored C 87, today 81, D 69,
+D without its one-shot 69, B 60 and A 43 of 100). Measured on SpacetimeDB 2.16.1: a transaction that
+writes no row adds nothing to the commit log and sends nothing, so R-lpg-0-IDLETICK's 1.24 MiB an
+hour is the wandering NPC's row written twice a step (0.62 written once), and an empty tick costs
+0.14 % of one hardware thread for each zone with a player at rest. The record names two slices, zt-1
+and zt-2, each with its own note here. zt-2 (design D, the empty ticks go) is built only on the
+operator's answer to monster-realm#888, which also asks about C's reduced-motion change; the record
+takes the defaults (no zt-2; accept). lpw-26.2 is shown for C within the spread of today's own runs,
+not as less-or-equal on every statistic: without NPCs C's standard deviation is 0.49 ms against 0.48
+and its walk-ending row 200.0 ms against 199.9 at the median. The prototypes and the rig are
+unmerged branches proto/lpw-26-* of the game repo. The record is deleted by zt-2, or by the change
+that records the operator's no.
+
+Build note (lpw-26): lpw-26 names a new slice zt-1 (after lpw-26; docs/refactors/idle-tick.md
+section 7 line 1): an NPC's wander step is written once, at rest. A game-core rule returns the step
+with action Idle on the new tile, placed below line 61 of game-core/src/npc/rules.rs (which
+.cargo/mutants.toml pins by line), and the wander block of movement_tick writes what it returns; no
+schema change, no new row, no new reducer. Criteria: a wander step writes the NPC's character row
+once, Idle on the new tile, and no later tick writes it to settle it; the tick's settling branch for
+a character with no intent row stays; the client draws a step that arrives as Idle as a walk until
+the NPC is on its tile (a new renderResolver test: none feeds a step that arrives as Idle today); an
+idle player beside the NPC costs 0.62 MiB of commit log an hour where it costs 1.26, by
+docs/local-play.md section 7's method; docs/local-play.md section 4 no longer says each tick commits
+a transaction of about 72 bytes. Touches: game-core/src/npc/rules.rs,
+game-core/src/npc/rules_tests.rs, server-module/src/movement.rs,
+server-module/src/movement_tests.rs, client/src/render/renderResolver.test.ts, docs/DECISIONS.md,
+docs/refactors/idle-tick.md, docs/local-play.md. Under reduced motion the NPC's step is then drawn
+without its 200 ms walking frame: a player-visible default the operator may overrule
+(monster-realm#888, question 2). File list read at game commit 26e1e085; read it again when the
+slice is sectioned.
+
+Build note (lpw-26): lpw-26 names a new slice zt-2 (after zt-1, and blocked on the operator's yes to
+monster-realm#888 question 1; docs/refactors/idle-tick.md sections 6.2, 6.3 and 7 line 2): the empty
+ticks go (design D). A zone holds its STEP_MS interval row only while a character in it has work; an
+intent write to a zone with no row arms a one-shot at the next multiple of STEP_MS, never earlier
+than one STEP_MS after the writer's character was last touched, and that tick inserts the interval
+row; an interval tick deletes its own row after a second of rest. NPC wander moves to a new private
+scheduled table npc_wander_schedule and a scheduler-only reducer npc_wander_tick, one interval row
+per zone with a player and an NPC that wanders: an additive schema change, and PROTOCOL_VERSION
+rises by one with MIN_CLIENT_PROTOCOL unchanged (regenerated bindings gain one type, 7 lines of
+types.ts, measured on the prototype). Costs measured on the prototype: 237 bytes of commit log per
+burst of work, 1.7 ms on the first step interval of a walk from rest, and a failed opening tick
+leaves its input waiting for the next key press (the game client never sends again by itself). The
+record's criteria and touches are in its section 7; they include server-module/src/schema.rs, the
+censuses in privacy_enforcement_tests.rs, evals/baselines/table-schemas.json,
+evals/account-e2e.eval.mjs, client/src/module_bindings/types.ts, client/src/net/wireContract.json,
+sim-harness/src/bin/mr_load_driver.rs and ops/observability. The judge names one change to measure
+first: the intent write also inserts the interval row, which the opening tick replaces, so a failed
+opening tick is followed by an interval tick a step later.
+
 ### lpw-27 — tactical content joins the rows it describes, and a test builds a content row in one place (design)
 
 type: design · tier: hard
