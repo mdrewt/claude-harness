@@ -447,6 +447,34 @@ after: []
 - **lpw-3.6:** WHEN `scripts/smoke-republish.sh` republishes over live data with an unchanged `CONTENT_VERSION` and a `module_info` row it first overwrote with other numbers, THE SYSTEM SHALL show the module's numbers again after the owner's `sync_content`.
 - DoD: lpw-3.1 to lpw-3.6 green; `just ci` green, `bindings-drift` clean, the surface and schema evals green with their edited baselines; `just smoke-republish` green.
 
+Build note (lpw-3): For lpw-4: `module_info` holds one row with `id` 0 and a reader takes that row
+(a row with another id can only come from the database owner's SQL; `ensure_module_info` does not
+sweep it). Between a publish over an existing database and the owner's `sync_content`, a connecting
+client sees no row (a database created before lpw-3) or the previous module's numbers. lpw-4 keeps
+its mismatch message until reload, so a client that reconnects inside that window after a
+schema-changing publish is told the host must update although the host is mid-upgrade: lpw-4 should
+re-evaluate when the row arrives or changes.
+
+Build note (lpw-3): `touches:` missed two files the build measured:
+`server-module/src/content_tests.rs` (`nh_sync::world()` opens every table `init` and `sync_content`
+write, and seven tests abort at the native host until it registers `module_info`) and `README.md`
+(its `just publish` paragraph). The lpw-3.5 test is `justfile.test.mjs` at the repository root, run
+by its own door in the `test` recipe. lpw-3.6 has no re-runnable gate (`mr-gates verify` has no
+SpacetimeDB host); its evidence is a recorded `just smoke-republish` run and the nightly job.
+
+Build note (lpw-3): While `PROTOCOL_VERSION` and `MIN_CLIENT_PROTOCOL` are both 1, no test can tell
+`module_info.protocol` from `module_info.min_client_protocol`, nor `protocol_version()` from the
+other constant. Every lpw-3 test compares against the constants, so the first slice that raises
+`PROTOCOL_VERSION` alone makes them discriminating; a red on an lpw-3 test in that slice means a
+swapped column, not a wrong test.
+
+Build note (lpw-3): R-sr-4b-NOTE505D57 is closed for this repository: `just publish` now calls
+`sync_content` as the publishing identity after the publish; `just playtest-up` and
+`scripts/smoke-republish.sh` already did. Every other publish creates the database, so `init` runs:
+`playtest-wipe`, `load-host`, the e2e global setup and the smoke script's first phase pass
+`--delete-data`, and the nightly load-smoke job and `account-e2e` publish to a fresh in-memory host.
+lpw-13 and lpw-17 carry it into the shell and the standalone package.
+
 ### lpw-4 — the client refuses a server it cannot speak to, naming which side to update
 
 type: feature · tier: hard
