@@ -57,7 +57,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    lpw-33 come from the operator's review of the recorded decisions (2026-11-22): the
    wire-contract check (lpw-25), the idle-tick design (lpw-26), tactical content's home (lpw-27),
    the PvP roster reveal (lpw-29), the mutation gates (lpw-30), the schema consolidation (lpw-32)
-   and the second one before early access (lpw-33, `blocked:early-access-schema-freeze`). **lpw-34 upgrades SpacetimeDB from 2.11.0 to 2.16.1 and turns the crate's `unstable` feature on**
+   and the second one before early access (lpw-33 and lpw-51, unblocked 2027-01-01). **lpw-34 upgrades SpacetimeDB from 2.11.0 to 2.16.1 and turns the crate's `unstable` feature on**
    (operator, 2026-11-22), alone, and resumes next from the operator's dependency commit on
    `slice/lpw-34` (Node 24.22.3, SDK 2.16.1 installed ahead of the npm cooldown with the operator's
    approval, 2026-11-23); lpw-23 to lpw-27, lpw-32 and lpw-35 to lpw-37 wait on it; lpw-35 then designs account checks made
@@ -155,9 +155,9 @@ ONE gate after every coverage milestone closes. No interim playtest.
   M-account-service (every player must own the game on Steam, operator 2026-11-16) and on
   M-steam-features (operator, 2026-11-23); M-gamepad, also required before early access
   (operator, 2026-10-01 and 2026-11-13), is built.
-  The second schema consolidation (`lpw-33`) is part of that gate: it is unblocked and elaborated
-  when every schema-changing slice of M-local-play and M-account-service has merged (M-gamepad
-  has no schema change).
+  The second schema consolidation is part of that gate: `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade
+  offer). Every schema-changing slice of M-local-play and M-account-service had merged when it was elaborated, 2027-01-01
+  (M-gamepad had no schema change). `acs-15` follows `lpw-33`.
   **Opening the official server** is gated on M25 completion (human sign-off checklist,
   operator-approved) and on M-scale-readiness's 1,000-client run of record meeting the
   official-server budgets (the milestone is built; the run is residual
