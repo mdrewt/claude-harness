@@ -1421,6 +1421,13 @@ data directory. identifyProcess now waits out a process that procExiting(stat) s
 (PF_EXITING, or a zombie main thread with more than one thread). After the change the test passed 60
 of 60 repeats.
 
+Build note (lpw-12): The contract's --listen-addr 127.0.0.1:<internal port> is built as a loopback
+address drawn at random from 127.0.0.0/8 (127.0.0.1 on macOS, which routes no other) with a port the
+system chose, both new at every open and written nowhere, so a page in the player's browser cannot
+name the host's own listener. Whether that is enough against a page that scans is the open question
+of monster-realm#1090. The child is confirmed by comparing GET /v1/identity/public-key on that
+address with the world's keys/id_ecdsa.pub.
+
 ### lpw-13 — worlds: create, list, open, upgrade and delete
 
 type: feature · tier: hard
