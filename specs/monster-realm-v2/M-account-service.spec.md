@@ -490,10 +490,10 @@ after: [acs-3]
 ### acs-15 — the attestation route and its keys go
 
 type: feature · tier: hard
-touches: account-service/src/attest.ts, account-service/src/attest.test.ts, account-service/src/keys.ts, account-service/src/keys.test.ts, account-service/src/server.ts, account-service/src/server.test.ts, account-service/src/rateLimit.ts, account-service/src/rateLimit.test.ts, account-service/src/config.ts, account-service/src/config.test.ts, account-service/src/deployment.test.ts, account-service/attestation-public-keys.json, account-service/Dockerfile, ops/auth/README.md, ops/auth/docker-compose.yml, docs/account-service.md, docs/runbooks/account-service.md, docs/local-play.md, docs/DECISIONS.md
+touches: account-service/src/attest.ts, account-service/src/attest.test.ts, account-service/src/keys.ts, account-service/src/keys.test.ts, account-service/src/server.ts, account-service/src/server.test.ts, account-service/src/rateLimit.ts, account-service/src/rateLimit.test.ts, account-service/src/config.ts, account-service/src/config.test.ts, account-service/src/deployment.test.ts, account-service/attestation-public-keys.json, account-service/Dockerfile, ops/auth/README.md, ops/auth/docker-compose.yml, docs/account-service.md, docs/runbooks/account-service.md, docs/local-play.md, docs/refactors/account-checks.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [lpw-33, acs-14]
 - Residuals: R-lpw-35-NOTE830006.
-- Contract: once lpw-33 has removed the module's verifier, no build accepts an attestation, so `POST /attest`, the attestation key files and `attestation-public-keys.json` with its generation are removed.
+- Contract: once lpw-33 has removed the module's verifier, no build accepts an attestation, so `POST /attest`, the attestation key files and `attestation-public-keys.json` with its generation are removed. lpw-33 is merged (monster-realm#1186). It left for this slice the comment of `account-service/src/keys.ts` that says a game build holds the keys it accepts, and the lines of `ARCHITECTURE.md` and the account documents that state the route as served.
 
 - **acs-15.1:** WHEN `POST /attest` is requested, THE SYSTEM SHALL answer as it answers any path it does not serve.
 
