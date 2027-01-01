@@ -642,6 +642,34 @@ after: []
 - **lpw-7.2:** WHEN neither candidate builds, or the median verify costs more than 5 ms (the budget this spec sets: a bind runs once per world, so the cost matters as a lever for flooding the reducer, not for play), THE SYSTEM SHALL record that the fallback (audience-scoped tokens) is the route.
 - DoD: the record and a `docs/DECISIONS.md` entry naming the chosen verifier or the fallback.
 
+Build note (lpw-7): lpw-15's bind needs rules its criteria do not name, drawn from the lpw-7
+measurement (game docs/local-play.md §3, 'What the bind must add to the check'): refuse an
+attestation longer than a fixed cap of a few KiB before decoding anything (one check's cost grows
+with the token's length, passing 5 ms near 430 KiB with ES256 and 688 KiB with Ed25519, and a token
+that fails costs what a valid one costs); require exactly three segments; decode base64url strictly;
+call ed25519-dalek's verify_strict, never verify; take the algorithm and the key from the module's
+own kid-keyed list, never from the token's header; key replay on the spent nonce, never on the
+token's text. Also for lpw-8 (c): ctx.rng() is seeded from the reducer call's timestamp, so a nonce
+drawn from it can be predicted by a caller who knows that timestamp; the relay design should not
+rest on the nonce being secret.
+
+Build note (lpw-7): The attestation key is Ed25519 (game docs/DECISIONS.md, 'The attestation is
+signed with Ed25519 and checked by ed25519-dalek compiled into the module'), which M-account-service
+does not yet say: acs-1's keys.ts loads ES256 keys only and acs-3 names no algorithm for the
+attestation key. acs-3 should sign the attestation with an Ed25519 key, choose the JWS alg name
+(EdDSA of RFC 8037, or Ed25519 of RFC 9864; the module never reads it), and publish each accepted
+key with its kid and algorithm. acs-11's production host needs a key service that holds an Ed25519
+key (AWS KMS and Google Cloud KMS document it; Azure Key Vault unconfirmed); if the chosen host
+cannot, ES256 replaces Ed25519 as that decision entry says, and lpw-15 embeds p256 instead.
+
+Build note (lpw-7): M-local-play.spec.md 'Sign-in design' is behind the record: it lists the
+in-module verifier spike (lpw-7) as the first of four conditions docs/local-play.md §3 leaves open,
+and words the fallback as pending ('Fallback if the verifier spike fails'). The record now leaves
+three conditions open; the verifier is measured (Ed25519, 108.4 µs a check against the 5 ms budget;
+ES256 593.3 µs) and the audience-scoped fallback is not the route. lpw-7's record also holds
+measurements its criteria did not ask for: the cost against token length, one check per reducer
+call, and the largest reducer argument the HTTP call route takes.
+
 ### lpw-8 — the access and attestation design
 
 type: design · tier: hard
