@@ -2487,6 +2487,23 @@ after: [lpw-34]
 - **lpw-41.5:** WHEN the release module is built, THE SYSTEM SHALL produce the wasm it produced at the merge base.
 - DoD: lpw-41.1 to lpw-41.4 green on a test-only procedure, with lpw-41.5 shown by the two artefacts' hashes in the PR; `just ci` green.
 
+Build note (lpw-41): For lpw-23 (and lpw-42, lpw-43), what lpw-41 built in
+server-module/src/native_host_tests.rs: Fixture::run_procedure(Caller::Sender(id) |
+Caller::Database, at, &mut HttpQueue, |ctx| ...) hands a real ProcedureContext to a plain fn.
+HttpQueue::push(HttpAnswer::status(code, body) | HttpAnswer::error(text)) stubs the answers in
+order, HttpAnswer::while_waiting(closure) runs test code while the procedure waits (lpw-23.4), and
+HttpQueue::requests() returns each SentRequest {method, url, body, timeout}. Limits a test of lpw-23
+will meet: request headers are not recorded and a stubbed answer has no headers; the timeout is
+recorded and never enforced; ctx.timestamp and every transaction's timestamp are the one 'at' (the
+clock does not move during a wait, so code that stamps from ctx.timestamp where it means
+tx.timestamp passes here); ctx.connection_id() is None for both callers; sleep_until refuses
+natively; a commit never fails. A request with no answer left gets an Err and fails the test when
+the procedure returns; a second one in the same run stops the procedure at that request. The
+fixture's module definition (Fixture::module_def) lists the trampoline procedure
+native_host_run_procedure and no shipped procedure, so lpw-23.9's check of declared procedures reads
+the built wasm (findDefinitionViolations), not the fixture. Fixture::writes_to counts insert, update
+and delete calls and not datastore_clear; an aborted transaction restores the counts.
+
 ### lpw-23 — a world checks a player's account itself: first contact and every later connection
 
 type: feature · tier: hard
