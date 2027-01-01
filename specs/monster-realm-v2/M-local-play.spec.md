@@ -3683,3 +3683,52 @@ after: [lpw-34, lpw-30, lpw-36]
 - **lpw-37.2:** WHEN `just test`, `just ci`, the e2e suite, the nightly jobs and the README's first-run steps are run after the change, THE SYSTEM SHALL pass, each joining anonymously only through a build that names `open_join`.
 - Verified by run for the wiring (CI wiring is not tested): one full `just ci`, one e2e run and one workflow-dispatch nightly on the branch, their run ids in the PR.
 - DoD: lpw-37.1 green; the runs recorded; the `docs/DECISIONS.md` entry and `docs/local-play.md` §3 fork (e) rewritten to the built state.
+
+Build note (lpw-37): Text lpw-37 makes false outside its own files and its own DECISIONS.md entry
+(the brief limits the slice to that entry while st-18 reshapes the range from 'Accounts, guest
+identity' to 'Observability'). docs/DECISIONS.md 'Dev-only reducers never ship': 'default holds
+open_join and no dev-reducer feature' (default is empty after lpw-37), 'The playtest recipes publish
+the default build, which is the test build' (they publish a build that names open_join), and 'The
+committed client bindings are generated from the default build' (still true: the bindings are the
+same for every ownership feature set, measured). docs/DECISIONS.md 'Load is measured at the client's
+scope': 'The nightly load-smoke job publishes the default module build' (it publishes a build that
+names open_join). docs/spacetimedb-2.16.md:48 labels its size table 'Default build, cargo build
+--release ... -p monster-realm-module': the table was measured while default held open_join, and the
+same command now builds the enforcing profile.
+
+Build note (lpw-37): After lpw-37 the module's test suite needs a feature named: 'cargo nextest run
+-p monster-realm-module' with none builds the enforcing default profile, where 488 of 1589 tests
+fail (they join anonymously; measured on a scratch tree). A ledger CHECK, a tester brief or a spec
+line that runs the module's tests must name '--features open_join' ('-p monster-realm-module') or
+'--features monster-realm-module/open_join' ('--workspace'), or go through 'just ci-fast
+monster-realm-module'. Of the ledgers under memory/projects/gates, 54 hold CHECKs that run the
+module's tests and 19 of those name a feature; a slice in flight when lpw-37 merges whose CHECK
+names none goes red at verify. cargo refuses a module feature for another package ('-p game-core
+--features monster-realm-module/open_join': 'the package game-core does not contain this feature'),
+so the flag cannot be added blindly.
+
+Build note (lpw-37): just playtest-up and just playtest-wipe publish a build that names open_join to
+whatever STDB_SERVER names, with no check that the host is loopback; just load-host refuses a
+non-loopback host unless MR_LOAD_ALLOW_REMOTE=1. That build admits anyone and holds the local-dev
+attestation key, which can be derived from the repository. The recipes behaved the same before
+lpw-37 (the default was the test build); lpw-37 only names the feature. Whether the playtest recipes
+should refuse a host that is not loopback is the operator's to say: a playtest for friends on
+another machine is a use the recipes may be meant to allow.
+
+Build note (lpw-37): More text lpw-37 makes false outside its own files, beyond n1 (found by the
+finish phase's red-team and doc lenses; line numbers at master 3236c7a9): ARCHITECTURE.md:491
+'`default` holds `open_join` and no dev-reducer feature' (default is empty); ARCHITECTURE.md:495
+'The playtest recipes publish the default build' (they publish a build that names open_join);
+sim-harness/src/bin/mr_load_driver.rs:260 'it publishes the default module build to a fresh
+in-memory host' (the nightly load-smoke publishes the open_join build; the bots join anonymously,
+which the build that names no feature refuses).
+
+Build note (lpw-37): Nothing reads the profile of the artefact a no-feature build makes in the real
+tree. lpw-37.1's proof builds the no-feature artefact from the account-e2e eval's copy of the tree
+(the workspace members, vendor and three root files, so no .cargo directory), and just
+module-definition, which builds the no-feature artefact in the real tree on every CI run, reads only
+its definition (justfile:275). A committed .cargo/config.toml whose build.rustflags pass --cfg
+feature="open_join" would make every in-repo no-feature build the test profile while that proof
+stays green. A module to ship is not affected: just release-module empties every rustflags source
+(justfile:200-204) and checks its artefact's profile. Smallest fix: just module-definition reads its
+artefact with just module-profile and requires profile=default and enforces_ownership=true.
