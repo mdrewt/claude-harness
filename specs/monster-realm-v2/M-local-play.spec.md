@@ -3608,6 +3608,66 @@ after: [lpw-43]
 - **lpw-36.3:** WHEN a build does not enforce ownership, THE SYSTEM SHALL run every reducer for an identity with no token and no binding as it does today.
 - DoD: lpw-36.1 to lpw-36.3 green, on the dev-enforcing build and on the test build; `just ci` green; the `docs/DECISIONS.md` entry rewritten.
 
+Build note (lpw-36): After lpw-36 every gated reducer answers `ownership required` to a caller that
+is not entitled, not only join_game: an identity whose world_account row turns not entitled while it
+is connected gets it from enqueue_move, set_move and the rest. The client matches that error from
+join() only (client/src/net/connection.ts:844); from any other reducer it reaches the generic error
+path, and the client goes on sending input, one refused call and one server log line per input. The
+client has to treat the error from any reducer as the sign-in refusal (onOwnershipRefused) and stop
+sending.
+
+Build note (lpw-36): lpw-36 as planned, for whoever merges to adjudicate: lpw-36.1 is met in part on
+the four profiles that hold no attestation key (official, world, conflict and the no-feature
+default). There request_bind_nonce and bind_world_account answer 'this server takes no world
+binding' to every caller before the gate and write nothing, not acs-6.1's error: lpw-15.3 asks for
+that build refusal first with nothing read (the_build_refusal_comes_before_every_other_check_lpw15_3
+in server-module/src/world_binding_tests.rs), and both orders cannot hold. On the dev-enforcing
+build, which holds a key, both answer acs-6.1's error to a caller that is not entitled. lpw-33
+removes both reducers.
+
+Build note (lpw-36): lpw-36 as planned, where the section is silent. (1) The exempt list is read as
+the contract's text: request_bind_nonce and bind_world_account are gated; request_bind_nonce_for and
+bind_world_account_for are owner-only and are not. The account's own reducers are delete_account,
+cancel_account_deletion, request_data_export, start_guest_claim and complete_guest_claim: they open
+with the access rule alone (access::require_rule_admits). (2) The gate reads stored state: the
+connection's token as it opened, and the world_account row, which changes only when a check of the
+account lands (first contact, a later connection), when the owner drops it, when the player unbinds
+or when the character moves. (3) An identity that stops being entitled while connected is refused by
+clear_queue, cancel_queue, forfeit, cancel_trade, cancel_trade_session, cancel_challenge,
+decline_challenge and dismiss_dialogue like every other gated reducer, since the exempt list names
+none of them. Its character stands until its socket closes, steps it queued drain on the movement
+tick, a battle it is in runs to its deadlines, and a trade session it confirmed is executed by the
+other side's confirm. Closing the connection resolves every live interaction; the deadline and
+reaper schedules end the rest. Whether those eight reducers belong on the exempt list is the
+operator's to say. (4) Reading is not gated: a connection that is not entitled subscribes to what
+any admitted connection reads. (5) A refused call logs one line with no limiter, as join_game's
+ownership refusal does today.
+
+Build note (lpw-36): Stale text lpw-36 leaves outside its files: ARCHITECTURE.md:235 and :249 call
+access::require_admitted the admission check that opens every non-owner-only client reducer (it is
+now the access rule and the ownership check, and five account reducers open with
+access::require_rule_admits), and ARCHITECTURE.md:798 says a server that admits only owners refuses
+join_game (it refuses every gated reducer). docs/local-play.md:555 says every non-owner-only reducer
+makes the same check through access::require_admitted; :945 names join_game alone in the proof
+table; :953-954 says 'join_game is the only reducer that asks whether the caller is entitled';
+:971-973 says the ownership rule gates join_game.
+
+Build note (lpw-36): Note n1's client line moved when lpw-24 merged: the match of 'ownership
+required' is in the joinGame catch at client/src/net/connection.ts:957 (it was :844). What the
+client has to do is unchanged.
+
+Build note (lpw-36): lpw-36 at its close. (1) Not measured: on an enforcing build every gated call
+reads the connection's token and, where the token does not entitle and the build names an account
+service, the caller's world_account row by identity. That includes set_move and enqueue_move. The
+nightly load smoke publishes the default build, which does not enforce, so nothing measures the gate
+on the movement path of an official or world build. (2) The contract's 'never a call copied into
+each' is held by reading, not by a test: a reducer that repeats accounts::require_entitled after the
+gate behaves the same for every caller (the gate's refusal returns first), and a count of call sites
+in the source is a test shape the standard forbids. accounts::require_entitled has one caller
+outside tests, access::require_admitted_under. (3) Both refusals of the gate are logged once under
+the reducer's own name; the two tests that pin it install a process-wide logger and so run under
+nextest only, as the module's other log tests do.
+
 ### lpw-37 — a build that names no feature enforces ownership
 
 type: feature · tier: hard
