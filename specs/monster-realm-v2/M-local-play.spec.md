@@ -1225,6 +1225,58 @@ so the device-kept reconnect tokens of all worlds are readable by a script in an
 and the policy cannot forbid `eval`. An origin per world would confine it; the plan does not take
 it. Tracked as a follow-up for a decision.
 
+Build note (lpw-44): **lpw-11 (the Electron app), restated for the layout.** touches: Cargo.toml,
+Cargo.lock, desktop/shell-core/**, desktop/shell-core-wasm/**, desktop/launcher/**,
+desktop/electron/**, desktop/e2e/shell.spec.ts, desktop/e2e/driver.ts,
+desktop/e2e/electronDriver.ts, desktop/e2e/global-setup.ts, desktop/package.json,
+desktop/package-lock.json, desktop/tsconfig.json, desktop/vite.config.ts, desktop/vitest.config.ts,
+desktop/playwright.config.ts, client/src/platform/shellHost.ts,
+client/src/platform/shellHost.test.ts, client/src/platform/handoff.ts,
+client/src/platform/handoff.test.ts, justfile, .github/workflows/ci.yml, biome.json, .gitignore,
+ARCHITECTURE.md, docs/DECISIONS.md, docs/refactors/client-platform.md, docs/local-play.md
+(`docs/refactors/client-platform.md` §1.5 says the bridge reader is not built; building it makes
+those sentences false. `ARCHITECTURE.md` says the Cargo workspace has five members; two more make
+that line false. `docs/DECISIONS.md`: two choices of this layout are at the entry bar when they are
+built: the shell's rules live in a Rust crate that Electron's main process runs as wasm, and the
+game page's policy allows `'unsafe-eval'` because the pinned SDK needs it.) Contract: a `desktop/`
+tree. `desktop/shell-core` is a pure Rust crate and a member of the root workspace (so `just ci`
+lints and tests it); `desktop/shell-core-wasm` exports it for Node (`wasm-pack --target nodejs`).
+The crate holds every rule the shell enforces in its own process: `served_file(path, files)` (an
+exact, undecoded match of the request's path, without its query, against the list of that scheme's
+bundle files, `/` as `index.html`, `shell-config.js` always refused: lpw-11.4) and
+`content_type(name)`; `world_origin(uri)`, `content_security_policy(origin)` and `launcher_policy()`
+(lpw-11.3), sent with `X-Content-Type-Options: nosniff` and a `Permissions-Policy` granting nothing;
+`private_document(uri, db)` (kind `private` and host `desktop` written by the crate from two
+strings: lpw-11.5); `external_allowed(url)` and `saved_file_refusal(name, mime_type, byte_len)` (the
+bridge's checks: lpw-11.3). `desktop/shell-core/vectors/` states each function's expected answers;
+`cargo nextest` runs them against the crate and `vitest` against the wasm build. `desktop/launcher`
+is TypeScript: `worldEntry.ts` turns typed or pasted text into `{ uri, db }` or a refusal, refusing
+a `kind` or `telemetry` field and asking the client's own `resolveConnectionConfig` (imported from
+`client/src/net/connectionConfig.ts`, never copied) for the reason; the launcher page is the address
+form (lpw-11.5, lpw-11.6), served on its own scheme `mr-shell`; it calls `openWorld({ uri, db })`,
+which the shell exposes to the launcher window alone and which answers with a refusal the page shows
+(`world_origin` refuses some addresses the resolver accepts) or opens the game window; it keeps the
+addresses it has opened in its own origin's `localStorage` (the contract's "stored entry", and
+lpw-11.7's "the same entry"). `bridge.ts` declares the page globals and their function types.
+`desktop/electron` keeps the windows (a launcher window, closed while a world is open and created
+again when the game window closes, the app quitting when the player closes it; and a game window
+created per opened world with the lpw-11.1 flags and that world's document and policy), two preloads
+(`contextBridge.exposeInMainWorld` of `__MR_SHELL_CONFIG__` and of the shell bridge for the game
+window; of the launcher bridge for the launcher window), the `mr` and `mr-shell` scheme handlers
+registered standard and secure, the IPC handlers that call the crate's checks, and its Steamworks
+binding. The main process imports `worldEntry.ts` and resolves the address again before it opens a
+world. The client's side of the bridge (`client/src/platform/shellHost.ts`, read once as an own
+property of the page global, and `handoff.ts` calling it; a verb the bridge lacks runs the browser's
+code) is built here: it is new client behaviour, not an extraction. `desktop/e2e/shell.spec.ts` is
+written against `ShellDriver` (`driver.ts`), which the Electron driver implements over Playwright's
+Electron support; lpw-45 adds a second driver and changes no check. Beside lpw-11's own cases the
+spec asserts that the page boots under `mr://app` with the policy (it was measured over loopback
+HTTP only), that `Notification.requestPermission()` answers `denied`, and that a download is
+refused. `justfile` gains `desktop-test` (the wasm build, then `vitest` for `desktop/`) and
+`desktop-e2e <shell>`; `ci.yml` runs them. Tests: `worldEntry.test.ts` holds lpw-11's property test
+(no input yields anything but a refusal or exactly `{ uri, db }`); a crate test holds that
+`private_document` writes kind `private` for any two strings.
+
 ### lpw-45 — the Tauri desktop app joins a world by address
 
 type: feature · tier: hard
