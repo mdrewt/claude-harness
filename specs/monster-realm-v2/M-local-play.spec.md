@@ -938,6 +938,50 @@ after: [lpw-10, lpw-2, lpw-3, lpw-44, st-46]
 - Tests: `worldEntry.test.ts` includes a property test that no typed or pasted input yields kind `official`, `test` or `local`, or a `telemetry` field.
 - DoD: lpw-11.1 to lpw-11.7 green; `just ci`, `just desktop-test` and `just desktop-e2e` green.
 
+Build note (lpw-11): lpw-11 (built): the game page's connect-src holds 'self', the world's WebSocket
+origin and the same host over http(s). Measured: with a kept reconnect token the pinned SDK requests
+/v1/identity/websocket-token over HTTP before the socket, and Chromium does not let a ws: source
+stand for http:, so under the WebSocket origin alone a relaunch never reconnected (criterion
+lpw-11.3's 'names only the world's server' is read as that one host under both schemes;
+docs/DECISIONS.md records it).
+
+Build note (lpw-11): lpw-11 (built): contract details the criteria leave open. The
+Permissions-Policy header is a deny-list of 24 features that leaves gamepad out. saveFile takes only
+a .json name of at most 100 bytes with no Windows device stem, up to 32 MiB. world_origin takes
+ws/wss with a host of plain labels, a canonical dotted-quad when the last label is numeric, and a
+port 1-65535 with no leading zero; an IPv6 literal is refused with its own reason. The launcher
+page's policy is connect-src 'none', so criterion lpw-11.4 is asserted from the game page in the e2e
+and for the launcher scheme by unit tests of answerRequest. A typed or pasted address holds exactly
+uri and db: an invite format with more fields (lpw-14) has to extend worldEntry and its refusal
+list.
+
+Build note (lpw-11): lpw-11 (built): Electron 45 loads Node's fetch classes at their first use, and
+when that first use was a scheme request arriving during start-up the load failed about 1 start in
+40 under the e2e (TypeError reading markResourceTiming in undici; the page then failed with
+ERR_UNEXPECTED and stayed blank). The main process constructs a Response before it registers a
+scheme; 208 starts after that showed none.
+
+Build note (lpw-11): lpw-11 parks on one file outside its touches: evals/account-e2e.eval.mjs copies
+the Cargo workspace by a fixed list (WORKSPACE_MEMBERS, line 92), so with desktop/shell-core and
+desktop/shell-core-wasm as root-workspace members 'just ci' fails at the eval recipe ('failed to
+load manifest for workspace member desktop/shell-core'). mr-touches refused the file (gate file,
+never self-granted). Probe: with the two paths added to that list the eval passes (G22 live flow
+green, all 15 milestones); a members pattern in Cargo.toml does not serve, cargo refuses it when
+desktop/ is absent.
+
+Build note (lpw-11): lpw-11 (not closed): WebRTC is outside connect-src. A page that runs script can
+open an RTCPeerConnection to a TURN server over TCP; the window sets the disable_non_proxied_udp
+handling policy, which stops direct UDP only, and the CSP 'webrtc block' directive was measured to
+have no effect in Electron 45.
+
+Build note (lpw-11): lpw-11 (not measured): the two Vulkan starts under the Steam overlay were not
+run (they need the Windows host), so the app passes no backend switch and draws through Direct3D 11
+there; Steam was exercised only as absent, and nothing is packaged.
+
+Build note (lpw-11): lpw-11 (review): 'just ci' does not run desktop-test, though the desktop tests
+import client modules (connectionConfig, shellHost, claimModel); only the remote desktop job runs
+them, so a client change can break them while the local gate stays green.
+
 ### lpw-44 — two desktop apps from one client: the layout, the shared shell core and the render surface (design)
 
 type: design · tier: hard
