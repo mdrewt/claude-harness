@@ -1811,6 +1811,88 @@ after: [lpw-9, lpw-7, acs-3, acs-6, acs-7]
 - **lpw-15.8:** WHEN an account that is not entitled asks for an attestation through the client, THE CLIENT SHALL show acs-7.2's not-owned message and call no reducer.
 - DoD: lpw-15.1 to lpw-15.8 green; `just ci` green, `bindings-drift` clean.
 
+Build note (lpw-15): lpw-15 as built, where the section is silent or says otherwise. (1) Split: this
+PR is the module half (lpw-15.1 to .5 and .7); the client bind flow (lpw-15.6, lpw-15.8) is deferred
+to backlog, and with it the client half of fork (c) (the name function in
+client/src/net/attestation.ts). The client slice needs files this section's touches do not name
+(net/connection.ts, net/store.ts, shell/session.ts, net/shellDocument.ts and net/connectionConfig.ts
+for the fingerprint field, the pinned subscription set) and a development recipe in justfile that
+writes one fingerprint into the shell document and calls set_world_names; its naming rules also wait
+on the ruling on monster-realm#833. (2) Module surface, all in server-module/src/world_binding.rs:
+reducers request_bind_nonce(), bind_world_account(attestation), the owner-relayed
+request_bind_nonce_for(who) and bind_world_account_for(who, attestation), and the owner-only
+set_world_names(names) and set_world_allowlist(accounts); private tables world_binding {identity,
+account_subject, bound_at_ms, entitled, key_id}, world_bind_nonce {identity, nonce, expires_at_ms},
+world_name {name}, world_allowlist {account_subject}; owner-scoped views my_bind_nonce and
+my_world_binding (a client reads its nonce and its binding through them; the client subscription set
+does not hold them yet). (3) Client contract: join_game answers 'ownership required' to an unbound
+caller; the client then calls request_bind_nonce, reads my_bind_nonce (32 hex characters, good for 5
+minutes, replaced by the next request), has POST /attest sign {world, nonce}, and calls
+bind_world_account; each refusal is a fixed string (constants REJECT_* in world_binding.rs); a
+second bind replaces the identity's binding. (4) A binding records the kid that signed it and counts
+only while the build holds that key, so a binding made under a dev key counts for nothing after a
+republish as world. (5) The build guard is 'this profile holds no attestation key' (official,
+default, conflict, and world today: PRODUCTION_ATTESTATION_KEYS is empty), answered as 'this server
+takes no world binding' before anything is read. (6) Allowlist as built: the owner is admitted; an
+identity with a trusted binding is admitted exactly while its account is on the list, whatever
+admission row it holds; an identity with no trusted binding is admitted only with a world_admission
+row. The list is read at every check. The host's own player gets in by its account being on the list
+(lpw-13 and lpw-14: the shell lists it). A rule change to a rule that is not Open gives an admission
+row only to the live identities the rule before the call admitted. (7) Known limits: exp is compared
+with the host clock with no leeway, so a host whose clock runs more than five minutes fast cannot
+bind; iss, iat and jti are not read; a guest claim neither moves nor erases a binding (only dev
+builds hold both a login issuer and an attestation key); the artefact's mr_build_profile section
+does not list attestation keys. (8) lpw-15.4 proves the module's half only, and R-lpg-0-ATTESTRELAY
+stays open until the two-host run (R-lpw-8-RELAYRIG), as the access design says.
+
+Build note (lpw-15): The official-build tests of lpw-15.3 (mod official_build in
+server-module/src/world_binding_tests.rs, 5 tests) run in no line of just test, so just ci does not
+run them: justfile is not grantable to a build run. They are the only tests that kill three mutants
+(a binding reducer with no build guard, the build guard moved after the admission or owner check,
+the official build reading a binding). The line to add beside the dev_issuers one: cargo nextest run
+--workspace --no-default-features --features monster-realm-module/official -E
+'package(monster-realm-module) & test(/official_build/)'. A slice whose touches name justfile adds
+it.
+
+Build note (lpw-15): On a world build no account row exists (it trusts no login issuer), so
+delete_account and request_data_export cannot be reached by a bound player: nothing lets a player
+erase or export the world_binding row that holds their account subject, although the manifest
+classifies it Erase and exportable. There is also no unbind reducer: the host deletes rows over SQL,
+as for admissions, and under Open or Password a banned or refunded account's bound identity stays
+entitled until then. A slice has to decide who erases a binding in a world its host owns (a
+self-serve unbind for the caller, an owner unbind by account subject, or both) and whether the
+export has a world-build path.
+
+Build note (lpw-15): R-acs-3-DEVKEY-FORGEABLE targets lpw-15 and is not closed by it: the dev
+attestation keys are live in test and dev-enforcing builds since this PR, and the local-dev key is
+derivable from the repository, so a dev_issuers build's ownership check in a local or private world
+stops nobody who signs with it. No feature set holds the hosted-dev keys alone, and hosted-dev
+publishes none. The row needs a new target once its decision is taken.
+
+Build note (lpw-15): The section says world_binding is 'included in the player's data export'. As
+built it is Erase and NOT exported. The first build exported it and the full gate went red in the
+account e2e check ([s9/export-extra-table] chunk exists for NON-exportable table world_binding):
+that check holds a hand transcription of the lifecycle manifest (M22S9_MANIFEST_TRANSCRIPTION in
+account-e2e.eval.mjs, 64 entries, with its own census and a pin in accounts_tests.rs) and refuses a
+chunk for a table it does not list, and that script is not grantable to a build run. Making the
+binding exportable is: exportable: true and a rows_world_binding exporter in privacy.rs (EXPORTERS
+in manifest order, after player_handle), the transcription entry world_binding:Erase:identity:1 with
+its census, and the exporter-set and export-reaper sizing pins in privacy_tests.rs and
+accounts_tests.rs for a 21-row minimum bundle (re-derived once on this branch: 18 x 21 = 378 rows,
+13 stamps, the tuples (256, 16, 21, 16) and (256, 16, 21)). On a world build the export cannot be
+reached at all (no account row), which the other follow-up of this slice covers.
+
+Build note (lpw-15): More measurements of account-service/src/deployment.test.ts on the dev machine,
+2026-11-22 between 03:07 and 03:28 local, while building lpw-15 (which touches neither
+account-service nor ops): just ci or just account-test failed at that file six times of seven, four
+of them started straight from the calling shell, each time one bring-up waiting 60 s on the
+published Caddy port (ECONNREFUSED); the file run alone passed three times of three (twice in the
+slice worktree, once on an untouched origin/master tree); the full account suite on that untouched
+origin/master tree failed the same way once. So a direct start does not avoid it, and the failure
+follows the full suite, not the tree. Logs: memory/projects/gates/lpw-15.ci-red2.log to -red5.log
+(red at account-test), lpw-15.ci-rest.log (every other step of just ci green in one run),
+lpw-15.ci.log (the green full run at fdfe0e61).
+
 ### lpw-16 — a world's player may turn telemetry on
 
 type: feature · tier: hard · size: M
