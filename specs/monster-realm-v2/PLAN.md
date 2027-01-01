@@ -30,8 +30,9 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
 - Per-slice `touches:` + EARS criteria live in each milestone's `M*.spec.md`, never here.
 - §9 lines are one-line summaries + status only.
 - Verification doctrine: `standards/testing-tdd.md` (harness-wide SSOT). No eval-script gates,
-  no coverage/mutation thresholds (except the grandfathered nightly mutation config: game-core
-  zero-miss, and server zero-miss on a pull request's changed lines — that project decision stands), no proof-of-teeth ceremony.
+  no coverage/mutation thresholds (except the grandfathered mutation config: game-core zero-miss
+  nightly, server zero-miss on a pull request's changed lines — that project decision stands), no
+  proof-of-teeth ceremony.
 - The standing residual file is `residuals.spec.md` (open items only; 29 sections as of
   2026-10-15 — the 25 triage survivors plus 4 LOW rows the 21r-a run disclosed; 0 HIGH/CRITICAL
   among its sections, but ONE HIGH ledger row is open:
