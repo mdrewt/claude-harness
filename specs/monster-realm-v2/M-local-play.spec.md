@@ -2604,6 +2604,82 @@ after: [lpw-23]
 - **lpw-42.6:** WHEN an account is deleted or exported, THE SYSTEM SHALL erase or include its own `world_move` row, and an identity SHALL read its own alone.
 - DoD: lpw-42.1 to lpw-42.6 green; `just ci` green, `bindings-drift` clean; the cost of one move for a full collection measured and recorded in `docs/local-play.md`.
 
+Build note (lpw-42): lpw-42 as built, where the section is silent or differs. (1) Presence is not
+re-keyed: a source that is in the game has its character's zone, tile and facing saved as the
+destination's last_position, and its character, move_intent and player rows are deleted; the
+destination's own join_game makes a new character there. Measured reason: guards::authorize_move
+refuses an input sequence at or below move_intent.last_input_seq, a relay's who is not connected,
+and lpw-24.1 calls join_game after check_account. The design's 'the player row included'
+(account-checks.md 5.4) is met as: no player row stays behind. (2) lpw-42.1 'nothing but its
+world_move row; finished battles stay': also left under the source are playtest_event (7-day
+telemetry of its battles, as the guest claim leaves it; erasing it is a full-table scan per move),
+player_session, world_admission (deleted only when the access rule was refusing the source before
+the move, so a move admits nobody under Allowlist), world_admission_attempt, world_binding,
+world_bind_nonce and account. (3) lpw-42.3 refusals as built: the caller owns a character -> 'this
+identity already plays a character here'; either identity in an ongoing battle, a trade offer or a
+trade session, or the source's account pending deletion (not in the EARS: the cascade keyed on the
+source must still find the character) -> one reason, 'this character cannot change clients right
+now'; lpw-42.5's name rule -> 'this account already plays here under another identity'; a failed
+monster re-key -> 'the character could not be moved'. 'Change nothing' excludes world_check_budget,
+charged by the transaction before the request. (4) join_game and complete_guest_claim refuse an
+identity that holds a world_move row ('this character is playing on another client; sign in again to
+play here') until its next successful check: where a token or an open build entitles the source it
+would otherwise be granted a second starter. (5) A handle whose holder owns no character is
+re-pointed the same way and the holder gets a world_move row. (6) is_host stays with the handle's
+row through a move (for lpw-43). (7) name_carries_move(name, ip_confirmed) in account_checks.rs is
+the seam for lpw-43.6; the shell passes false. (8) The deletion cascade and the guest claim erase
+world_move (account_checks::erase_world_move); unbind_world_account and drop_world_binding do not.
+(9) Under Allowlist a source with no admission row is refused at connect after the move and returns
+only through the owner's relay, so lpw-24.5's screen is reachable under Open and Password, and under
+Allowlist only for a source that holds an admission row. (10) Cost: 2 write calls per monster, 1 per
+item stack, 1 per quest row and about 30 more; 237 for 100 monsters (docs/local-play.md). Wall-clock
+on a published module was not measured. (11) PROTOCOL_VERSION is 8; my_world_move {identity,
+moved_at_ms} is in the bindings for lpw-24.5. (12) touches widened: server-module/src/ranking.rs and
+its tests (ranking::move_profile re-keys the whole profile row; rekey_profile tombstones the source
+row in place, which owns_character counts).
+
+Build note (lpw-42): Stale text lpw-42 found outside its files: (a) server-module/src/lib.rs module
+comment says the procedures write account_checks' tables and the host's allowlist; they also write a
+character's tables through accounts::move_character and world_admission. (b) 'Called only from
+accounts::rekey_all' or '...account_deletion_reaper' doc lines that move_character now also calls:
+npc.rs (rekey_npc_state, erase_npc_state), economy.rs (rekey_wallet, erase_wallet), pvp.rs
+(erase_pvp_rows), monster_mgmt.rs (rekey_monsters; and the update_monster_synced note that the one
+owner-only write is the guest claim, whose guards leave neither identity a player row),
+inventory.rs, raising.rs, evolution.rs, onboarding.rs, schema.rs rekey_formation, access.rs
+withdraw_admission. (c) ARCHITECTURE.md: the account_checks row of the module table and the
+'Private, owner-readable' list name neither world_move nor my_world_move, nor the character move.
+(d) docs/refactors/account-checks.md 5.4 says the move carries the player row and names
+account_checks_tests.rs as the one test file; 5.9 lists the move's cost as not measured. (e) Test
+names ending _lpw23_1 and _lpw23_4 in account_checks_tests.rs were rewritten to the move rule
+(a_handle_another_identity_holds_is_stored_for_the_caller,
+a_handle_taken_during_the_wait_is_judged_as_held_after_the_wait).
+
+Build note (lpw-42): unbind_world_account, the owner's drop_world_binding and a guest claim delete a
+world_account row while its identity keeps the character, so the handle reads as free: a later check
+from another identity of the same account inserts a new row and its join starts a second character
+with a second starter kit, and the first character is unreachable on an enforcing build (its
+identity holds no account row; a check under the handle is refused because it owns a character,
+lpw-42.3). Smallest fixes: refuse the unbind and the drop while the identity owns a character, or
+let a caller that owns a character take a handle whose holder owns none; for the claim, re-point the
+guest's row to the claimer. world_binding.rs is outside lpw-42's touches.
+
+Build note (lpw-42): A ticket is a bearer credential for its 60 s and names no redeeming identity
+(account_checks.rs TicketCheck): whoever redeems it first names the identity. Before lpw-42 a ticket
+for an account that already plays in the world was refused; since lpw-42 it moves that account's
+character to the redeemer, who can then hold a trade session open against the move back. Fix on the
+service side: POST /ticket takes the world identity the client connects under, and POST /world/check
+answers it, so the world refuses a redeem for any other identity.
+
+Build note (lpw-42): Three bounds lpw-42 does not set. (a) A move has no cooldown: two clients of
+one account can move a character back and forth at the world's check budget (30 a minute), each move
+re-writing the whole collection and, for a ranked player, rescanning the profile table. (b) A
+world_move row of an identity that never returns (every browser session connects under a fresh
+identity) is kept until that identity checks in, is deleted or claims; nothing sweeps it. (c) A
+deletion requested by an identity whose character moved away erases only that identity's leftovers;
+the character stays under the identity that holds it, which has no account row on a world build. (d)
+A partner standing beside a connected source can hold a trade session open against a move (lpw-42.3
+refuses while in a trade).
+
 ### lpw-43 — the server's own daily check, and an address that changes hands
 
 type: feature · tier: hard
