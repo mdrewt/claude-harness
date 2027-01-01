@@ -2361,6 +2361,52 @@ after: [lpw-15]
 - **lpw-21.5:** WHEN the owner changes the rule from `Allowlist` to `Open` or `Password`, THE SYSTEM SHALL admit exactly as lpw-9 defines for that rule, the list unread until the rule is `Allowlist` again.
 - DoD: lpw-21.1 to lpw-21.5 green; `just ci` green; the game's `docs/DECISIONS.md` allowlist entry amended.
 
+Build note (lpw-21): As built, where the section is silent. (1) 'Every binding' is every binding the
+build counts (lpw-15's trusted binding): a row signed by a key the build does not hold seeds nothing
+and keeps nothing, the owner's included; a build with no attestation key reads no binding and seeds
+nothing. Entitlement plays no part: a trusted binding whose attestation carried no mr_ent is seeded
+like any other. (2) The owner's account is kept while the rule is Allowlist and not under Open or
+Password, where the list is stored as named and unread; the next change to Allowlist lists it again
+through the seed. (3) The list never passes MAX_ALLOWLIST_ACCOUNTS and nothing is trimmed: besides
+the seed (lpw-21.2), a set_world_allowlist that would store the owner's account beside 256 others,
+and an owner's bind under Allowlist of an account a full list lacks, are refused with the same
+too-many error and no write. (4) The seed runs only when the rule changes to Allowlist; Allowlist
+set over Allowlist adds nothing. A world already on Allowlist when this ships is not seeded until
+its rule next changes to Allowlist. (5) An owner who binds to a second account under Allowlist has
+both listed; removing the first is the owner's call. (6) set_world_access's admit argument adds no
+account to the list.
+
+Build note (lpw-21): The owner's account is the account of config.owner_identity's own trusted
+binding. A host who plays as a second identity (a shell keeps its owner token and admits its player)
+is covered once the owner identity itself is bound to the host's account, which lpw-23 and lpw-24 do
+for the host's daily check; until then nothing stops the host's own set_world_allowlist from leaving
+out the account their player is bound to, and one more call puts it back. Leaving Allowlist and
+returning undoes a removal (the kept list plus a new seed): Open lists every trusted binding again,
+anyone's who bound meanwhile included, and Password lists whoever holds an admission row, which a
+rule change gives each connected identity. A seeded account stays on the list after its player's
+binding is erased, until the host removes it.
+
+Build note (lpw-21): For lpw-22: under Allowlist an identity with no trusted binding is admitted by
+its world_admission row (lpw-15), and a rule change gives every connected identity the rule in force
+admitted such a row. Once a player can unbind, an account the owner removed from the list gets back
+in by unbinding, whenever its identity holds an admission row (from the door, the owner's admit list
+or a rule change). lpw-22's unbind deletes the binding and the nonce 'and nothing else'; it has to
+close this, for example by dropping the caller's admission row with the binding.
+
+Build note (lpw-21): A change to Allowlist is refused when more than 256 distinct accounts would be
+listed (lpw-21.2), and under Open anyone may bind: a joiner can bind many identities to many
+accounts, and world_binding has no bound (one row per identity that ever bound; one account may bind
+any number of identities). The owner has no reducer that drops a binding, so the ways round are
+Password first (it lists only identities holding an admission row) or deleting binding rows over SQL
+as the database owner. The change to Allowlist also scans every world_binding row.
+
+Build note (lpw-21): server-module/src/schema.rs documents world_allowlist as 'Written only by the
+owner's set_world_allowlist'. Since lpw-21 a change to Allowlist (set_world_access) and a bind of
+the owner's identity write it too, all through world_binding.rs and all in calls the owner makes, so
+the lifecycle manifest's basis ('written only by the module owner') still holds. schema.rs is an
+always-serial path outside this slice's touches, with st-13 and lpw-19 in flight, so the comment is
+left for a slice that holds the file.
+
 ### lpw-22 — a player erases and reads their own world binding without the host
 
 type: feature · tier: hard
