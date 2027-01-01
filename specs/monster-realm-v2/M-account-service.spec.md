@@ -569,6 +569,210 @@ after: [acs-10, acs-14, acs-15]
 - **acs-16.8:** WHEN binds are started past their caps, THE SYSTEM SHALL refuse further ones and still start a sign-in for the game; WHEN an account is past its ticket limit, THE SYSTEM SHALL refuse the redemption.
 - DoD: acs-16.1 to acs-16.8 green; `just ci` green; `docs/account-service.md` states both routes; the design record, the DECISIONS entry and `docs/refactors/account-checks.md` no longer say the service has no bind route, and still say that no page starts a bind.
 
+Build note (acs-16): Design gap found at PLAN (measured 2027-01-01 on the public suffix list,
+VERSION 2026-12-23_14-22-00_UTC): the list's ICANN section holds onion, arpa and home.arpa as
+suffixes, so the rule of docs/local-play.md fork (f) as worded ('at least one label below a suffix
+of the ICANN section') signs x.onion and x.home.arpa, which the same table ('What it stops') and the
+measured rows say are refused. acs-16 takes the recorded outcome as the default: a name that is arpa
+or under it, or under onion, is refused by name in account-service/src/bindName.ts, and the design's
+table row says so. Reversible: two names in one list.
+
+Build note (acs-16): **The browser bind's service half, as built (acs-16), for the section of the page's and the gate's half**
+
+All under the issuer's `Host`; any other host, `/bind?x`, `/bind/` and a target over 2,048
+characters are not the bind's (the provider answers `404`/`421`). Served on every profile that has
+a sign-in step. The sign-in step is called directly, never through the OpenID provider: a bind
+stores nothing, starts no session and issues no ID token, authorization code or refresh token.
+
+**`POST /bind` (the page's one navigation)**
+A top-level form post (`application/x-www-form-urlencoded`, at most 8,192 bytes) of exactly
+`return`, `db`, `challenge`, each once, no other field.
+- `return`: the page's own origin, `https:`, exactly the URL parser's serialization of its origin
+  (no path, no trailing slash, no written `:443`, lower case). The `Origin` header must equal it
+  (so the page's `Referrer-Policy` must disclose its origin; `null` is refused).
+- Host: a domain with at least one label below a suffix of the public suffix list's ICANN section
+  (default rule not applied; wildcard and exception rules applied, and the name a wildcard rule
+  stands under is itself a suffix; nothing under `arpa` or `onion`; labels of letters, digits and
+  inner hyphens, at most 63, host at most 253, no trailing dot), or an IPv4 address outside the
+  special-purpose blocks (IANA's registry and 224.0.0.0/4), or an IPv6 address inside `2000::/3`
+  and outside the IPv6 registry's blocks. Port not 0.
+- `db`: `[A-Za-z0-9_-]+`; the derived name at most 512 characters.
+- `challenge`: 43 base64url characters, the SHA-256 of the page's verifier.
+- Where the browser sends `Sec-Fetch-Mode`/`Sec-Fetch-Dest` they must be `navigate`/`document`:
+  a `fetch` or a frame starts no bind.
+- `local-dev` alone also takes `http://localhost[:port]`, `http://127.0.0.1[:port]`,
+  `http://[::1][:port]` (names `dns:localhost:<port>/<db>`, `ip:127.0.0.1:<port>/<db>`,
+  `ip:[::1]:<port>/<db>`; no port is written as 80).
+Refusals are HTML pages of the service's own (no redirect, no cookie, nothing counted): `405`
+(`Allow: POST`), `415`, `413`, `400` (request shape, `db`, `challenge`, unknown source address,
+and the address page for a `return` it will not name), `403` (`Origin`), `429` with `Retry-After`
+(600 binds started per source address per 600 s; an IPv6 source counts under its /64), `503`
+(20,000 in all per 600 s). These caps are separate from the caps on sign-ins started.
+Accepted: `303` to `/bind/<id>` (`<id>` 43 base64url characters) with the cookie
+`_bind_<id>`: signed, `HttpOnly`, host-only, `SameSite=Lax`, `Path=/bind/<id>`, `Secure` under an
+`https:` issuer, `Max-Age` the 600 s a bind has. The cookie holds `return`, `db`, `challenge`, the
+expiry and, once signed in, the account; until Continue or Cancel the bind lives nowhere else.
+
+**The pages (`/bind/<id>`, `/bind/<id>/steam`, `/bind/<id>/consent`)**
+Every page: the sign-in pages' headers plus `Cross-Origin-Opener-Policy: same-origin`.
+- `GET /bind/<id>`: the password form (dev profiles; with the Steam link when Steam is
+  configured), or `303` to Steam when Steam is the only step; once signed in, the consent page:
+  the server's address as the name carries it (`host:port`), the database, that the host will
+  learn the account's id and whether it owns the game, Continue and Cancel.
+- `POST /bind/<id>`: the password form (from the issuer's own origin). Outcomes as the game's
+  sign-in: wrong `400`, locked `429`, busy `503`, not owned `403` on the not-owned page (the bind
+  ends there for that account: nothing is sent to the server; another account may sign in).
+- `GET /bind/<id>/steam?state=...`: Steam's reply, checked by the Steam step against this address
+  and a state that is an HMAC of the id. One reply is decided per bind at a time; a refused reply
+  or Steam not answering ends the bind. A second load of the same reply (the raw query, byte for
+  byte), while it is decided or when it is the last that signed the bind in, gets that reply's
+  answer; a request that brings another query is decided as a reply of its own, after the one in
+  flight. So the cookie from before a sign-in is signed in by no reply but the one it brings.
+- `POST /bind/<id>/consent` with `answer=continue|cancel` (from the issuer's own origin): the
+  bind is spent, the cookie cleared, `303` to `<return>/bind-return#code=<code>` (43 base64url
+  characters) or `<return>/bind-return#error=access_denied`. A second press within 60 s, by the
+  account that answered, gets the same address again; no second code is made. Nothing is sent to
+  `return` until this answer.
+A missing, changed, expired or another bind's cookie, a spent bind, or a second press by another
+account signed in to the same bind: the ended page (`400`).
+
+**`POST /bind/redeem` (the page's one request)**
+A form post (`application/x-www-form-urlencoded`, a CORS simple request: no preflight; at most
+1,024 bytes) of exactly `code` and `verifier` (43 to 128 characters of `[A-Za-z0-9._~-]`), with
+the browser's `Origin`. It reads no cookie.
+- `200 { "ticket" }` once, when the code is under 60 s old, base64url(SHA-256(verifier)) is the
+  bind's challenge and `Origin` is the bind's `return`. The ticket is made then by the one ticket
+  issuer (`createTicketIssuer`, shared with `POST /ticket`: 10 tickets a minute per account across
+  both routes) under the derived name, and lives 60 s from the redemption; `POST /world/check`
+  answers it for the account that signed in.
+- `403 { "error": "code_refused" }` for an unknown, spent or expired code, another verifier or
+  another origin: one fixed answer, and the code stays good for the right redemption.
+- `429 { "error": "rate_limited" }` with `Retry-After` when the account is at its ticket limit
+  (the code stays good until its own expiry); `500 { "error": "server_error" }` when the service
+  fails (the code is spent).
+- `405`, `415`, `413`, `400` `{ "error": "method_not_allowed" | "invalid_request" }`.
+Only `200`, `429` and that `500` carry `Access-Control-Allow-Origin: <return>` (never `*`, no
+credentials) and `Access-Control-Expose-Headers: retry-after`; every other answer carries no CORS
+header, so the page sees a failed request. All answers: `Cache-Control: no-store`, `Vary: Origin`.
+
+**What is kept and logged**
+Memory only: that a bind is spent and the account a Steam reply signed in, with the SHA-256 of
+that reply's query (until the bind's expiry); for a code's 60 s the account, the name, `return`,
+the challenge and the address the browser was sent to. A timer drops each a second after its
+time. The cookie's signing key is made at each start of the service, so a restart ends the binds
+in progress. The database gets
+only the ticket's record at the redemption (`WorldTicket`: account and world name under the
+ticket's SHA-256, 60 s). Log lines: `account-service: ticket sub=<sub> at=<time>` per ticket (the
+issuer's line, as for `POST /ticket`), `account-service: bind failed at=<time> error=<class>` when
+the service fails, and the sign-in step's own lines. No line or record holds a return address,
+database, name, challenge, verifier or code. The account is not read after the sign-in step: the
+world's check answers for it (so a password reset between sign-in and Continue does not end a bind).
+
+**The snapshots and their refresh**
+- `account-service/src/publicSuffixes.ts`: the ICANN section of
+  `https://publicsuffix.org/list/public_suffix_list.dat` (VERSION 2026-12-23_14-22-00_UTC, fetched
+  2027-01-01, 6,953 rules), as published; the file keeps the list's MPL-2.0 notice. Refresh: fetch
+  the list from that address; take the lines between `// ===BEGIN ICANN DOMAINS===` and
+  `// ===END ICANN DOMAINS===`; drop comment lines (`//`) and blank lines; replace the rules of
+  `PUBLIC_SUFFIX_RULES` with them in the list's order; set `PUBLIC_SUFFIX_VERSION` to the list's
+  `// VERSION:` value and `PUBLIC_SUFFIX_FETCHED` to the day; run `just account-test`.
+- `SPECIAL_PURPOSE_BLOCKS` in `account-service/src/bindName.ts`: every block of
+  `https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv`
+  and `.../iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv` (fetched 2027-01-01), plus
+  `224.0.0.0/4`. Refresh: fetch both files; the blocks are the first column (one IPv4 row holds
+  two); keep `224.0.0.0/4`; set `fetched`; the IPv4 blocks must stay inside the list of
+  `desktop/electron/src/acme.ts` (a test holds that), so a new IPv4 block is added there too.
+- A suffix the snapshot lacks is refused; a block it lacks is signed until the refresh.
+- The table both name rules are held to: `account-service/src/bindName.vectors.json` (192 rows),
+  read by `account-service/src/bindName.test.ts` and `client/src/net/worldTicket.test.ts`.
+
+**Not built here (the page's and the gate's half)**
+No page starts a bind: the client has no bind flow, the gate serves no `/bind-return` and sets no
+referrer or content security policy for it, and its door relays nothing of a bind.
+
+**What the page's and the gate's half must hold to**
+- The page starts a bind with a top-level form post (a navigation) of `return` = its own origin
+  exactly as `location.origin` gives it, under a `Referrer-Policy` that sends `Origin`; it keeps
+  the verifier (43 to 128 characters of `[A-Za-z0-9._~-]`) and sends only its SHA-256 (base64url,
+  unpadded) as `challenge`.
+- The gate serves `<return>/bind-return`; the page there reads `#code=` or `#error=access_denied`
+  from the fragment and posts `code` and `verifier` as a form to `POST /bind/redeem` within 60 s.
+  A refusal that is not the bind's own is unreadable by the page (no CORS header): it sees a
+  failed request and can only start again.
+- The ticket lives 60 s from the redemption and names `dns:<host>:<port>/<db>` or
+  `ip:<address>:<port>/<db>` (a default port written as 443); the client's `worldNameFor` gives
+  the same name for all 50 signed rows of the table.
+- Not run here: a real browser, Steam itself, and any page or gate code.
+
+Build note (acs-16): acs-16, beyond the design's table (for the section of the page's and the gate's
+half, and for docs/local-play.md section 3 when it is next edited): the design assumed one browser
+per bind. Two lens rounds found that whoever can plant a bind's cookie in another browser (a sibling
+host of the issuer, cleartext on that host) could be handed the other player's sign-in or code.
+Built rules, each tested: (1) a Steam decision is given only to a request that brings the same reply
+query, byte for byte; another query is decided on its own. (2) a second press of Continue or Cancel
+is told where the first went only when its cookie carries the account that answered. (3) a password
+post whose bind ended while its body was on the way asks the sign-in step nothing. (4) memory is
+dropped by timers (a bind's record a second after its expiry; a code's record and the remembered
+Location 61 s after the answer), so 'a minute at most' holds on a quiet service. Left as is, by
+decision of the builder: a holder of the cookie from before a sign-in can end that bind with a
+made-up Steam reply (denial of that one bind only); a system clock stepped back by over a second
+after a bind's expiry could read a replayed, cleared cookie as live again (gains only the player's
+own account). Client: worldNameFor agrees with the derived name on all 50 signed rows of
+account-service/src/bindName.vectors.json; no row was filed.
+
+Build note (acs-16): structure: account-service/src/bind.ts :: createBindRoutes — one closure
+holding the five route answers of a bind (the start, the bind's page and password post, Steam's
+reply, the consent, the redemption) with the cookie, record and timer helpers they share
+
+### acs-17 — a browser that opened a friends server by its address signs in and plays there
+
+type: feature · tier: hard · size: L
+touches: client/src/net/bindTicket.ts, client/src/net/bindTicket.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, client/src/main.targetKindGate.test.ts, client/src/main.menuWiring.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/e2e/browser-bind.spec.ts, desktop/shell-core/src/lib.rs, desktop/shell-core/tests/vectors.rs, desktop/shell-core/tests/properties.rs, desktop/shell-core/vectors/policy.json, desktop/shell-core-wasm/src/lib.rs, desktop/shell-core-wasm/src/lib_tests.rs, desktop/electron/build.mjs, desktop/electron/src/core.ts, desktop/electron/src/core.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/electron/src/openToFriends.ts, desktop/electron/src/openToFriends.test.ts, docs/local-play.md, docs/hosting.md, docs/account-service.md, docs/refactors/account-checks.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [acs-16]
+- Residuals: the page's half and the gate's half of R-lpw-19-BUILD, under the rule `Open`. The row stays open for `acs-18` (a world with a door).
+- Why: a browser cannot join a friends server that enforces ownership (operator, monster-realm#833). The account service's routes exist (`acs-16`); no page starts a bind and no gate serves `/bind-return`.
+- Design SSOT: the game's `docs/local-play.md` §3, "A browser binds a friends server it reached by address", fork (f), steps 2, 7 and 8 and the rules for an honest page, as `docs/refactors/account-checks.md` §5.7 changes it (a ticket, no nonce, `check_account` in place of `bind_world_account`). Where that text and the routes as built differ, `acs-16`'s build notes above rule, the one on what this half must hold to first.
+- Contract, the page: a second `TicketSource` beside the two in `net/worldTicket.ts`, with the same two methods. `signIn` makes a verifier, keeps it in this tab's `sessionStorage`, and leaves by a top-level form post to `<issuer>/bind` of `return` (the page's own origin), `db` and `challenge`. `ticket` redeems a code the page came back with, once, and otherwise answers that a sign-in is needed. So the world's gate, its messages and `firstContact` stay as they are, and a start comes only from the player's press.
+- Contract, which source: a page in a browser on a `private` target uses this source and never the one that signs in by OIDC, because a page a gate serves must hold no login token. It does so only when its own origin is the world's address over `https:`; on any other page it gets no ticket source. A `local` target and the desktop shell keep the sources they have.
+- Contract, the gate: the listener beyond loopback answers `GET /bind-return` with the client page itself, never a redirect. Its pages are sent with a `Referrer-Policy` under which the browser sends `Origin` on a cross-origin post, and with a policy whose `connect-src` and `form-action` also name the account service. That address is the one the page was built with (`VITE_MR_WORLD_TICKET_ISSUER`), read and checked once by the build as the telemetry endpoint is; a build that names none serves the policy it serves today. The policy of a desktop shell's own page does not change.
+- `decision-defaulted:bind-private-source=bind-only` — a browser page on a `private` target loses the OIDC source. Tests in `main.worldAccount.test.ts` that assert it there change, and the PR names each. Reversible.
+- Known: Chrome applies `form-action` to every redirect of the post's navigation, and where Steam is the only step the service redirects `/bind` to `/bind/<id>` and on to Steam. Measure that chain in a real browser, with a stub for Steam's address; if the directive must name Steam's sign-in origin as well, name that origin alone and say so in the design record.
+- Known: the service's `local-dev` profile is `http://localhost:4455`, and it names an `https:` return by the address alone, without asking DNS. So the browser test can serve a real gate under a public-looking name that the browser maps to loopback, with a certificate the test tells the browser to trust. A world lists a `dns:` name only under `--domain`, and a dev module asks the `hosted-dev` service about an account, not a local one: how far the test takes the world's own check is measured, and what it does not reach is named in the PR.
+
+- **acs-17.1:** WHEN the player presses sign-in on a friends server's page in a browser, THE CLIENT SHALL post `return`, `db` and the verifier's challenge to the account service as a navigation; before that press it SHALL send the account service nothing and keep no verifier.
+
+- **acs-17.2:** WHEN the page loads at `/bind-return`, THE CLIENT SHALL take the fragment off the address bar before it makes any request, and SHALL redeem a code only when this tab started a bind and the code has a code's shape; a code is redeemed once, and the verifier is gone from storage afterwards, whatever the answer.
+
+- **acs-17.3:** WHEN a redemption answers a ticket, THE CLIENT SHALL hand it to the world's `check_account` on the connection's own identity and join when the world accepts; neither the code, the verifier nor the ticket SHALL reach a log.
+
+- **acs-17.4:** WHEN the player cancelled, the code is refused or expired, or the account service does not answer, THE CLIENT SHALL show the world's gate with a way to sign in again, and SHALL start no bind by itself.
+
+- **acs-17.5:** WHILE a page in a browser is on a `private` target, THE CLIENT SHALL hold no ID token, authorization code or refresh token, and SHALL send the account service nothing but the start and the redemption.
+
+- **acs-17.6:** WHEN the listener beyond loopback answers a page or `/bind-return`, THE GATE SHALL send the policies of the contract, naming exactly the account service the build names; the loopback listener and the desktop shells' pages SHALL answer as before.
+
+- **acs-17.7:** WHEN a real browser presses sign-in on a page the gate serves, signs in at the `local-dev` service and continues, THE SYSTEM SHALL bring it back to that page with a ticket that the service's `POST /world/check` answers for that account under the page's own address.
+- DoD: acs-17.1 to acs-17.7 green; `just ci` green; `docs/hosting.md` says how a package is built so that a browser can enter play and which servers that holds for; the design record, the DECISIONS entry and `docs/refactors/account-checks.md` no longer say that no page starts a bind.
+
+### acs-18 — a browser passes the door of a friends server that has a password or a list
+
+type: feature · tier: hard · size: M
+touches: client/src/net/worldDoor.ts, client/src/net/worldDoor.test.ts, client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/e2e/browser-bind.spec.ts, desktop/electron/src/worldDoor.ts, desktop/electron/src/worldDoor.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, docs/local-play.md, docs/hosting.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [acs-17]
+- Residuals: the rest of R-lpw-19-BUILD (the door under `Allowlist`) and R-lpw-14-lpw-14.10 (a browser joiner is asked for a `Password` world's password). Whoever merges this slice closes both, if their gates are met.
+- Why: the gate's door (`POST /v1/door`) already checks a password and relays a ticket, and already takes a request from the page it served. Only the desktop shell knocks on it, so under `Password` and `Allowlist` a friend in a browser loads the page and the world refuses them.
+- Contract: the page knocks at its own origin's door, with its connection's token when it has one and the door's answer read as strictly as the shell's `knock` reads it. Under `Password` it asks the player for the password, sends it to that door and nowhere else, and keeps it nowhere. Under `Allowlist` the ticket `acs-17`'s source gives is relayed through the door, once, in place of `check_account`. An identity the door makes is used by this tab alone. The door's counts, caps and order do not change.
+- The touches are re-read against `origin/master` once `acs-17` has merged, by whoever launches this slice.
+
+- **acs-18.1:** WHEN a page in a browser opens a world under `Password`, THE CLIENT SHALL ask for the password, and a right one SHALL let the same identity connect and reach the account check.
+
+- **acs-18.2:** WHEN the door answers that the password is wrong, that there were too many attempts, that it is busy or that the world is closed, THE CLIENT SHALL say which and offer another try, and SHALL not knock again by itself.
+
+- **acs-18.3:** WHEN a page in a browser opens a world under `Allowlist` and holds a ticket, THE CLIENT SHALL send it through the door once; a listed account SHALL enter and another SHALL be told it is not on the list.
+
+- **acs-18.4:** WHEN the door answers, THE CLIENT SHALL write no password, ticket or token to a log or to `localStorage`, and SHALL send the password to no address but the page's own origin.
+- DoD: acs-18.1 to acs-18.4 green; `just ci` green; `docs/hosting.md` no longer says that a friend in a browser is never asked for the password.
+
 ## Post-integration verification
 
 - Phase 1: `just ci` green with acs-1 to acs-7 merged; a developer runs `just account-dev`, makes an
