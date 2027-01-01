@@ -381,6 +381,48 @@ after: [lpw-1]
 - **lpw-2.8:** WHEN a token stored for a `local` target is rejected twice since the last success, THE CLIENT SHALL withhold it and connect anonymously, with the same `AUTH_REJECT_SUPPRESS_THRESHOLD` rule as the per-tab gate.
 - DoD: lpw-2.1 to lpw-2.8 green; `just ci` and the new e2e green.
 
+Build note (lpw-2): The withhold rule lpw-2.8 keeps (two verify failures since the last success,
+then an anonymous connect that overwrites the stored token) costs more once the token is
+device-kept: the SDK reports a non-2xx from the token-verify route with the same message as a
+rejection, so two such answers followed by a successful anonymous connect replace a single-player
+world's only credential for good, and the earlier character is out of reach. A listener in front of
+the host that answers that route with a 5xx while the host is still starting would trigger it on an
+ordinary launch. lpw-12's host gate should hold or refuse the connection (no HTTP answer on the
+verify route) until the host is ready, or the client should keep the displaced token.
+
+Build note (lpw-2): Pages of one browser profile share the device slot but not their state. Two
+pages of a local target that start together with an empty slot each connect anonymously and mint an
+identity; the last successful connect owns the slot, and the other page takes that identity on its
+next reconnect, leaving its first character behind. The same happens after a host reset with two
+pages open, because each page counts rejections on its own. Two pages that send moves for the one
+character also share its input sequence: the server refuses the lower sequence as stale (silently,
+by the movement rule) and each page reconciles against the other's queue. lpw-2.7 asks only that the
+identity is shared and that closing either page leaves the character; nothing coordinates the pages.
+
+Build note (lpw-2): docs/local-play.md section 3, 'What identifies a player between launches', still
+says nothing does and that the token is in per-tab session storage. With lpw-2 a local or private
+target keeps the token in the origin's localStorage, so a new page of the same browser profile
+resumes the player; what stays open is whether the desktop shell's profile survives a relaunch
+(lpw-11) and that a world's address stays fixed (lpw-12). The file was held by the concurrent lpw-7,
+so this build did not edit it; the next slice that edits that section should state the rule. The
+game's README paragraph on kind lists telemetry and sign-in but not the storage rule.
+
+Build note (lpw-2): Comments in client/src/net/claimCode.ts, client/src/net/oidc.ts, oidc.test.ts,
+claimCode.test.ts and credentialDecision.test.ts cite authToken.ts by line range (for example
+'Mirrors authToken.ts:104-120'); the ranges were already off and lpw-2 moved them further, and
+claimCode's storage helper no longer mirrors authToken's (which now takes the storage area).
+ClaimCodeHost extends TokenStorageHost, so its type now admits localStorage though the claim code
+reads only sessionStorage. Those files are outside lpw-2's touches.
+
+Build note (lpw-2): lpw-2.5 to lpw-2.7 read 'one persistent context' as one Playwright
+BrowserContext kept open across the page close (client/e2e/local-identity.spec.ts): it proves a
+fresh page of the same profile resumes the player, not that the token survives a browser restart,
+which is lpw-11's relaunch criterion. The slice also edited client/src/main.targetKindGate.test.ts
+(a sibling test of main.ts: the booted page hands connect the document's kind), ARCHITECTURE.md (its
+'Connection and store' sentence on token storage, widened as a stale claim) and one
+docs/DECISIONS.md entry; none is in touches. R-lpg-0-SESSIONTOKEN's client half is built here; the
+row stays open for lpw-11 and lpw-12.
+
 ### lpw-3 — the module publishes its protocol numbers, and every publish path re-seeds as the owner
 
 type: feature · tier: hard
