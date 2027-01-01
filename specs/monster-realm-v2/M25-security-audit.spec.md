@@ -1,5 +1,5 @@
 # Spec: M25 — Security audit & launch sign-off
-**Status:** respecced 2026-09-28 against monster-realm @ `4f36de2` (post-de-bloat) · S0 done, S1–S5 open ·
+**Status:** respecced 2026-09-28 against monster-realm @ `4f36de2` (post-de-bloat) · S0 and S1 done, S2–S5 open ·
 **Owner:** Drew (sign-off) · **Stack:** spacetimedb-game · **Project:** monster-realm · **Depends on:**
 M21, M22 (closed) · **Supersedes:** the 2026-08 ceremony spec (git history)
 
@@ -47,47 +47,30 @@ player's* rows in that table into a new oracle. Closing a channel-1 leak can ope
 
 ## Acceptance criteria (EARS)
 Grouped by slice. Each slice carries its own `touches:`. Spine: **S1 ‖ S2** (disjoint: trading vs
-pvp/schema/client) → **S3** (after S2: both touch `schema.rs`) → **S4** (audit) → **S5** (sign-off,
+pvp/schema/client; S1 is done) → **S3** (after S2, whose outcome it records) → **S4** (audit) → **S5** (sign-off,
 terminal). A finding fixed during S4 becomes its own small slice with its own ordinary test.
 
 ### S0 — Threat-model consolidation · **DONE** (pre-revision, 2026-09-21)
 Evidence: `security-threat-model.md` header "Revised 2026-09-21 (M25 S0)" (two-channel STRIDE row, chat
 struck, residuals and accepted risks added). The operator accepted the launch-gate amendment via issue #496. The threat model's §2–§4 still cite the deleted gate machinery; S3 fixes that.
 
-### S1 — Close the trade-proposal oracles
-**Acceptance criteria (EARS)** — native-host tests in `server-module/src/trading_tests.rs`. Each one runs
-the reducer twice over probe states that differ *only* in the named private state:
-- **SEC-1** WHEN `propose_trade` is called twice, with probe states that differ only in the counterparty's
-  `player_wallet` balance, THE SYSTEM SHALL give the caller an identical outcome both times (Ok vs Err,
-  the Err payload, and the resulting public `trade_offer` rows).
-- **SEC-2** WHEN the probe states differ only in the counterparty's `inventory` counts, THE SYSTEM SHALL give
-  the caller an identical outcome, as in SEC-1.
-- **SEC-3** WHEN the probe states differ only in whether a listed monster id exists, or in who owns it
-  (initiator leg and counterparty leg alike), THE SYSTEM SHALL give the caller an identical outcome, except
-  where it is the caller's *own* monster.
-- **SEC-4** WHEN the counterparty accepts or confirms an offer whose counterparty leg exceeds their holdings,
-  THE SYSTEM SHALL reject that call and SHALL move no assets. The counterparty may be told the specific
-  shortfall, because it is their own data.
-- **SEC-5** IF an offer the counterparty has not accepted lists more currency or items than the counterparty
-  holds, THEN THE SYSTEM SHALL NOT reject any *other* reducer call of the counterparty's because of that
-  offer. This is the MAX-currency lock DoS that the propose-time check exists to prevent.
-- **SEC-6** WHEN the initiator lists assets beyond their own holdings, THE SYSTEM SHALL still reject at
-  propose time. Unchanged, and it is the caller's own data.
-**touches:** `server-module/src/trading.rs`, `server-module/src/trading_tests.rs`,
-`game-core/src/trading/**` (if the rule moves), `client/src/ui/tradeProposeModel.ts` + its test (only if
-the UI's error copy changes), `client/e2e/trade-zz-negative.spec.ts`.
-
-**Notes (investigation guidance, not prescription):**
-- Verify first: `escrowed_item_qty_uses_counterparty_items_when_owner_is_counterparty` suggests that escrow
-  already counts an *unaccepted* counterparty leg. If so, deleting the propose-time check alone re-opens
-  the SEC-5 DoS.
-- Rejecting every non-empty counterparty monster or item leg is one outcome-independent option: the UI
-  never sends one. It is not the only option.
-- Keep the specific reason in `guards::log_reject` so the server log stays diagnosable. Only the
-  caller-facing outcome must stop varying.
-- `trade-zz-negative.spec.ts` cases 1b and 3b currently encode the oracle as *intended* behaviour. The
-  tester rewrites them from this spec: they move to the respond/confirm step. That is a protected-category
-  change, adjudicated by the human ratification of this spec, because the old behaviour is the leak.
+### S1 — Close the trade-proposal oracles · **DONE** (nothing left to build, 2027-01-01)
+The reducers and the table this slice was written for are gone: M-trade-sessions `ts-4` (monster-realm#733)
+retired `propose_trade`, `respond_trade` and `confirm_trade`, and lpw-51 (monster-realm#1188) removed them with
+`trade_offer` and the offer half of every escrow guard. Players trade through `trade_session`, a private
+table each participant reads through `my_trade_session`. The criteria, as the session path meets them
+(tests in `server-module/src/trading_session_tests.rs` unless named):
+- **SEC-1, SEC-2** (the partner's wallet and inventory change no outcome):
+  `ts2_no_oracle_outcome_independent_of_partner_private_state`, and through the browser
+  `client/e2e/trade-zz-negative.spec.ts` cases 1b and 3b.
+- **SEC-3** (a monster that is missing, the partner's or a stranger's answers alike):
+  `ts2_foreign_and_missing_monster_same_error`.
+- **SEC-4** (a confirm past the caller's own holdings is refused and moves nothing):
+  `ts2_confirm_refuses_the_callers_own_side_reasons`.
+- **SEC-5** (an offer its owner has not confirmed locks nothing): the `ts2_lock_at_confirm_*` tests in
+  `guards_tests.rs`. Each side writes only its own offer, so no player can list another's assets.
+- **SEC-6** (an offer past the caller's own holdings is refused when it is made):
+  `ts2_edit_refuses_each_ineligible_offer`, and e2e cases 1a and 3a.
 
 ### S2 — `battle_challenge` payload split (the 2026-08 spec's residual 2, still valid)
 Closes `R-wr261211-b-NOTE8D14E1` (MED, security-privacy; still real at `661140fc`).
@@ -112,30 +95,28 @@ reads *every* pending row. So split the payload, not the row.
 **Notes:** removing a column is not additive (DECISIONS "Schema changes are additive"), so leaving the
 public column empty plus holding the party privately is one shape to evaluate. A new table needs its
 `DATA_LIFECYCLE_MANIFEST` row, and the existing manifest tests fail until it has one.
-**Severity is arguably low**: the ids are opaque, but they cross-join with `trade_offer` cards. The
-operator may demote S2 to an accepted risk at Checkpoint 2.
+**Severity is arguably low**: the ids are opaque, and no public table lists another player's offered monsters
+since `trade_offer` went (lpw-51). The operator may demote S2 to an accepted risk at Checkpoint 2.
 
 ### S3 — Current-state security docs
 Docs only. There are no criteria to test, and no test pins any of this prose.
 - `docs/DECISIONS.md` **"Table privacy"**: supersede in place so it states the two-channel rule and the
   coupling obligation. A change that makes a table private re-checks, in the same change, every reducer
   outcome that tests another player's rows in it. The entry names the deliberately public exposures:
-  `trade_offer` offered amounts and cards, `battle_challenge` identities/status, `player_quest`, `profile`,
-  `character`/`player`. Enforcement is described in prose as the S1/S2 tests.
+  `battle_challenge` identities/status, `profile`, `character`/`player`. Enforcement is described in prose as the S1/S2 tests.
 - `SECURITY.md` (absent today): coordinated-disclosure prose, plus the decided rollback default. On a
   confirmed exploit: disable the affected reducer path, snapshot before mutating, reverse only the
   identified transactions, and publish what was reversed.
 - `docs/runbooks/spacetimedb-upgrade.md`: add a Procedure step. On each bump, re-check whether RLS is
   enforced. If it is, re-open the "Table privacy" decision. Otherwise update the Standing-facts version.
   No nightly tripwire eval does this.
-- The stale `trade_offer` doc comment in `schema.rs` still calls `inventory` "world-readable". Correct it.
 - Harness side: `specs/monster-realm-v2/security-threat-model.md` §2–§4 still cite the deleted machinery
   (reducer-security-auditor eval, per-table privacy evals, Semgrep/SBOM, oracle-coupling gate,
   `findings.json`, `security-signoff`, the tripwire). Rewrite them to point at this spec's evidence, update
   the composition risk now that `inventory` is private, and name the S1 oracles.
 
 **touches:** `docs/DECISIONS.md`, `SECURITY.md` (new), `docs/runbooks/spacetimedb-upgrade.md`,
-`server-module/src/schema.rs` (comment only), and harness `specs/monster-realm-v2/security-threat-model.md`.
+and harness `specs/monster-realm-v2/security-threat-model.md`.
 
 ### S4 — The audit pass
 A human-led pass, run with the `reducer-security-auditor` and `red-team` agents and the `security-review`
@@ -178,13 +159,11 @@ Each item is ticked **met**, or given a finding with a disposition. Then the ope
   (monster_pub / battle / evolution notices), and `acct_my_export_bundle_view_returns_only_the_callers_chunks`.
   Through the browser: `client/e2e/monster-privacy.spec.ts` (INVENTORY, 13r-e-1) and
   `client/e2e/my-battle-privacy.spec.ts`.
-- [ ] Channel 2: S1 has merged (SEC-1–6 green). Every S4 oracle finding is dispositioned.
+- [ ] Channel 2: the tests named under S1 are green. Every S4 oracle finding is dispositioned.
 - [ ] UGC: `validate_name_rejects_bad`, `validate_name_rejects_spoofing_characters` and
   `validate_name_nfc_normalizes` pass. Names reach the DOM only as text.
 - [ ] Accepted exposures are consciously accepted, each with an owner:
-  - `trade_offer` is visible to all players before consent: the offered amounts and cards. This is the
-    2026-08 spec's residual 1(b). A fix would need a private staging row, which is a redesign.
-  - Public-table composition (`character` + `player` + `profile` + `player_quest` + `trade_offer`).
+  - Public-table composition (`character` + `player` + `profile`).
   - The S2 outcome, if S2 was demoted.
 
 **C. Data lifecycle**
@@ -231,7 +210,7 @@ Each item is ticked **met**, or given a finding with a disposition. Then the ope
 **E. Rate limits / DoS**
 - [ ] The per-action limits hold: `MOVE_QUEUE_CAP`, `HEAL_COOLDOWN_MS`, `ESSENCE_TRAIN_COOLDOWN_MS`,
   `EXPORT_REQUEST_COOLDOWN_MS`, the export live-row caps, `check_trade_side_size`
-  (`e4_trade_side_size_caps_reject_oversized_and_admit_empty`), `CHALLENGE_TTL_MS`, `TRADE_OFFER_TTL_MS`
+  (`e4_trade_side_size_caps_reject_oversized_and_admit_empty`), `CHALLENGE_TTL_MS`, the trade session TTL
   and `CLAIM_TTL_MS`.
 - [ ] The module has no general per-identity limiter on reducer calls. The operator confirms that
   deployment-level limiting is in place, or records it as an accepted risk with an owner.
@@ -269,11 +248,12 @@ their subject was deleted:
   (it existed only because of `err_literal` pins).
 
 **Kept:** the launch-gate intent (a human-signed launch gate, with open criticals blocking), the two-channel
-frame, the severity rule, the coupling rule, both residual splits (trade_offer: the oracle half becomes S1,
-and the visibility half is accepted in S5 §B; battle_challenge: S2), the CVSS-lite idea (reduced to S4's
+frame, the severity rule, the coupling rule, both residual splits (trade_offer: the oracle half became S1,
+and the visibility half went with the table, lpw-51; battle_challenge: S2), the CVSS-lite idea (reduced to S4's
 three-tier default), `SECURITY.md`, and the rollback default. **Relied on as-is, never extended:**
 `client-surface-privacy`, `bindings-drift`, `battle-schema-snapshot`, `spacetime-type-snapshot`, `account-e2e`.
 
 ## Delivered / Parked
-- **S0** delivered 2026-09-21 (evidence under S0). S1–S5 closure, the S4 findings table and the signed S5
+- **S0** delivered 2026-09-21 (evidence under S0). **S1** delivered by `ts-4` and lpw-51, 2027-01-01
+  (evidence under S1). S2–S5 closure, the S4 findings table and the signed S5
   decision are recorded here at close.

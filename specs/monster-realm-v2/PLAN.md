@@ -57,7 +57,7 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    lpw-33 come from the operator's review of the recorded decisions (2026-11-22): the
    wire-contract check (lpw-25), the idle-tick design (lpw-26), tactical content's home (lpw-27),
    the PvP roster reveal (lpw-29), the mutation gates (lpw-30), the schema consolidation (lpw-32)
-   and the second one before early access (lpw-33, built 2027-01-01, and lpw-51). **lpw-34 upgrades SpacetimeDB from 2.11.0 to 2.16.1 and turns the crate's `unstable` feature on**
+   and the second one before early access (lpw-33 and lpw-51, built 2027-01-01). **lpw-34 upgrades SpacetimeDB from 2.11.0 to 2.16.1 and turns the crate's `unstable` feature on**
    (operator, 2026-11-22), alone, and resumes next from the operator's dependency commit on
    `slice/lpw-34` (Node 24.22.3, SDK 2.16.1 installed ahead of the npm cooldown with the operator's
    approval, 2026-11-23); lpw-23 to lpw-27, lpw-32 and lpw-35 to lpw-37 wait on it; lpw-35 then designs account checks made
@@ -80,14 +80,12 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    now against App ID 480 in the dev profiles (operator, 2026-11-23: the Steamworks account exists,
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
    Only acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
-   own app id and publisher key. **Early access is gated on it** (every world's players bind through its attestation).
+   own app id and publisher key. **Early access is gated on it** (every world checks its players' accounts with it).
 3. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
-   operator's ratification at the harness-revision Checkpoint 2, which lifts this block. S1 as
-   written has nothing left to change: `propose_trade`, `respond_trade` and `confirm_trade` return
-   one fixed error and read nothing, and `trade-zz-negative.spec.ts` cases 1b and 3b are session
-   no-oracle cases (M-trade-sessions `ts-4`); the M25 spec's S1 text is rewritten when M25 is
-   re-elaborated.
+   operator's ratification at the harness-revision Checkpoint 2, which lifts this block. S1 is
+   done: the legacy trade offer and its reducers are gone (`ts-4`, lpw-51), and the spec names the
+   session tests that meet its criteria.
    **Opening the official server is gated on its completion.**
 4. **M-battle-tactics depth** (unspecced) — `blocked:playtest-4-read`: the operator-deferred tactical
    features, specced after the Playtest-4 read. Obstacles/cover blocking movement and ranged/AoE
@@ -155,8 +153,8 @@ ONE gate after every coverage milestone closes. No interim playtest.
   M-account-service (every player must own the game on Steam, operator 2026-11-16) and on
   M-steam-features (operator, 2026-11-23); M-gamepad, also required before early access
   (operator, 2026-10-01 and 2026-11-13), is built.
-  The second schema consolidation is part of that gate: `lpw-33` (the attestation binding, built) and `lpw-51` (the legacy trade
-  offer). Every schema-changing slice of M-local-play and M-account-service had merged when it was elaborated, 2027-01-01
+  The second schema consolidation is part of that gate: `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade
+  offer), both built. Every schema-changing slice of M-local-play and M-account-service had merged when it was elaborated, 2027-01-01
   (M-gamepad had no schema change). `acs-15` follows `lpw-33`.
   **Opening the official server** is gated on M25 completion (human sign-off checklist,
   operator-approved) and on M-scale-readiness's 1,000-client run of record meeting the
