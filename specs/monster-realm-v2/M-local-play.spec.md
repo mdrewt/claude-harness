@@ -1651,6 +1651,20 @@ monster-realm#1094). That export and the DOC_B fixture's `ws:` to `wss:` in
 `client/src/main.claimCode.test.ts` were made under `decision-defaulted:lpw-18-touches=grant-both`;
 monster-realm#1093 was never answered.
 
+Build note (lpw-18): The client's ws: rule (client/src/net/connectionConfig.ts isLoopbackHost) is a
+second copy of worldTicket.ts's isLoopback: mr-touches refused the widen to export the one in
+worldTicket.ts (monster-realm#1093). A test in connectionConfig.test.ts holds the two to one answer
+over a host table and any IPv4 address. Export one and delete the copy once worldTicket.ts can be
+edited.
+
+Build note (lpw-18): Note n4 is done in this slice (monster-realm#1094 at 378a52ce) and its row
+R-lpw-18-NOTE09ADEE is closed as fixed: client/src/net/worldTicket.ts exports isLoopback,
+client/src/net/connectionConfig.ts imports it, and the isLoopbackHost copy is gone. The two
+one-token edits outside the launch touches (that export, and the DOC_B fixture's ws: to wss: in
+client/src/main.claimCode.test.ts) were made under decision-defaulted:lpw-18-touches=grant-both
+while monster-realm#1093 was unanswered. When folding, drop n4's last sentence: nothing is left to
+do for it.
+
 ### lpw-14 — open a world to friends, and close it again
 
 type: feature · tier: hard
