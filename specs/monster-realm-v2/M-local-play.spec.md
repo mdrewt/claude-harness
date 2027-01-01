@@ -576,6 +576,20 @@ after: []
 - **lpw-5.2:** WHEN the audit runs over the compiled content, THE SYSTEM SHALL find every item id obtainable by a lone player, or listed as a named exception.
 - DoD: lpw-5.1 and lpw-5.2 green; `just ci` green.
 
+Build note (lpw-5): The audit reads four inputs beyond the spec's loader list, each needed to model
+what the server grants: load_dialogue_trees (quests start and dialogue grants items only through a
+tree), load_zone_maps + zone_0 (encounter tables and NPCs count only in zones reachable by warp from
+the spawn zone), and MAX_ITEM_STACK (the server refuses a whole grant above the stack cap). The
+starter species is a server-module constant, not content, so it is not a seed; a species reachable
+only as the starter needs an encounter entry or an exception.
+
+Build note (lpw-5): Known over-approximations of solo_complete (it can still read GREEN for): an
+evolution essence gate whose affinity no wild species or obtainable item supplies; a zone with an
+encounter table but no tall grass; contradictory conditions (HasFlag(f)+NotFlag(f), QuestActive
+after done); a shop whose NPC's greeting can never open. Quest Collect/Defeat steps count as never
+completable because the server emits only TriggerEvent::Talked; the audit reds (fails safe) once
+content adds such a step, and must be revisited if the server starts emitting Collected/Defeated.
+
 ### lpw-6 — the Challenges tab says why it is empty
 
 type: feature · tier: routine
