@@ -49,7 +49,8 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    two phases): **every player must own the game on Steam, for now** (operator, 2026-11-16),
    browser players included, in every way to play. Our own small OIDC issuer (`oidc-provider`).
    **Phase 1 (acs-1 to acs-7), now:** the dev and test service (email-and-password sign-in, a
-   per-account entitlement flag, the per-world attestation route) on `localhost:4455` and at
+   per-account entitlement flag, the per-world attestation route, which acs-14's ticket has since
+   replaced) on `localhost:4455` and at
    `auth.monster-realm.spookyowltech.com` (acs-5 `blocked:operator-dev-host`), the module's trusted
    issuers per build and its ownership rule in `join_game`, and the client's sign-in screen.
    **Phase 2 (acs-8 to acs-12):** Steam ticket and Steam OpenID sign-in, the `CheckAppOwnership`
@@ -130,7 +131,9 @@ ONE gate after every coverage milestone closes. No interim playtest.
   2026-11-16) and on M-steam-features (operator, 2026-11-23), both open. What else it is gated on is
   built (§Built): M-local-play, M-gamepad (operator, 2026-10-01 and 2026-11-13), and the second
   schema consolidation, `lpw-33` (the attestation binding) and `lpw-51` (the legacy trade offer).
-  `acs-15`, which follows `lpw-33`, removes the account service's half of the attestation.
+  `acs-15`, which follows `lpw-33`, removes the account service's half of the attestation. One ruling
+  is revisited first: counting a trailing added column as a protocol break (monster-realm#873; the
+  game's DECISIONS.md, "The module publishes its protocol numbers…").
   **Opening the official server** is gated on M25 completion (human sign-off checklist,
   operator-approved) and on M-scale-readiness's 1,000-client run of record meeting the
   official-server budgets (the milestone is built; the run is residual
@@ -146,8 +149,7 @@ ONE gate after every coverage milestone closes. No interim playtest.
   after all coverage milestones close (operator ruling 2026-10-24, #583 D5 — no interim gate).
 - **No row filter (RLS) is used.** Privacy is enforced by the private-table + owner-scoped-view
   pattern (DECISIONS.md "Table privacy"). SpacetimeDB 2.16.1 does enforce a one-table filter (the game's
-  `docs/spacetimedb-2.16.md`); `security-threat-model.md`, `validation-checklist.md` and the M25 spec
-  still say it does not. The check of the built module refuses one.
+  `docs/spacetimedb-2.16.md`); some specs here still say it does not. The check of the built module refuses one.
 - Frozen surfaces: `client/src/module_bindings/` is generated-only (game repo AGENTS.md) and
   schema changes are additive-only (DECISIONS.md "Schema changes are additive"); any schema
   change needs bindings regen + a publish-over-data proof (docs/debloat/REPORT.md §maintainer).
@@ -206,7 +208,8 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   world's own certificate, which the invite names and the joining app pins, and a password the gate
   checks. The Tauri app joins a world by address and stays as the compared alternative
   (monster-realm#1085). The server package does the same hosting with no window, and certifies a
-  domain or a public IPv4 address by ACME. A world checks each player's account itself, by a one-use
+  domain or a public IPv4 address by ACME (run against Pebble, a test authority, only; for an
+  address, with its validation switched off). A world checks each player's account itself, by a one-use
   ticket at first contact and a handle after it, keeps one character per account and, on a build
   that enforces ownership, refuses a caller who is not entitled in every gameplay reducer. Under it:
   protocol numbers with a contract test that fails a change an older client cannot read, a solo
@@ -278,7 +281,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   alone and the world draws no player name; Sign In shows only where `connect` receives an issuer
   (a server we operate, on a build that has one), labelled with its provider; the game's `docs/DECISIONS.md` "A player's tag is a minted sequence value: private at
   rest, mirrored on the public player row while online" and "A target's kind gates telemetry and
-  account sign-in: only servers we operate get either").
+  account sign-in: servers we operate get both, and a single-player world's telemetry is its player's choice").
 - Playtest-3 fixes: **M-pt3-quickfix** (`qf-*`; the playtest-3 bug-fix and
   low-hanging-fruit wave).
 - Corrective: **M-test-truth** (`ttd-1`; one whole-tree i18n scan replaces the per-file
