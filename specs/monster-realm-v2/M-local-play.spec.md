@@ -2728,6 +2728,41 @@ after: [lpw-15, lpw-34]
 - **lpw-25.4:** WHEN a table an entry above `MIN_CLIENT_PROTOCOL` first recorded gains a column, THE SYSTEM SHALL fail as lpw-25.2 does (a client at that entry's number subscribes it). The operator kept this rule although SDK 2.16.1 skips a trailing top-level column (monster-realm#873): nothing is deployed, so it costs nothing now; revisit before early access.
 - DoD: lpw-25.1 to lpw-25.4 green, each watched failing once on bindings regenerated from an uncommitted scratch schema edit; `just ci` green; "The module publishes its protocol numbers…" in the game's `docs/DECISIONS.md` rewritten to name the check.
 
+Build note (lpw-25): lpw-25 as built, where the section is silent. (1) The logic lives in
+client/src/net/wireContract.ts (widened: the tester-owned test file cannot hold the implementation);
+the test file is the shell (bindings import, wasm numbers, JSON read/write, update mode). (2) Member
+names: tables, views, columns and reducers by wire name; fields, variants and arguments by the
+bindings' own keys (BSATN sends them by position and the bindings hold no other name). A renamed
+member counts as a change. (3) Client to server, an ADDED argument or product field breaks
+(positional BSATN), and only a variant appended at the end of a sum keeps an entry; an inserted
+variant is a reorder. (4) Fail loud: bindings that declare a procedure, an event table or an outbox
+table are refused (the contract has no rule for them; the slice that adds one extends it). (5)
+Beyond the EARS: every number in [MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION) must hold an entry (so
+PROTOCOL_VERSION rises by one), an entry above PROTOCOL_VERSION fails, the file parses strictly, and
+an update-mode run that writes the file fails (only a run that writes nothing passes). (6)
+Bootstrap: MIN_CLIENT_PROTOCOL 1 -> 4 and entry 4 recorded; protocol 4 had already removed the admit
+reducer and set_world_access's password argument (#863), so a protocol 1-3 client could not talk to
+it anyway. (7) The appended-column rule stays breaking as lpw-25.4 says although SDK 2.16.1 skips
+trailing top-level columns: the tolerance does not cover a field appended inside a named type, and
+telling the two apart would model the SDK decoder; recorded in docs/DECISIONS.md as a default the
+operator may overrule.
+
+Build note (lpw-25): Residual of the lpw-25 contract: a hand edit of a recorded entry (rewriting a
+merged entry to match new bindings, hollowing or deleting part of an older one) passes the check;
+only diff review catches it, as the spec's own 'deletes its own new entry by hand, so the deletion
+shows in its diff' assumes. A merge-time comparison of the entries at the merge base against the
+branch's (every base entry at or above MIN_CLIENT_PROTOCOL byte-identical) would close it; it needs
+the base commit, which a vitest run in a shallow CI checkout does not have, so it belongs to the
+supervisor's merge audit or a CI step.
+
+Build note (lpw-25): Outside lpw-25's touches, found by its lenses: while PROTOCOL_VERSION ==
+MIN_CLIENT_PROTOCOL (both 4 after the bootstrap) a swap of the two numbers is invisible, so the
+'kills: the numbers swapped' claims at server-module/src/module_info_tests.rs:40 and
+server-module/src/content_tests.rs:2409 and scripts/smoke-republish.sh:182's restore check hold only
+once the numbers differ (they regain teeth at the next PROTOCOL_VERSION rise). The wasm-boundary
+skill (.claude/skills/wasm-boundary/SKILL.md, 'The exports are ...' list) names neither
+protocol_version nor min_client_protocol; skills are not grantable to a build run.
+
 ### lpw-26 — a zone's movement tick runs only while there is work for it (design)
 
 type: design · tier: hard
