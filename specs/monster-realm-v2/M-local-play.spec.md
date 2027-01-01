@@ -2847,6 +2847,159 @@ after: [lpw-25]
 - **lpw-27.2:** WHEN the alternative kept is the sidecars, THE SYSTEM SHALL record in the game's `docs/DECISIONS.md` a reason that names no test, tool or file list.
 - DoD: the record, a judge's scores, the `docs/DECISIONS.md` entry rewritten to the outcome, and the building slices named in this spec by a note.
 
+Build note (lpw-27): lpw-27 chose the fold with the zone's two fields on the encounter table and the
+encounter table, its columns and the grass trigger left as they are (the record's A with Z3; a judge
+scored A 81.5, B 66.5, C 70 and Z0 37, Z1 77, Z2 79, Z3 86). The design is the game's
+docs/refactors/tactics-content.md sections 4 and 5. It names eight slices, tc-1 to tc-8, each type:
+refactor, each with its own note here. Order: tc-1 and tc-2 after nothing; tc-3 after tc-2; tc-4
+after tc-1 and tc-3; tc-5 after tc-4; tc-6 after tc-5; tc-7 after tc-6; tc-8 after tc-7. Lines 5 to
+8 each raise CONTENT_VERSION by one. The file lists in the notes are measured at game commit
+26e1e085 and are measured again when each section is written; tc-1 edits two Cargo manifests and
+tc-8 edits .cargo/mutants.toml, which a running slice cannot widen into, so their touches name them
+from the start. tc-1 shares test files with lines 3 to 8 of docs/refactors/combat-carried-rules.md
+and is not built at the same time as one of them.
+
+Build note (lpw-27): lpw-27 names a new slice tc-1 (type: refactor, after nothing;
+docs/refactors/tactics-content.md section 5 line 1): add game-core/src/fixtures.rs with
+fixtures::skill(id, affinity, power, accuracy) -> SkillDef, compiled for game-core's own tests and
+under a new game-core cargo feature fixtures that server-module enables on a dev-dependency only;
+every test literal of SkillDef (48 in 12 files) becomes a call of it, with struct-update syntax for
+any other field. Criterion: the suites pass with every assertion as it is, and the release module
+and client-wasm are built without the feature (cargo tree -e normal,build -e features). Touches:
+game-core/src/fixtures.rs, game-core/src/lib.rs, game-core/Cargo.toml, server-module/Cargo.toml,
+game-core/src/content.rs, game-core/src/combat/ability_tests.rs, ai.rs, battle_0hp_tests.rs,
+battle_core_tests.rs, damage.rs, resolve.rs, status_tests.rs, weather_tests.rs,
+game-core/src/monster/battle_redteam_tests.rs, game-core/src/tactics/content_tests.rs,
+resolve_tests.rs.
+
+Build note (lpw-27): lpw-27 names a new slice tc-2 (type: refactor, tier hard, after nothing;
+docs/refactors/tactics-content.md section 5 line 2): game_core::evolve, build_monster and
+roll_starter take a species id and a &StatBlock where they take a &Species (they read nothing else);
+rebuild_recruited keeps &Species and passes the two values on; the server passes the species_row
+row's id and base stats, so marshal::species_from_row and the Species literal in
+movement::join_with_kit go and no reducer changes which data it reads. Criterion: every existing
+assertion passes unchanged; no production code builds a game_core::Species from a table row. 54 call
+sites in 14 files. Touches: game-core/src/evolution/transform.rs, eligibility_tests.rs,
+game-core/src/monster/rolls.rs, rolls_tests.rs, game-core/src/tactics/recruit.rs,
+game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/evolution.rs,
+evolution_tests.rs, movement.rs, marshal.rs, marshal_tests.rs, tactics.rs, tactics_tests.rs,
+tactics_settle_tests.rs.
+
+Build note (lpw-27): lpw-27 names a new slice tc-3 (type: refactor, tier hard, after tc-2;
+docs/refactors/tactics-content.md section 5 line 3): game_core::resolve_encounter takes an encounter
+rate and a slice of entries, and roll_encounter the slice of entries, where they take a
+&EncounterTable; marshal::table_from_encounter_row is replaced by entries_from_encounter_row (still
+fallible through Level::new, so the tick keeps its encounter_table_error path); the grass trigger
+passes the encounter row's rate and entries, and start_wild_tactical passes 1000 and the registry
+table's entries, so its EncounterTable literal goes. The encounter table, its columns and what the
+trigger reads do not change, and every test keeps the row it seeds. 34 call sites in 7 files.
+Touches: game-core/src/taming/rules.rs, rules_tests.rs, game-core/src/grass_encounter_tests.rs,
+game-core/benches/hot_paths.rs, game-core/tests/pt_d3_tuning.rs, server-module/src/marshal.rs,
+marshal_tests.rs, movement.rs, tactics.rs.
+
+Build note (lpw-27): lpw-27 names a new slice tc-4 (type: refactor, after tc-1 and tc-3;
+docs/refactors/tactics-content.md section 5 line 4): fixtures::species(id, affinity, base_stats),
+fixtures::item(id) and fixtures::encounter_table(zone_id, encounter_rate, entries) join
+game-core/src/fixtures.rs, and the test literals of Species, ItemDef and EncounterTable that tc-2
+and tc-3 left become calls of them (14, 10 and 11 before those slices, in 11, 4 and 5 files).
+ZoneDef gains no field and gets no fixture. Criterion: the suites pass with every assertion as it
+is. Touches: game-core/src/fixtures.rs and the test files that hold those literals, among them
+game-core/src/content.rs, combat/ability_tests.rs, evolution/eligibility_tests.rs,
+evolution/transform.rs, monster/battle_redteam_tests.rs, monster/rolls.rs, monster/rolls_tests.rs,
+tactics/content_tests.rs, tactics/recruit_tests.rs, taming/rules.rs, taming/rules_tests.rs,
+grass_encounter_tests.rs, server-module/src/marshal_tests.rs and raising_tests.rs.
+
+Build note (lpw-27): lpw-27 names a new slice tc-5 (type: refactor, tier hard, after tc-4;
+docs/refactors/tactics-content.md section 5 line 5): SkillDef gains tactics: TacticsSkillDef (the
+type loses skill_id and keeps deny_unknown_fields; RON must spell the block); the 15 entries of
+game-core/content/tactics_skills/ move into skills/ and the directory leaves build.rs; build_kits
+loses its tactics_skills argument and TacticsRegistries its field; load_tactics_skills,
+DuplicateSkillEntry, UnknownSkill, MissingSkillEntry and content_cache::cached_tactics_skills go;
+dmg_ref and skill_def_of fill tactics from the SkillTactics they hold. It starts with a tester's
+characterization test that holds the 20 shipped kits as literals, looked up by species id, and stays
+green through the move. CONTENT_VERSION rises by one and evals/baselines/content-hash.json is
+regenerated. No table, binding or wasm export changes. Touches beside game-core/src/content.rs,
+fixtures.rs, tactics/content.rs, content_tests.rs, resolve.rs, tactics/mod.rs, lib.rs and build.rs:
+game-core/content/skills/ and tactics_skills/, game-core/src/load_test_zones_tests.rs (a
+TacticsRegistries literal that compiles only with the load_test_zones feature),
+game-core/benches/hot_paths.rs, game-core/tests/tactics_pacing.rs, client-wasm/src/lib.rs and
+tactics_tests.rs, server-module/src/lib.rs, content.rs, content_cache.rs, content_cache_tests.rs,
+tactics.rs, tactics_tests.rs, tactics_settle_tests.rs, the test files whose RON texts spell a skill,
+client/src/tactics/wasm.test.ts and queueStrip.test.ts (comments that cite the registry by line),
+ARCHITECTURE.md and docs/DECISIONS.md.
+
+Build note (lpw-27): lpw-27 names a new slice tc-6 (type: refactor, tier hard, after tc-5;
+docs/refactors/tactics-content.md section 5 line 6): Species gains tactics: TacticsSpeciesDef (the
+type loses species_id; movement, role, stance, kit, signature and footprint all move, and
+DormantLever stays); the 20 entries of tactics_species/ move into the eight files of species/;
+build_kits takes two slices and returns kits in the order of species/ (every reader looks a kit up
+by species id); load_tactics_species, DuplicateSpeciesEntry, UnknownSpecies, MissingSpeciesEntry and
+cached_tactics_species go, and client-wasm stops loading the registry. The characterization test of
+tc-5 stays green. CONTENT_VERSION rises by one. No table, binding or wasm export changes. Touches:
+as tc-5 with species/ and tactics_species/ in place of the skill directories, plus
+client/src/tactics/provisionalBoard.test.ts (comments).
+
+Build note (lpw-27): lpw-27 names a new slice tc-7 (type: refactor, after tc-6;
+docs/refactors/tactics-content.md section 5 line 7): ItemDef gains battle_use:
+Option<TacticsItemDef> with a serde default of None (the type loses item_id; RON spells a present
+one Some((range: 1, target_filter: Ally))); the one entry of tactics_items/ moves into items/;
+validate_tactics_items keeps the rule that an item has a battle_use exactly when it has a
+cure_status (NotBattleUsable, MissingItemEntry); load_tactics_items, DuplicateItemEntry and
+cached_tactics_items go and TacticsRegistries loses a field. It starts with a tester's
+characterization test that holds the shipped item entry as literals. CONTENT_VERSION rises by one.
+item_row gets no column. Touches: game-core/src/content.rs, fixtures.rs, tactics/content.rs,
+content_tests.rs, tactics/mod.rs, lib.rs, build.rs, load_test_zones_tests.rs,
+game-core/content/items/ and tactics_items/, game-core/tests/pt_d3_tuning.rs,
+docs/economy-tuning.md, server-module/src/lib.rs, content.rs, content_cache.rs,
+content_cache_tests.rs, tactics.rs, ARCHITECTURE.md and docs/DECISIONS.md.
+
+Build note (lpw-27): lpw-27 names a new slice tc-8 (type: refactor, tier hard, after tc-7;
+docs/refactors/tactics-content.md section 5 line 8): EncounterTable gains pack_weights and
+battle_map_pool (RON must spell both; zone 0's rate, weights and entries stay as they are); the two
+entries of tactics_zones/ move into encounters/; validate_tactics_zones checks the encounter tables
+against the maps; start_wild_tactical reads the two fields from the registry's table, and
+TacticsContent.zones and TacticsContent::zone go; TacticsZoneDef, load_tactics_zones,
+DuplicateZoneEntry, UnknownZone, MissingZoneEntry, cover, cached_tactics_zones,
+load_test_zones::tactics_zones! and generated_tactics_zones go; TacticsRegistries holds species,
+skills, items, encounters, battle_maps and tuning. The encounter table keeps its three columns and
+encounter_rows_from_table is unchanged. It starts with a tester's characterization test that holds
+the two zones' pack weights and pools as literals. CONTENT_VERSION rises by one. It deletes
+docs/refactors/tactics-content.md and brings ARCHITECTURE.md and the decision entry in line.
+Touches: game-core/src/taming/types.rs, content.rs, fixtures.rs, tactics/content.rs,
+content_tests.rs, tactics/mod.rs, lib.rs, build.rs, load_test_zones.rs, load_test_zones_tests.rs,
+game-core/Cargo.toml (a comment), game-core/content/encounters/, tactics_zones/ and
+battle_maps/000-core.ron (a comment), game-core/tests/pt_d3_tuning.rs, .cargo/mutants.toml (the
+exclusion naming generated_(zones|zone_maps|tactics_zones) loses its third name; the one for
+generated_tactics_zones goes), server-module/src/lib.rs, content.rs, content_cache.rs,
+content_cache_tests.rs, tactics.rs, tactics_tests.rs, tactics_settle_tests.rs, the test files whose
+RON texts spell an encounter table, docs/refactors/tactics-content.md, ARCHITECTURE.md and
+docs/DECISIONS.md.
+
+Build note (lpw-27): Found by lpw-27 and left as it is by its design
+(docs/refactors/tactics-content.md sections 1.4 and 4.5): sync_content writes an encounter row for
+every table in the registry and removes none (server-module/src/content.rs, the loop over
+encounters), while the grass trigger reads that row and start_wild_tactical reads the registry. A
+zone whose encounter table leaves the content keeps its row, the trigger keeps firing there, and
+each start is refused with a logged error. Removing the rows of zones that are no longer in the
+registry, as stale_zone_def_ids does for zone_def, closes it.
+
+Build note (lpw-27): Spec text against the code, for lpw-27 and lpw-33: (1) lpw-27's section lists
+encounter among the public content tables; it is private (server-module/src/schema.rs, the table has
+no public), though the generated bindings declare its two row types. (2) lpw-33's sentence that it
+takes the encounter table change of lpw-27's fold has nothing to take: the chosen design adds no
+column to any content table and leaves the encounter table, its three columns and its one reader as
+they are (docs/refactors/tactics-content.md section 4.3). (3) lpw-27.2's condition did not arise:
+the alternative kept is not the sidecars, so its ledger gate checks that the scores put the fold
+first, that the sidecar entry is gone from docs/DECISIONS.md and that the entry written in its place
+gives a reason that names no test, tool or file list.
+
+Build note (lpw-27): Seen while running lpw-27's gate, outside its touches:
+client/src/ui/profileView.test.ts, the UIF16B.3 case (every claim phase x privacy phase x section),
+ran 5136 ms and hit vitest's 5000 ms default timeout in one full just ci run at a load average of 12
+to 15 with other slices building; alone it takes 1.2 to 1.4 s (three runs) and it passed in the two
+other full runs on the same head. A test this close to the default timeout under load reds a gate
+for a change that cannot affect it.
+
 ### lpw-29 — a PvP battle's anchor hides the opponent's roster until the battle is Active
 
 type: feature · tier: hard
