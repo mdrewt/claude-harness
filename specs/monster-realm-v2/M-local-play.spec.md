@@ -3056,6 +3056,78 @@ after: [lpw-20, lpw-25, lpw-34]
 - **lpw-32.4:** WHEN a client built before the consolidation connects, THE CLIENT SHALL be told to update the game, shown by lpw-4.1's test under the raised `MIN_CLIENT_PROTOCOL`.
 - DoD: lpw-32.1 to lpw-32.4 green; `just ci`, the e2e and the nightly republish check green; `bindings-drift` clean; the wipe of the playtest database recorded in the PR; the `docs/DECISIONS.md` entries "Schema changes are additive" and "Battles run on one engine at a time…" rewritten.
 
+Build note (lpw-32): lpw-32 parked at scope verification (2026-11-27, base fb5cea26, nothing built).
+Its touches omits evals/client-surface-privacy.eval.mjs, which the slice must edit and mr-touches
+refuses (a gate file is granted only by the spec). That eval's rule (C) fails a HIDDEN_TYPES row
+whose type the generated types.ts no longer declares, and HIDDEN_TYPES lists BattleWild,
+BattleAction, PvpAction and PvpDeadlineSchedule, the four types the Contract's removals take out of
+the bindings. Measured on a sandbox copy of the bindings with those four declarations deleted: four
+'[C liveness] hidden type ... is not declared in types.ts' failures; the untouched copy passes. The
+edit needed there is to delete those four rows and re-label the individuality_seed row's source to
+battle_wild_unit. Also outside touches and not grantable, but green either way:
+scripts/verify-release-reducers.mjs keeps pvp_deadline_schedule -> pvp_deadline_reaper in
+ALLOWED_SCHEDULES, and scripts/verify-release-reducers.test.mjs its fixture row; an allowlist entry
+for a reducer the module no longer has would admit one added back. Plan, removal list and test
+design: memory/projects/monster-realm-lpw-32-plan.md.
+
+Build note (lpw-32): lpw-32 as built (2026-11-27), where the section is silent. (1) The marker rule
+names its slice through a list in the table eval, DECLARED_CONSOLIDATIONS, holding this slice's id
+alone: a marker outside the list is a violation and skips nothing, a declared marker skips the
+merge-base layer only when the merge-base copy lacks it, and a declared marker the merge-base copy
+already holds fails once the entries differ, which is how 'the next schema change removes the
+marker' is held. The write mode never writes the marker; the consolidating slice adds the key by
+hand. lpw-33 will have to put its own id in that list in place of this one, so its touches needs
+both snapshot evals as well as evals/client-surface-privacy.eval.mjs. Until then a later slice that
+writes this slice's id back into a baseline whose marker was removed would skip the layer again; the
+per-table manual_migration note is an older hatch of the same strength. (2) wireContract.json holds
+entry 7 alone: entries 4 to 6 sit below the raised floor and were deleted, as the wire-contract
+rules allow. (3) evals/account-e2e.eval.mjs publishes its three databases with --delete-data: its
+host keeps a database's definition between runs even with --in-memory, so without it every machine
+that ran the eval before the consolidation fails it with 'publishing would require manual
+migration'. (4) seed_intent lost its player parameter, which forced a one-line edit in
+server-module/src/guards.rs. (5) The export's player row has six fields: last_input_seq went with
+the column, so 'as it does today' in lpw-32.2 does not hold for that one field.
+
+Build note (lpw-32): Text outside lpw-32's file set that still names what the consolidation removed,
+left for a slice that holds the files: server-module/src/trading.rs:97 (a comment says the guard is
+identical to pvp_deadline_reaper); client/src/net/connection.ts:1140 (a battle_action comment);
+CONTRIBUTING.md:26 (the baseline table says table-schemas.json changes only for an additive change
+and does not mention a consolidation marker);
+ops/observability/rules/recording.rules.yml:192,236,239 and
+ops/observability/grafana/provisioning/alerting/rules.yml:189 (the scheduled-function regex and its
+comment list pvp_deadline_reaper); scripts/verify-release-reducers.mjs:139 and its test fixture
+(ALLOWED_SCHEDULES keeps pvp_deadline_schedule to pvp_deadline_reaper; the list only admits, so a
+reaper added back would pass); sim-harness/src/bin/mr_load_driver.rs:4060,7894 (player-row fixtures
+with last_input_seq); game-core/src/taming/rules_tests.rs:889,1210,1212;
+docs/refactors/combat-carried-rules.md rows for PvpAction and pvp_deadline_forfeit_side;
+client/src/net/rowConvert.test.ts keeps a test and comments about PvpAction, a type the bindings no
+longer hold. Also unused since lpw-20 and not on the Contract's list: the world_admission_attempt
+table and the argon2 dependency of server-module.
+
+Build note (lpw-32): lpw-32 finish (2026-11-27), from the lens batch on the built diff. (1) The
+resume brief put evals/client-surface-privacy.eval.mjs in the slice's set for one edit: the four
+HIDDEN_TYPES rows whose types the generated bindings no longer declare (BattleWild, BattleAction,
+PvpAction, PvpDeadlineSchedule) are deleted and every other row is as it was. Left as that brief
+ordered, and flagged by four lenses: the individuality_seed row of HIDDEN_FIELDS still carries
+source 'battle_wild', a label printed only in failure messages; the field's home is now
+battle_wild_unit. (2) Stale text outside the slice's set, beyond note n3's list:
+docs/local-play.md:588 and :637-638 (world_access described as holding an empty salt and hash; a
+test list naming a cleared salt and hash); server-module/src/playtest.rs:372 ('one of the cascade's
+two accepted linear scans', one remains); comments in client/e2e/pvp-full.spec.ts that describe
+submitPvpAction; client/src/main.ts:4342. (3) Correction to n3: client/src/net/rowConvert.test.ts is
+in the slice's set, and its PvpAction test and comments were removed by the tester in this slice.
+Other comments in that file's T4-6 block are stale for reasons older than this slice ('the 9
+required keys' beside a 20-key pin). (4) movement_tick's two arms for a player character with no
+move_intent row, and the seeding branch of guards::authorize_move, are reachable only through a
+broken invariant, because join_game creates the two rows together and both deletes remove them
+together: candidates for lpw-33's removal list. (5) The per-table manual_migration note still
+exempts a table from the merge-base layer whatever its columns do (red-team probe: a dropped last
+column under a new note returns no violation); that is the behaviour before lpw-32, and lpw-32.3
+says 'as it does today'. (6) evals/spacetime-type-snapshot.eval.mjs repeats the table eval's marker
+cases over its own appendOnlyViolations (about 180 lines); a reviewer judged it more than the
+one-entry list needs. They are the tester's gating cases for lpw-32.3 and were left; lpw-33, which
+replaces the declared list, is where they can be cut to the type eval's wiring cases.
+
 ### lpw-33 — the second schema consolidation: the attestation binding goes
 
 type: feature · tier: hard · size: L
