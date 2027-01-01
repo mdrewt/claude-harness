@@ -1323,6 +1323,145 @@ macOS package as not built and its figures as unmeasured, with that reason. `doc
 residual on moving the macOS job to its own workflow (R-ci-fix-20261223T1902-X6) is superseded by
 this ruling. A `ci-fix` run lands the change. macOS returns to CI only by a new operator ruling.
 
+Build note (lpw-45): lpw-45 (not built): the Tauri app holds no Steamworks binding, no Windows
+Direct3D 11 overlay surface, no open_overlay command (its game capability grants open_external and
+save_file only) and no Vulkan measurement. All four need the operator's Windows host with Steam,
+which a build session cannot drive; the decision is asked in monster-realm#1076 and the default
+taken is to build them in a slice of their own before lpw-46, whose after: should name that slice.
+The app draws through each system webview's default backend and never initialises Steam.
+
+Build note (lpw-45): lpw-45 (not measured): the Tauri app ran on Linux (WebKitGTK) only. For Windows
+(WebView2) and macOS (WKWebView) it was type-checked with cargo check and its packages are built in
+CI, and nothing else: the order of an initialization script against the page's scripts, each
+webview's answer to a permission request, 'self' for a page WebView2 serves at http://mr.localhost,
+whether invoke needs an origin in connect-src where it is a request, whether localStorage persists
+across launches (if it does not, the client needs a token storage port, which is outside this
+slice's files), and what a page's window.close() does (wry handles it on Linux only, so on macOS the
+launcher's Escape and Close button may leave the window open) are all open there.
+desktop/e2e/tauriDriver.ts runs on Linux only: no run drives WebView2 through msedgedriver, which
+the restated contract names, because that needs a SpacetimeDB host and the client build on a Windows
+runner. No run has driven the save dialog on any system, so the path from a picked file to the write
+has no check.
+
+Build note (lpw-45): lpw-45 (built, beyond the restated contract): shell-core gained answer_request
+(status, file and headers for a request), bundle_file_refusal, external_open_allowed with
+OPEN_EXTERNAL_GAP_MS, and document_script. The first three are rules the Electron app also enforces,
+in TypeScript of its own (its protocol handler, its one-second gap, its bundle-name check); they
+were written into the crate, not into the Tauri process, so that the Tauri app adds no rule the
+crate should decide. Two copies of each now exist: the crate's, with vectors, and Electron's.
+shell-core-wasm exports none of the four, so their vector files run against the native build only,
+and docs/DECISIONS.md 'A desktop shell's rules are one Rust crate' says so.
+
+Build note (lpw-45): lpw-45 (measured, Electron): when the Electron app cancels a download
+(will-download), Chromium has already written the download's bytes to a hidden scratch file
+(.org.chromium.Chromium. and six characters) in the download directory, and removes it a few
+milliseconds later; a 2 ms watcher saw it in about half the runs, for a blob: link and for a link to
+the page's own origin. Nothing is left afterwards, and the shared e2e asserts that lasting state.
+Under the Tauri app on WebKitGTK no such file appears.
+
+Build note (lpw-45): lpw-45 (red-team, both shells): the bridge's saveFile and openExternal need no
+input from the player. A script in the game page can show the save dialog again each time it is
+cancelled (one at a time), and can open the allow-listed store address once a second for as long as
+it runs. saveFile's text is read into the shell's process whole before its size is checked.
+
+Build note (lpw-45): lpw-45 (built): contract details the criteria leave open. The app takes its
+data directory from a --user-data-dir=<path> argument when one is given (the e2e driver's means),
+else the system's local data directory, and holds a lock on instance.lock there: a second start on
+the same directory exits with status 0. The launcher bridge answers every call the app rejects
+before its command runs (an entry with a member beside uri and db, a call the access check refuses)
+with one fixed reason, never Tauri's own message, which repeats what was typed. The process reads no
+clock (clippy.toml bans it in every crate): the one-second gap between two links is a flag that a
+thread sleeping OPEN_EXTERNAL_GAP_MS clears, so the gap is never shorter than the rule's and may be
+a little longer. The tauri dependency names the custom-protocol feature, so the tests, the e2e
+binary and the packages are one build flavour. The system browser and the save dialog come from the
+open and rfd crates, called from the app's own commands, and no Tauri plugin is linked, so no plugin
+command exists for a capability to grant.
+
+Build note (lpw-45): lpw-45 (review): what has no check. The capability files, tauri.conf.json and
+the bridge scripts are proven only by the e2e (the two lpw-45.2 tests execute the access check from
+each window and fail on a widened grant or on withGlobalTauri; tests that read those files as text
+were removed under testing-tdd.md's rule on hand-written files), so a grant to a remote origin, a
+window declared in the configuration, or a capability for something outside the e2e's call lists
+would pass. Each command's own caller check (the window's label and that it shows its own page) is a
+second barrier behind the access check and no test reaches it alone. The download handler's refusal
+is likewise unreached on WebKitGTK: with the handler accepting everything, a download link to a
+blob: address is still refused as a navigation and one to the app's own scheme starts no download. A
+game window that fails to build is logged while the launcher has already been answered ok; the claim
+on the world is released, so a second try works.
+
+Build note (lpw-45): lpw-45 (tooling): the Tauri crate is its own Cargo workspace, so just ci, just
+lint and just test do not reach it; just desktop-tauri-lint, just desktop-tauri-test, just
+desktop-tauri-package and just desktop-e2e tauri do, and CI's desktop job runs them and audits its
+lock file. Building it on Linux needs libwebkit2gtk-4.1-dev; the e2e needs tauri-driver (cargo
+install tauri-driver --version 2.2.0 --locked) and WebKitWebDriver (the webkit2gtk-driver package)
+on PATH. On the operator's machine the build session had no sudo: it installed tauri-driver into
+~/.cargo/bin with cargo and copied WebKitWebDriver 2.52.6, taken out of the Ubuntu package, to
+~/.local/bin; that copy has to match the installed libwebkit2gtk and is replaced by the package once
+it is installed. WebKitGTK's automation mode is switched on by the TAURI_WEBVIEW_AUTOMATION
+environment variable in any build of the app, a release build included; setting it needs control of
+the app's environment.
+
+Build note (lpw-45): lpw-45 (ruling, monster-realm#1076, 2026-12-22): the operator answered after
+the PR (mdrewt/monster-realm#1077) was opened: the host allowance is restated for lpw-45 and the
+slice itself builds, starts and measures the Steamworks binding, the Direct3D 11 overlay surface,
+the keyboard hand-over, open_overlay and the Vulkan arguments; no follow-up slice is added. Note
+n1's default of a slice of its own is superseded. The PR holds the app without them and is not to
+merge as it stands; the handoff names the resume point. Measured for the resume: the Windows host is
+reachable through interop (cargo and rustc 1.99.0, node, lpw-10's probe in C:\dev\mr-overlay-probe,
+the SDK in C:\dev\steamworks-sdk); Steam was installed and not running.
+
+Build note (lpw-45): lpw-45 (built and measured, ruling monster-realm#1076): the Tauri app holds, on
+Windows only, the Steamworks binding (the steamworks crate 0.13.1 under the app id of
+steam_appid.txt, which the build reads and checks; the app runs without Steam when its client is not
+running), a Direct3D 11 surface the app owns over the game window's client area that follows a move,
+a resize, a minimise and a restore, the keyboard hand-over on GameOverlayActivated, and
+open_overlay, granted to the game window alone and called by a relay script that is added to the
+game window's initialization script only when Steam was initialised. steam_api64.dll comes from the
+steamworks-sys package the lock file names (or the directory STEAM_SDK_LOCATION names, as that
+package itself does), is staged by build.rs and shipped beside the executable; nothing of the SDK is
+committed, and the crate's registry checksum is what binds the library (no separate hash).
+shell-core gained overlay_open_allowed, steam_app_id and OPEN_OVERLAY_GAP_MS with vectors. Beyond
+the contract's three conditions (Steam absent, overlay open, one call a second) the app ignores
+open_overlay while its surface presents no frame or the game window is not the window in front, as a
+shell's own part may refuse more (DECISIONS, 'A desktop shell's rules are one Rust crate'), and a
+call ignored while the overlay is open has the surface take the keyboard again. Measured on the
+operator's host (docs/local-play.md section 2, 'The Tauri app on Windows'; 34 starts over four
+builds): Steam keeps its overlay open and reports nothing when the game window under it closes, so
+the app keeps Steam's last report for the next game window. The Vulkan arguments are not passed:
+with them the page reads a Vulkan renderer but WebView2 composites in software, so lpw-44's
+condition fails and the page draws through Direct3D 11. On Linux and macOS the app links no Steam
+binding and Steam counts as absent. Note n1 is met by this.
+
+Build note (lpw-45): lpw-45 (measured on Windows; what stays open): of note n2's list, WebView2 is
+now measured on the operator's host: 'self' matches http://mr.localhost and the unchanged client
+joins under the game policy, the shell document is a non-writable frozen own property the client
+boots from, invoke is answered with no Tauri origin in connect-src, an ungranted command is refused
+by the access check, a notification request answers denied, and localStorage persists across ten
+launches with one identity at the server, so no token storage port is needed on Windows. Open on
+Windows: the order of the initialization script read directly, what window.close() does, a
+permission request other than a notification's, the save dialog, and WebRTC, which the app switches
+off in WebKitGTK alone: under WebView2 RTCPeerConnection exists in the game page, and connect-src
+does not govern what it sends. Open as before: everything on macOS, and a run of the desktop spec
+against WebView2 through msedgedriver. Of the overlay, not measured: a physical keyboard,
+fullscreen, a second display, a scaling other than 100%, a Steam shortcut other than Shift+Tab (the
+relay reports Shift+Tab alone, and with Steam present it also takes Shift+Tab's focus move from the
+page), an overlay Steam opens by itself, the installed package under Steam, and Steam exiting while
+its overlay is open (the app keeps Steam's last report, so if Steam reports no close a surface holds
+the keyboard over each later game window until the app is started again).
+
+Build note (lpw-45): lpw-45 (review and red-team, answered and not changed): open_overlay, like
+saveFile and openExternal (note n5), needs no input from the player: a script in the game page can
+ask for the overlay once a second while the game window is in front, and the boolean it answers
+tells the page whether Steam is there and whether a request was passed on. steam_app_id in
+shell-core is a second copy of the rule in the Electron app's initSteam, and stricter (it refuses 0,
+a value past 32 bits and a byte-order mark); the Electron copy is outside this slice's files. The
+Tauri app initialises Steam before it checks that it is the only instance on its data directory,
+because the binding sets environment variables and must run before any thread starts. The
+Windows-only code (the binding, the surface, the hand-over) has no automated check: it is
+type-checked and linted for x86_64-pc-windows-msvc, built and started by the tauri-package job
+without Steam, and measured on the operator's host by a script that is not in the repository
+(docs/local-play.md section 7).
+
 ### lpw-46 — the Electron and Tauri apps compared like for like, for a player's less powerful machine (design)
 
 type: design · tier: hard
