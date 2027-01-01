@@ -212,7 +212,7 @@ operator adds to PLAN §9. M-postgate-console-controls and M-postgate-client-cov
   `Err`; a native-host or integration test that calls it wrong and asserts refusal.
 - **New content** → RON in `game-core`, pure loader, `validate_content` integrity.
 - **Owner-private data** → the private-table + owner-scoped-view pattern (DECISIONS.md "Table
-  privacy"); RLS is unenforced at the pinned SpacetimeDB and is never the boundary. The client
+  privacy"); the game uses no row filter (RLS) and it is never the boundary. The client
   never receives hidden state; the `client-surface-privacy` machine-contract eval pins the
   visible surface (rely on it; never extend it).
 - **Shared `game-core` change** → rebuild wasm + regenerate bindings; impact analysis across the

@@ -139,7 +139,7 @@ or a private server is a player's or a host's own machine: its client sends noth
 unless the player opts in, and the server's own `/v1/metrics` stays local to whoever runs it. The
 perf budgets apply everywhere, at different sizes — the official server's population target is in
 `game-design.md` §14; a single-player world's footprint (memory, idle CPU, disk growth) is
-budgeted in `M-local-play.spec.md`.
+budgeted in the game's `docs/local-play.md` §6.
 
 ## 6. Net effect
 Observability and performance stop being deferred-without-a-plan and become a **gated, designed-in property**:

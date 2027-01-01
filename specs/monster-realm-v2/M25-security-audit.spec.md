@@ -7,7 +7,7 @@ M21, M22 (closed) · **Supersedes:** the 2026-08 ceremony spec (git history)
 **Scope by way of play (`game-design.md` §14, `security-threat-model.md` §6):** this sign-off is for the
 **official server**, the one world where we are the operator and fairness is guaranteed. "Launch" below
 means opening that server. Early access (single-player worlds and friends hosting) is gated on
-`M-local-play.spec.md`, not on this audit; a private world's host is trusted by its players.
+M-account-service and M-steam-features (PLAN), not on this audit; a private world's host is trusted by its players.
 
 Launch is gated on a **human security sign-off**: nothing else audits the whole surface, triages findings,
 or refuses launch with an open critical. Per-system controls live in ordinary tests and CI; M25 fixes
@@ -21,8 +21,9 @@ channel-2 outcome is an *oracle* only if the predicate it reveals is not already
 player's* rows in that table into a new oracle. Closing a channel-1 leak can open a channel-2 one.
 
 **Corrections to the 2026-08 spec** (re-derived from the live repo):
-1. **RLS is a dead premise.** `client_visibility_filter` is unenforced at 2.8.1
-   (`docs/runbooks/spacetimedb-upgrade.md` §Standing facts). **There is no chat**: the only user-generated
+1. **RLS is not used.** SpacetimeDB 2.16.1 enforces a one-table `client_visibility_filter`
+   (`docs/runbooks/spacetimedb-upgrade.md` §Standing facts), but the module declares none and
+   `just module-definition` refuses one; privacy is private tables with owner-scoped views. **There is no chat**: the only user-generated
    text is `set_profile_name` → `guards::validate_name`. (Both were already fixed in S0.)
 2. **The channel-1 declaration is already pinned, by different machinery.** ADR-0199, `docs/adr/`,
    `visibility_note`, `account-privacy.eval.mjs` and `monster-privacy.eval.mjs` were all deleted. The
@@ -145,6 +146,9 @@ Each item is ticked **met**, or given a finding with a disposition. Then the ope
   `acct_complete_guest_claim_refuses_before_resolving_the_code`,
   `acct_guest_claim_round_trip_moves_every_row_and_spends_the_code`, `auth8_…`, `evals/account-e2e`,
   `client/e2e/accounts.spec.ts` A1–A3.
+- [ ] In front of the official host, a token whose `iss` is not the account issuer is dropped: the host
+  itself fetches any http(s) issuer a token names (the game's `docs/local-play.md` §5). Evidence: the
+  deployment's rule, and a token naming another issuer refused with no lookup leaving the host.
 - [ ] Ranked PvP's account gate (`pvp.rs` `ranked_account_gate`) is active once the real issuer is set.
 - [ ] The issuer set in force is recorded below. Adding an issuer re-opens this sign-off:
   `Identity = f(iss, sub)`.

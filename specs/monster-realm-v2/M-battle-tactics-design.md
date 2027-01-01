@@ -355,7 +355,7 @@ First-Stand (attack damage only): if target.first_stand ∧ d3 ≥ target.hp →
   - The screen is bounded by the 300 s PvE deploy window (§2.3). On expiry the battle closes as `Fled` with no HP write, so `is_in_ongoing_battle` is released (rb-104).
 - **PvP:** simultaneous and **secret**, through owner-only `battle_deploy` staging rows.
   - When both sides lock, or the 45 s deploy clock expires (auto-filling the remembered formation, else the first conscious monsters in slot order), one reducer **copies** both stagings into `battle_unit` rows and flips the phase to Active in a single transaction.
-  - No conditional-visibility view is assumed, because RLS is unenforced and `public` on a view is inert. Species, slots and positions reveal together.
+  - No conditional-visibility view is assumed, because the game uses no row filter (RLS) and `public` on a view is inert. Species, slots and positions reveal together.
 - Wakfu-style free placement is a P3 additive option; spawn slots are already tiles in content.
 
 ### 3.4 Multi-wild encounter generation
