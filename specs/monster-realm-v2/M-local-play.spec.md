@@ -1876,6 +1876,41 @@ after: [lpw-15]
 - **lpw-20.3:** WHEN an identity the owner admitted outright joins a `Password` world, THE SYSTEM SHALL admit it as lpw-9.5 does, and an identity never admitted SHALL be refused at connect and in every reducer as lpw-9.2 does.
 - DoD: lpw-20.1 to lpw-20.3 green; `just ci` green, `bindings-drift` clean; `docs/DECISIONS.md` "The door records a wrong password and answers Ok…" rewritten to the gate's check.
 
+Build note (lpw-20): lpw-20 as built, where the section is silent. (1) set_world_access(rule, admit)
+stores world_access with an empty salt and hash under every rule; the reducer admit is removed with
+its hashing and lockout; a Password world admits the owner and admission-row holders only.
+admit_identity still deletes the admitted identity's world_admission_attempt row, and the cascade
+still erases it. (2) PROTOCOL_VERSION 3 -> 4; MIN_CLIENT_PROTOCOL stays 1: no game client calls
+set_world_access or admit (git log -S finds none ever did), and the protocol decision rules out
+raising it for a change no older client reads. (3) client/src/net/wireContract.json does not exist
+(lpw-25 unbuilt), so no entry was appended. (4) The no-password census (privacy_enforcement_tests.rs
+mod reducer_arguments) cannot read the reducers from the native host's module definition, which
+holds only the run_as trampoline; it describes each shipped reducer through the reducer macro's
+FnInfo/Args and checks the client-callable list against the generated bindings (bindings-drift keeps
+those current) and the scheduled list against the scheduled tables. The dev builds' reducers are
+listed by hand. It is a tripwire for text arguments: a derived value could ride in a numeric or
+Identity argument.
+
+Build note (lpw-20): Stale text outside lpw-20's touches, left for a slice that holds the files:
+ARCHITECTURE.md:164 names the admit reducer and the door in the access row;
+server-module/src/schema.rs:1931-1933 (WorldAccess: the columns are the Argon2id salt and hash of
+the host's password), :1952-1955 (world_admission_attempt cites the door and
+ADMIT_MAX_WRONG_ATTEMPTS), :2220 (manifest basis: the next door call sweeps stale rows; no call
+writes or sweeps them now, so a legacy row stays until its identity is admitted or erased), :2399
+(world_access basis: 'password hash'); server-module/src/world_binding.rs:588 ('the door');
+server-module/Cargo.toml:26-30 and Cargo.lock keep argon2, which nothing uses, under a comment
+naming the world password; server-module/proptest-regressions/access_tests.txt seeds a proptest
+lpw-20 deleted.
+
+Build note (lpw-20): For lpw-14 (and lpw-32): set_world_access sets the rule and admits in one call,
+so the gate's admission names the rule in force; an owner rule change landing between the gate's
+read and its call is overwritten, and as a rule change it carries over every live session the newer
+rule admitted. lpw-14's touches are desktop/ only, so the remedy (an owner-only admit-only reducer,
+or an expected-rule argument refused on mismatch) needs a slice that holds
+server-module/src/access.rs. Separately, world_admission_attempt is written by nothing after lpw-20
+(rows are only deleted, at admission and at the cascade); lpw-32's removal list names world_access's
+salt and hash columns but not this table.
+
 ### lpw-15 — every player binds a world once with an attestation; ownership and the allowlist
 
 type: feature · tier: hard
