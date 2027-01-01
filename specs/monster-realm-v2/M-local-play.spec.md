@@ -496,6 +496,72 @@ after: [lpw-2, lpw-3]
 - Tests: `protocolCheck.test.ts` (the total function), `connection.runtime.test.ts` (the gate before the subscription set), `main.protocolCheck.test.ts` (the booted client shows each message through the real UI). No new e2e: a mismatched server needs a second module build, and the booted-client test drives the real UI over the same seam; every existing e2e is the same-version case.
 - DoD: lpw-4.1 to lpw-4.5 green; `just ci` and the full e2e green.
 
+Build note (lpw-4): lpw-3's note n1 (re-evaluate when the row arrives or changes) is built in one
+direction only. An admitted connection is judged again on every module_info row change and refused
+when the numbers rule it out; a refused page is never admitted, because lpw-4.4 keeps the line until
+reload and a client that joined under 'Update the game to join' would be told something false. What
+is left: a client NEWER than the server it reaches (a new bundle loaded before the module is
+published and the owner's sync_content has run, or a shell that opens the page while it is still
+upgrading a world, or a module older than lpw-3) reads lower numbers or no row, is refused with 'Its
+host must update it', and stays refused until reload although the server is fine a moment later.
+Serving the bundle only after publish and sync avoids it for a hosted deployment; lpw-13 must load,
+or reload, the page only after its publish and the owner's sync_content have finished (measured
+against a 2.11.0 host: memory/projects/gates/lpw-4.live-host.log, scenario E). The alternatives
+change lpw-4.4 and are the operator's: hold the verdict for a few seconds while the row may still
+change, or clear the line when a later connection is admitted.
+
+Build note (lpw-4): When an admitted connection is refused because the module_info row changed under
+it, the store is wiped and the line is shown, but a frame that was open (the menu, a shop, a battle)
+stays up over the emptied store until reload: main.ts closes frames after a drop only in onReconnect
+(reconnectSweep, RECONNECT_RESETS), and a refused page never reconnects. Its buttons send nothing
+(the link is frozen and there is no live connection). Measured by the red-team lens with the menu
+open. The same sweep, run from onProtocolMismatch, would close them.
+
+Build note (lpw-4): The game repo's .claude/skills/spacetimedb-client/SKILL.md, section 'Connect and
+subscribe', still describes the base batch as the first thing a connection subscribes. Since lpw-4
+each connection subscribes the bare string SELECT * FROM module_info alone first, opens the base set
+only when checkProtocol admits the client, and a refusal is terminal for the page. One bullet there
+should say so; ARCHITECTURE.md 'Connection and store' and the decision entry 'A client checks the
+server's protocol numbers before anything else, and a refusal lasts until reload' carry the rule.
+
+Build note (lpw-4): Measured, and it changes lpw-3's bump rule: on SDK 2.11.0 an older client cannot
+read a table or view whose rows gained a column. The SDK decodes a row list back to back with the
+client's own row type, so a client built before the column throws RangeError inside the SDK's row
+parser, in the socket's message handler, and gets neither an applied nor an error callback (a
+scratch module with one u32 appended to module_info, and separately to zone_def, read with the
+committed bindings against a 2.11.0 host; memory/projects/gates/lpw-4.live-host.log). Two
+consequences. (1) A column appended to any table or view a client subscribes is a change an older
+client cannot talk across, so it raises MIN_CLIENT_PROTOCOL; lpw-3's contract text lists only
+removed or re-typed columns and calls additive changes harmless. The game's docs/DECISIONS.md entry
+'The module publishes its protocol numbers…' is corrected in the lpw-4 PR (the list gains the
+appended column; 'additive change' is narrowed to a new table or a new reducer); the spec's lpw-3
+contract sentence and the 'protocol bump is a rule, not a gate' risk should say the same. (2)
+module_info's own three columns can never change: an older client must be able to read that row to
+be told to update; a new fact goes in a new table. Recorded in the new decision entry 'A client
+checks the server's protocol numbers before anything else, and a refusal lasts until reload'.
+
+Build note (lpw-4): What the build measured about lpw-4's touches and contract. touches missed nine
+files, each widened by measurement: six boot tests that mock the wasm pkg inline instead of through
+mainBootHarness (main.frameErrorWiring, main.input,
+ui/screens/{bag,journal,profile,social}Screen.boot: every test in them fails once shell/config.ts
+reads protocol_version()), catalogParity.test.ts (the pinned roster of literal keys main.ts
+resolves), resolver.test.ts (the pinned value table of plain chrome.* keys) and ARCHITECTURE.md
+('Connection and store' said the base set is the first thing subscribed). docs/DECISIONS.md is
+edited too. Built beyond the contract's letter, each after the plan review: an admitted connection
+is re-judged on module_info row changes and refused when the numbers rule it out (lpw-4.1's WHEN can
+become true on a live connection between a publish and the owner's sync); protocol-mismatch is the
+one hint of rank 4, so no later hint takes its line or makes it be said twice; a refusal hides a
+session-expired or auth-unreachable overlay; a module_info cache read that throws is judged as a
+refused query. checkProtocol's precedence for a row whose floor is above its own protocol (both
+mismatch conditions true) is 'update-server': only the host can repair that row. Accepted and left
+as they are: any refused module_info query reads as an older server whatever the host's reason; a
+send while refused still toasts the link-down line and startSignIn still reports transient-error; a
+frame opened within the live region's 500 ms window of the refusal takes its announcement; an
+unanswered module_info subscription leaves the client connecting, as an unanswered base set does.
+For tests: connect() never removes its window listeners, so a test that dispatches pageshow on the
+shared window wakes every earlier test's connection in the file; connection.runtime.test.ts calls
+the test's own listener instead.
+
 ### lpw-5 — the content audit for playing alone
 
 type: feature · tier: routine
