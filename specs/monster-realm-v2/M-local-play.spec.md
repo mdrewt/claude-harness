@@ -3018,6 +3018,26 @@ after: []
 - **lpw-29.4:** WHEN the client receives a battle row whose opponent team is empty, THE CLIENT SHALL show the deploy panel and report no error.
 - DoD: lpw-29.1 to lpw-29.4 green; `just ci` and the e2e green; the "Accepted reveals" sentence of "Tactical battle privacy is structural…" reworded in place.
 
+Build note (lpw-29): A PvP battle closed while Deploying (a disconnect, the deploy-window cancel,
+the fallback close, or an account deletion whose cascade drops the tactical row) is Finished with
+both rosters in the stored anchor, and my_battle returns every Finished battle as stored (the
+contract), so each participant then reads the other's species, levels, stats and skills until the
+anchor is collected. A scout can challenge, be accepted, disconnect (unrated) and read the roster.
+Separately, the hidden copy keeps the other side's monster id list, and
+battle_challenge.challenger_party_ids is public: with an id-to-species map from an earlier battle or
+a trade card, a repeat opponent names the party. Both plan lenses rated the first HIGH against this
+slice's goal; filed MED (competitive roster data, needs the target's accept, the scout's own roster
+is shown too). Not built here: it changes the privacy posture beyond the stated contract
+(spec-driven.md, Adapting the plan). Candidate fix: keep a Finished PvP anchor that never left
+Deploying hidden (battle_tactical.initiative is empty until the reveal writes it), and zero the
+other side's id list on the hidden copy.
+
+Build note (lpw-29): lpw-29.1 says 'through every view'. The build reads that as the participant
+views. The public player table's lead_level column (its own recorded decision in docs/DECISIONS.md)
+still carries the level of each player's lead party monster at all times, in and out of battle, so a
+Deploying opponent can read one level. It is not a view and is outside this slice's contract;
+whether a battle should mask it is a spec call.
+
 ### lpw-32 — the schema is consolidated: the retired 1v1 tables, their reaper and a retired column go
 
 type: feature · tier: hard
