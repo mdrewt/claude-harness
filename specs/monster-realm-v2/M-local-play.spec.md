@@ -688,6 +688,135 @@ after: [lpw-7]
 - **lpw-8.4:** WHEN answer (e) is recorded, THE SYSTEM SHALL name the build input that switches ownership on, show that the recipe producing shipped modules cannot omit it, and name the test acs-6 and lpw-15 run to prove both sides of the switch.
 - DoD: the record and a `docs/DECISIONS.md` entry per decided fork.
 
+Build note (lpw-8): Fork (c) of the access design (game docs/local-play.md section 3) is proved by
+lpw-15.4 in two halves: the module refuses an attestation whose aud is another world's name, and the
+client's name is a function of the authenticated target alone. The end-to-end proof the design's
+judge asked for needs two standalone hosts behind their gates with per-world certificates: (i) plain
+relay (H joins V, takes V's nonce, serves it to the player's shell pinned to H, presents the
+attestation on V), (ii) an application-layer proxy, (iii) invites mixing one world's fingerprint
+with the other's address; expected: (i) and (ii) refused with no binding or nonce write, (iii) opens
+no WebSocket; positive controls and a bite-proof (the aud check replaced with true turns (i) and
+(ii) red). It cannot run before lpw-18 and lpw-14 exist, and no criterion of theirs asks for it.
+R-lpg-0-ATTESTRELAY stays open until it has run.
+
+Build note (lpw-8): lpw-12 makes the gate the only listener a page reaches, but the host itself
+still listens on a loopback port, and a WebSocket is not subject to CORS: any web page that finds
+that port connects to it directly, past the gate's Origin rule and route allow-list (the 2.11.0 host
+has no Origin handling). On a world whose rule is Open it is accepted and can subscribe. The access
+design gives a way to close it inside the module: every world the shell starts carries a rule that
+is not Open, with the shell's own player admitted, so an identity the shell did not admit is refused
+at connect whatever port it came in on. That needs a rule value that admits by the owner alone
+(lpw-9 specifies Open and Password) or the Password rule with a secret only the shell holds. The
+same pass noted that lpw-9.1 (no access row means Open) fails open when a database is recreated
+without its rows: the gate should listen beyond loopback only after reading back the rule the host
+chose.
+
+Build note (lpw-8): Under the access design an unadmitted identity is refused by the connect
+reducer, and that this holds off every row on every route (WebSocket, call, sql, MCP) is a property
+of the 2.11.0 host measured for lpw-8 (game docs/local-play.md section 3 and 7), not something any
+test of lpw-9 can show natively. The live rig that could show it is the account e2e's wrong-audience
+control, which covers the WebSocket only and the audience check only. Extending that control to one
+call and one sql request (expect 403), and adding the admission case once lpw-9 has merged, would
+hold the property on every CI run and at every host upgrade; the slice that next edits that rig is
+acs-6. The per-route table must be measured again whenever the pinned SpacetimeDB version moves.
+
+Build note (lpw-8): Fork (c) binds a private world from the desktop shell only. A page a world's
+gate serves may be a hostile host's code, must never hold a login token, and cannot name a key; so
+on an enforcing build a browser joiner of a friend's server cannot bind and cannot join (lpw-18.7
+says the joiner plays; the transport decision calls the shell the recommended way). The flow that
+would serve a browser at a domain server: the page sends the browser to the account service's own
+origin, the player signs in there, and the service returns only an attestation whose aud it derives
+from the address it returns to (dns:host:port/db). Required checks if built: WHATWG parse and
+redirect to the parsed form; https only; no user-info; one fixed return path; refuse IP literals in
+every spelling, single-label names and names with no registrable domain under the public-suffix
+list; the database inside the signed name; a state value the page generated and a scrubbed fragment;
+frame-ancestors none; no cookie as a way into the attest route; consent every time with the server's
+name shown; the return address kept out of the proxy's access log. A browser at a bare-address
+server stays shell-only (no trustworthy name).
+
+Build note (lpw-8): The access design (game docs/local-play.md section 3, 'What this changes in the
+slices as specified') differs from the M-local-play slices as written, and their sections need these
+amendments. lpw-9: the admission reducer is admit(who, password), owner-only and relayed by the
+gate; an unadmitted identity is refused at connect, the admission call included, where lpw-9.2 reads
+'refuse every reducer but the admission call'; lpw-9.3's count is against who and bounds nothing
+alone (identities are free), the gate limits by source address; the reducer that sets the rule
+admits every identity in player_session when the rule leaves Open; the reducer check gets its own
+census over the client-callable roster (14 of the 41 reducers call neither deletion gate); the
+census refuses an HTTP handler and a client_visibility_filter; the connect refusal is the first
+statement of on_connect and its log line is rate-limited. lpw-11: the preload exposes one more
+function, attest(nonce), returning an attestation (lpw-11.1 and lpw-11.3 allow only the shell
+document and no channel); no typed or imported entry carries a reconnect token (a property for
+worldEntry.test.ts). lpw-12 and lpw-14: the gate gains a door endpoint it never forwards, a
+per-address limit on door attempts, the identity behind each socket with the closing of a removed
+identity's sockets, and reading the rule back before listening beyond loopback; it relays as an
+owner identity that never joins. lpw-13: the shell admits its own player before the rule leaves
+Open, writes the world's names (spki:<fingerprint>/<db>) at each start, and embeds the artefact just
+release-module wrote by its hash. lpw-15: it needs the shell document's fingerprint field (lpw-18's
+contract; shellDocument.ts and connectionConfig.ts are outside its touches) to name a local world
+before the shell exists; the bind and the nonce reducer each gain an owner-only form taking the
+joiner's identity for Allowlist, which the official build refuses with the same fixed error; a page
+a world's gate serves does not sign in (the contract has every browser sign in through acs-2), only
+a page from an origin registered as a sign-in redirect does; lpw-15.3 runs under the official build,
+which needs a line in justfile (acs-6 holds it); one name function lives in the client and the shell
+imports it. lpw-17: the standalone command writes the names (spki: for the world's own key,
+dns:<host>:<port>/<db> only while it holds an unexpired certificate for the name) and
+docs/hosting.md tells a host behind its own proxy to state its public name and port. lpw-18:
+lpw-18.7's browser joiner plays only on a build that does not enforce ownership; a certificate from
+a CA or supplied by the host is named only as dns:, so spki: is always the world's own key. The
+'Sign-in design' section still lists the official server's refusal and the relay as open conditions;
+both are designed (forks (b) and (c)) and not built.
+
+Build note (lpw-8): The access design (game docs/local-play.md section 3, forks (b) and (e)) differs
+from the M-account-service slices as written, and their sections need these amendments. acs-6: a
+release build is one of two, official (the production login issuer, no attestation key) and world
+(the production attestation keys, no login issuer), where the contract has release builds trust the
+production issuer; the build input is the module's cargo features with enforcement as the default
+(official, world, dev_issuers, open_join implying dev_issuers, dev_reducers implying open_join;
+constants computed with cfg!() and a release feature winning; a release feature with dev_reducers is
+a compile error except under clippy); the default build enforces and trusts nothing, so every site
+that builds or publishes for anonymous play names open_join, including the first line of just test,
+ci-fast and the mutation recipes, scripts/smoke-republish.sh, client/e2e/global-setup.ts and the
+load smoke in .github/workflows/nightly.yml (the last three are outside its touches; a --module-path
+publish passes the feature through --build-options); ranked_enforcement_active in
+server-module/src/pvp.rs reads the same issuer list and switches on when the test build lists the
+dev issuers, so pvp.rs and pvp_tests.rs change with it (outside its touches); the recipe just
+release-module <official|world> builds into its own target directory, reads the profile from a
+section in the artefact (mr_build_profile), refuses a dev reducer and records the SHA-256;
+entitled(ctx) is one function over the profile, the claims and the binding with the profile an
+argument, and never reads a binding on the official build; DECISIONS.md 'Dev-only reducers never
+ship' says the playtest recipes publish the default build and changes with it; accounts_tests.rs
+indexes ALLOWED_ISSUERS[0], which is empty on the default build. acs-3: the world argument is an
+opaque string of bounded length in the POST body (spki:<fingerprint>/<db> or
+dns:<host>:<port>/<db>), logged by neither the route nor the proxy in front of it; only the world
+and dev builds embed attestation keys, where the contract has every release build embed the
+production keys; a development profile's attestation key must be one the dev build can embed.
+acs-11: acs-11.3's release module is the official build, and the official deploy publishes only an
+artefact whose recorded profile is official and writes no world name. acs-12: toward a local or
+private target the preload hands the page an attestation, never the ID token; the main process
+computes the name from the pin it enforced and calls the attestation route. acs-7.1 has the client
+show sign-in before join_game on an enforcing server, and nothing in the module tells a client
+whether a build enforces before it calls join_game; a public value written from the build's
+constants would also let a published module's profile be read.
+
+Build note (lpw-8): account-service/package.json and client/package.json declare engines node
+>=24.22.3 <25, and the repository pins 24.22.3. Under Node 24.22.3 the account-service test 'd taken
+from a different key is refused' fails 8 of 8: that Node's key import accepts a P-256 JWK whose
+private scalar does not match its public point, so loadSigningKeys accepts a key file it must
+refuse. On 24.22.3 the test passes. Either the engines floor rises to a version whose import checks
+the pair, or keys.ts checks the pair itself (derive the public point from d and compare) so the
+refusal does not depend on the runtime.
+
+Build note (lpw-8): lpw-15's section says 'Residuals: R-lpg-0-ATTESTRELAY (closes it with the
+hostile-host rig)' and the Sign-in design says lpw-15 tests the relay with a hostile-host rig before
+a private server sees a real attestation. Under the access design lpw-15 proves the relay closed in
+two halves (lpw-15.4: the module's name check and the client's name function); the rig over two
+gated hosts is R-lpw-8-RELAYRIG, and R-lpg-0-ATTESTRELAY stays open until it has run. The record
+states that no world build is given the production attestation keys before then. lpw-15 also has to
+build what a bind needs on the world's side and no slice lists: the private table of the world's
+names, the owner-only reducer that writes it, and a development recipe that writes one fingerprint
+into both the shell document and that table; and the shell document's fingerprint field moves from
+lpw-18 to lpw-15.
+
 ### lpw-9 — a private server applies the host's open or password rule
 
 type: feature · tier: hard
