@@ -868,6 +868,53 @@ after: [acs-17]
 - **acs-18.5:** WHEN a browser visits a friends server for the first time, THE CLIENT SHALL show both the host notice and the gate's own sentence.
 - DoD: acs-18.1 to acs-18.5 green; `just ci` green; one browser flow through a real gate under `Password`, run once with CI's own environment before the PR opens (acs-17's build note on the rig); `docs/hosting.md` no longer says that a friend in a browser is never asked for the password; `docs/local-play.md` "What stays on a shared computer" says a browser keeps the token per tab.
 
+Build note (acs-18): After the door let a browser tab in, nothing knocks again on that page load. If
+the world then stops admitting the identity (the host moved the rule from open to password while the
+tab played, an admission was withdrawn, or the tab's token is withheld after two rejected connects,
+which an anonymous connect can never clear under password), the page retries its connection as
+before acs-18 and shows no prompt; only a reload knocks again. The desktop shell has the same gap
+after its one knock. Not built in acs-18: no way to tell a connect the world refused for admission
+from a lost link was measured (client/src/net/connection.ts onConnectError gets the SDK's error and
+nothing of the refusal).
+
+Build note (acs-18): A gate that opens announces its first line with announceNow, and the frame's
+own label (pumpAnnouncements) replaces it in the live region within the 500 ms window: a screen
+reader hears the frame's label and not the gate's sentence. acs-18 queues the first gate line
+together with the host notice (queueNotice) on a first visit to a friends server, so that case is
+heard; every other gate opening (the official server's sign-in gate, a world's gate with no notice
+due) still loses its first line. The fix is to say a gate's first line through queueNotice in
+shell/menu.ts showSignInGate; tests that spy liveRegion.announce (shell/menu.test.ts saidCount) then
+move to the pump.
+
+Build note (acs-18): isTokenShaped and its 4096-byte limit exist twice: client/src/net/worldDoor.ts
+(the door's reader, which a browser page runs and so needs no Node) and
+desktop/electron/src/publish.ts (Buffer.byteLength). publish.ts was outside acs-18's touches; a test
+in desktop/electron/src/worldDoor.test.ts pins that the two agree. One of them can re-export the
+other.
+
+Build note (acs-18): As built: the world's own page in a browser (private target, pageIsWorld, not
+the desktop shell) is handed a door by main.ts (WORLD_DOOR) whether or not the build names an
+account service. connect() knocks once in place of its cold start (createDoorPass,
+client/src/net/worldDoor.ts) and attemptBuild() returns at once until the pass has passed, so no
+path builds before it. The door's gate is the world gate's phase door (worldGateStep), shown by
+shell/menu.ts before any identity and without a ticket source. The token the door makes is kept by
+AuthTokenGate.keepFromDoor: written to the tab's sessionStorage slot and held in memory ahead of it.
+A page at /bind-return is an ordinary load: bindTicket.ts takes the code off the address first, the
+knock carries the tab's token and touches nothing of the bind. The desktop shell's knock delegates
+to the same reader (knockAt). What a later slice on this page must keep: the knock happens before
+the connection and after the code is taken; the field #menu-entry-input is emptied by takeEntry, by
+a hide and when it leaves the view.
+
+Build note (acs-18): The browser flow's rig (client/e2e/browser-bind.spec.ts): the gate's door is
+the real createDoor with the host's public key (GET /v1/identity/public-key), a password record from
+the real passwordHasher, and an owner that does through the spacetime CLI what the app's owner
+session does. The module's rule names are lowercase in CLI JSON ('{"password":[]}', '{"open":[]}')
+and an identity argument is a one-element tuple ('[["0x<hex>"]]'). The door counts 5 attempts per
+source and identity per 10 minutes, so a repeated run needs a fresh door per test (the rig builds
+one per visit). Run it with CI's environment on a private in-memory host: STDB_SERVER and
+VITE_STDB_URI on one port, VITE_STDB_DB=monster-realm, MR_DEV_MODULE_WASM naming a dev_reducers
+build (just ci leaves a default-profile build in target/).
+
 ### acs-19 — a returned sign-in code leaves the address bar before the page loads anything else
 
 type: feature · tier: routine · size: S
@@ -876,6 +923,7 @@ after: [acs-18]
 - Residuals: R-acs-17-acs-17.2 and R-acs-17-NOTEAC6CE6, one defect. Whoever merges this slice closes both.
 - Why: in the production bundle the page's own chunks and the wasm load before the first module of `main.ts` runs, so the one-use code stays in the address bar for that long, and for good when the page fails to start. The verifier is needed to redeem it, so a code alone gives nobody a ticket: LOW.
 - Known: a second module script in `client/index.html`, which the residual proposes, may be bundled into the same entry and then gain nothing: measure the built page first. `/shell-config.js` is a classic script that already runs before any module. The page's policy allows scripts of its own origin only, none inline. The return is still taken once, by one piece of code, and the page of every other host behaves as it does today.
+- Since acs-18 the page knocks at the world's door before it connects. The code is taken off the address before that knock, and the knock touches nothing of the bind (acs-18's build note "As built"): keep both. The browser flow now has two tests, an open world and one with a password; extend the open one.
 
 - **acs-19.1:** WHEN a production page loads at `/bind-return`, THE CLIENT SHALL take the fragment off the address bar before the wasm or any chunk of the client has loaded, proved in the browser flow with the wasm's answer held back; the code it took SHALL still be redeemed once.
 

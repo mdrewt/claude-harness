@@ -58,9 +58,9 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    now against App ID 480 in the dev profiles (operator, 2026-11-23: the Steamworks account exists,
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
    acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
-   own app id and publisher key. **Open now: acs-18**, a
-   browser at a friends server with a password (an open server's sign-in, acs-16 and acs-17, is
-   built), then acs-19, a returned code's time in the address bar. A world under `Allowlist` waits
+   own app id and publisher key. **Open now: acs-19**,
+   a returned code's time in the address bar (a browser's sign-in at a friends server, open or with
+   a password, is built: acs-16 to acs-18). A world under `Allowlist` waits
    until a host can open one (`R-lpw-19-BUILD`). **Early access is gated on it** (every world checks its players' accounts with it).
 2. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
@@ -219,7 +219,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   audit of the content, SpacetimeDB 2.16.1 with the native test host, mutation gating on a pull
   request's changed server lines, tactical content in the rows it describes, and two schema
   consolidations. Open, as residuals: a browser cannot join a friends server that enforces ownership
-  (`R-lpw-19-BUILD`; since acs-17 it can sign in at an open one), no packaged Electron app carries the host binary (`R-lpw-12-NOTEB66D79`), and
+  (`R-lpw-19-BUILD`; since acs-18 it can sign in at an open one and at one with a password; `Allowlist` is left), no packaged Electron app carries the host binary (`R-lpw-12-NOTEB66D79`), and
   an NPC's step is written twice (`R-lpw-26-NOTE575048`). The desktop flows are proved end to end on
   Linux only, in separate specs: no run went from a clean install to a friend's visit in one flow,
   and none has had a world redeem a ticket the desktop app got. The records are the game's
