@@ -15,66 +15,69 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-193 — Package the host binary beside the Electron app (from lpw-12 NOTEB66D79, deferred 2026-12-24)
-`touches: desktop/electron/package.mjs, desktop/electron/package.d.mts, desktop/electron/src/package.test.ts, desktop/electron/build.mjs, desktop/electron/licenses/**, desktop/e2e/package.spec.ts, scripts/shell-compare/package-electron.mjs, scripts/shell-compare/kit.test.mjs, scripts/shell-compare/README.md, justfile, justfile.test.mjs, docs/hosting.md, docs/local-play.md, docs/refactors/desktop-shells.md, ARCHITECTURE.md, README.md`
-`after:` — · source: lpw-12 · residual: R-lpw-12-NOTEB66D79
-`category: loop-ops · severity: MED`
+### rb-194 — a start whose telling of names fails leaves a dns: or ip: name listed (from lpw-49 NOTE18E910, deferred 2026-12-26)
+`touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/e2e/acme.spec.ts, docs/hosting.md, docs/local-play.md, docs/DECISIONS.md`
+`after:` — · source: lpw-49 · residual: R-lpw-49-NOTE18E910
+`category: security-privacy · severity: LOW`
 
-type: feature · tier: routine · size: M
-closes: R-lpw-12-NOTEB66D79
-Evidence: read at game `63b863e9`; lines are at that commit.
+type: feature · tier: routine · size: S
+closes: R-lpw-49-NOTE18E910, R-lpw-49-NOTE311899, R-lpw-49-NOTEA4D96B, R-lpw-48-NOTE0A86E9, R-ci-fix-20261226T1710-NOTE47DC19, R-ci-fix-20261226T1710-NOTE364348
+Evidence: read at game `2ff5fe8b`; lines are at that commit.
 
-**What is at stake.** The closed beta gives players the Electron app, and a player's own world needs the host that app
-starts. The app looks for it beside its own files (`HOST_BINARY`, `desktop/electron/src/main.ts:158`) and refuses to host
-without it (`assertBuildHosts`, `desktop/electron/src/worlds.ts`), and nothing puts it there: `just desktop-build` leaves
-none, only `just server-package` takes one, and each e2e spec links the developer's own into `dist/host`. The one script
-that lays the app out as installed (`scripts/shell-compare/package-electron.mjs`) belongs to a measuring kit, copies no
-host, and has its tests in `kit.test.mjs`, which no recipe or CI job runs.
+**What is at stake.** Six small faults in how the standalone server looks after its certificate and the names its world
+lists. None has been seen in play; each was found in review.
+- A world whose names could not be told at a start opens with a warning and is never told again while it runs, unless a
+  certifier runs beside it (`server.ts`, the `named(issued?.named === true)` call). A start without `--domain` or
+  `--public-address` after a run with one can so go on listing a `dns:` or `ip:` name with no certificate behind it.
+- A start whose new certificate cannot be written to `tls/acme/` is refused (`acme.ts` `keepIssued`, called by `started`),
+  though a renewal in the same state serves it. A server restarted in a loop spends a certificate each time, of the 5
+  that Let's Encrypt gives one name in 7 days.
+- `dnsNamesOf` splits Node's subjectAltName text on `, ` and heeds no quoting, and a domain's leaf whose dates cannot be
+  read is neither expired nor ever due (`certificateRefusal`; an address's leaf is refused for that).
+- A clock ahead by just under two thirds of a certificate's life makes each new one fall due soon after it is issued: an
+  order an hour, with no warning. Only one due already when asked for is held back (`dueWhenAsked`).
+- The expiry warning says the world no longer lists the name before the world has answered (`wake`).
+- `stop()` does not wait for a wake's write of the record (`settleClock`, awaited by the wake alone).
 
 **Design notes**
-- One new recipe, `just desktop-package module="world"`, beside `server-package` and shaped like it: it runs
-  `desktop-build <module>`, finds the host as that recipe does, and leaves a plain tree (no archive, no installer) in
-  `desktop/dist/monster-realm-desktop/`. The two recipes share how the host is found; do not write it a third time.
-- One implementation of the layout. Move `packageElectron` and `bindingDirectory` to `desktop/electron/`, and have the
-  kit's script call them, so the measured tree and the shipped one cannot drift. The kit measures an app with no host and
-  takes another repository root: keep both working. The file names in `touches:` are a proposal.
-- The app finds every part by its place beside `main.cjs`, so the tree keeps those places. Change no path in `main.ts`, and
-  add no environment variable or switch that names one.
-- `desktop/electron/dist` is copied whole today. After an e2e run it holds `host/spacetimedb-standalone` as a link to the
-  developer's toolchain, and it holds `server.cjs`, which the app does not use. The package takes the host it was given,
-  as a regular file, whatever `dist/host` holds.
-- The output directory is emptied first, so refuse a directory of another name, as `assembleServerPackage` does, in the
-  recipe's entry. The kit names its own directories.
-- The `world` module enforces ownership. An app built with it and with no `MR_WORLD_ISSUER` makes worlds its own player
-  cannot enter play in. The build already prints that no service is named; the recipe's comment and the document say what it
-  means for a package. It is not refused here.
-- The host is under the Business Source License 1.1, which asks that the licence be shown on each copy. Keep the licence
-  file of the pinned version (`LICENSE.txt` at the tag `v2.16.1` of `clockworklabs/SpacetimeDB`, fetched once, committed
-  unchanged) and put it beside the host in both packages.
-- Not here: an installer, an archive, signing, a Steam depot, trimming Electron's files, macOS, a CI job that uploads the
-  tree, and running it on Windows (`R-lpw-46-NOTEF19FB6` and the release work own those).
+- .1: keep the world open and try again; do not refuse the start. Where a certifier runs, its wakes already tell the world
+  again within `WAKE_MAX_MS`: do not add a second teller beside it. `nameWorld` (`worlds.ts`) needs no change: it drops
+  `tls/named` before it calls the host when a further name may be listed, so a second call is sent.
+- .2: serve it as `renew` does, with the same warning. An unwritten certificate is still lost at the next start, and the
+  15 minutes between the asks of starts stay. Dropping the kept certificate when the domain, address or authority changes
+  is documented behaviour and stays.
+- .3: `X509Certificate.checkHost` with wildcards and the common name switched off reads the names as the address arm's
+  `checkIP` does.
+- .4: one rule for both: due already, or due within a tenth of its life, when it was asked for. The wait and the warning are
+  those `dueWhenAsked` gives today; say in the warning what is true of both. A certificate issued under a right clock has
+  two thirds of its life before it is due, so the e2e's short ones are not caught by it.
+- .5: two lines: the expiry at once, and that the world no longer lists the name once the world has answered.
+  `acme.spec.ts:1714` and `acme.test.ts:3649` pin today's one line; they change with it.
 
-- **rb-193.1:** WHEN `just desktop-package` runs, THE SYSTEM SHALL leave in `desktop/dist/monster-realm-desktop/` a tree that
-  holds Electron, the app, the embedded module and the host named to it, the host as a regular file with its execute bit at
-  the place `main.ts` looks for it, also when `dist/host` already holds a link or another file.
+- **rb-194.1:** WHEN a start could not tell the world its names and no certifier runs, THE SYSTEM SHALL tell it again at
+  least once a minute until the world has answered, and not after `stop` or `abort`, which SHALL leave no timer.
 
-- **rb-193.2:** WHEN the host is missing, the build embeds no module, or another part is missing, THE SYSTEM SHALL refuse,
-  name the part, and leave an earlier package as it was.
+- **rb-194.2:** WHEN an order of a start gives a certificate that can be served and `cert.pem` or the record cannot be
+  written, THE SYSTEM SHALL warn and serve that certificate instead of refusing the start.
 
-- **rb-193.3:** WHEN the packaged program is started from a copy of the tree outside the repository, THE SYSTEM SHALL create
-  a world from the launcher and show its page, with the world's host running from the tree's own binary, and quitting SHALL
-  leave no host.
+- **rb-194.3:** THE SYSTEM SHALL refuse as not for the domain a leaf with no DNS name equal to it, also when the text of
+  another name holds `, DNS:<domain>`, and SHALL refuse a leaf for a domain whose dates cannot be read or end before they
+  begin.
 
-- **rb-193.4:** THE SYSTEM SHALL put the host's licence text beside the host in the app's package and in the server package.
+- **rb-194.4:** WHEN a certificate falls due within a tenth of its life of the time it was asked for, THE SYSTEM SHALL
+  warn once that the clock may be wrong and place the next order no sooner than for one that was due when asked for.
 
-Documents, in the same PR: how to build the package, what is in it and what was not run (a section in `docs/hosting.md` or
-`docs/refactors/desktop-shells.md`, one home), `ARCHITECTURE.md`'s `desktop/` row in a few words, and every sentence that
-says no step packages this app.
+- **rb-194.5:** WHEN the certificate held expires, THE SYSTEM SHALL say once that it has expired and is still served, and
+  SHALL say that the world no longer lists the name only after the world has answered that telling without an error.
 
-Tests: .1, .2 and .4 as unit tests of the layout over a made-up repository, as `kit.test.mjs` does it, in a file
-`just desktop-test` runs (`desktop/electron/src/**/*.test.ts`); the kit's own cases for the moved functions move with them,
-each assertion kept. The refusal and licence halves of the server package may run `build.mjs` as a child. .3 is one Electron
-spec that `just desktop-e2e electron` runs with the `open_join` module, which starts the packaged program by its path with
-Chromium's sandbox on and reads the host's `/proc/<pid>/exe`; it is skipped under Tauri. CI's `desktop` job took 25 minutes on
-the last pull request: one created world is enough, and the tree is made once.
-Lenses: `reviewer`.
+- **rb-194.6:** WHEN `stop()` is called while a wake is writing the record, THE SYSTEM SHALL resolve it only after that write
+  has settled.
+
+Documents, in the same PR: `docs/hosting.md` ("Renewal", "When it fails", the clock sentence under "A certificate for a
+public address"), the two certificate entries of `docs/DECISIONS.md` (the spacing; "Not defended" says an unwritten
+certificate is asked for again and a fast clock renews too often), and `docs/local-play.md` only where a line becomes false.
+
+Tests: unit tests in `acme.test.ts` (.2 to .6) and `server.test.ts` (.1) over the rigs there, each failing before the fix.
+.3 needs a made-up leaf: reuse the test file's own certificate writer. The e2e change is the pinned expiry line alone; run
+`just desktop-e2e electron e2e/acme.spec.ts` once.
+Lenses: `reviewer`, `red-team`.

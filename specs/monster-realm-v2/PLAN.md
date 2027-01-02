@@ -219,7 +219,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   audit of the content, SpacetimeDB 2.16.1 with the native test host, mutation gating on a pull
   request's changed server lines, tactical content in the rows it describes, and two schema
   consolidations. Open, as residuals: a browser cannot join a friends server that enforces ownership
-  (`R-lpw-19-BUILD`; since acs-18 it can sign in at an open one and at one with a password; `Allowlist` is left), no packaged Electron app carries the host binary (`R-lpw-12-NOTEB66D79`), and
+  (`R-lpw-19-BUILD`; since acs-18 it can sign in at an open one and at one with a password; `Allowlist` is left), and
   an NPC's step is written twice (`R-lpw-26-NOTE575048`). The desktop flows are proved end to end on
   Linux only, in separate specs: no run went from a clean install to a friend's visit in one flow,
   and none has had a world redeem a ticket the desktop app got. The records are the game's
