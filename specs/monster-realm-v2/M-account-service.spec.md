@@ -294,6 +294,7 @@ blocked: operator-dev-host — lifted when the operator points `auth.monster-rea
 - **acs-5.2:** WHEN a dev build of the client and module, run on another machine, signs in an entitled and a not-entitled tester account against the hosted instance, THE SYSTEM SHALL let only the entitled one join, recorded in the runbook.
 - Testers use private worlds on dev builds only where the build names the hosted-dev account service for worlds (lpw-23; operator, 2026-11-22, monster-realm#849). lpw-23 ends the forgeable local-dev attestation key (R-acs-3-DEVKEY-FORGEABLE), so acs-13 was dropped by lpw-35's design.
 - DoD: acs-5.1 and acs-5.2 recorded; `just ci` green.
+- Once it is deployed, `R-close-M-local-play-ONEFLOW` (MED) can be built: one desktop run from a clean install to a friend's visit with a world ticket. Until then it cannot: a dev module asks this instance alone (`DEV_WORLD_CHECK_URL`, `server-module/src/accounts.rs`), because the host refuses a check address on loopback.
 
 ### acs-6 — the module trusts issuers by build and admits only entitled players
 
