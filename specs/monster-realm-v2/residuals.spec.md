@@ -15,69 +15,69 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-194 — a start whose telling of names fails leaves a dns: or ip: name listed (from lpw-49 NOTE18E910, deferred 2026-12-26)
-`touches: desktop/electron/src/acme.ts, desktop/electron/src/acme.test.ts, desktop/electron/src/server.ts, desktop/electron/src/server.test.ts, desktop/e2e/acme.spec.ts, docs/hosting.md, docs/local-play.md, docs/DECISIONS.md`
-`after:` — · source: lpw-49 · residual: R-lpw-49-NOTE18E910
-`category: security-privacy · severity: LOW`
+### rb-195 — a player cannot erase or export their world binding on a world build (from lpw-15 NOTEF43B6E, deferred 2026-11-22)
+`touches: client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/shell/account.ts, client/src/shell/account.test.ts, client/src/shell/commands.ts, client/src/shell/commands.test.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/shell/session.ts, client/src/shell/session.test.ts, client/src/ui/screens/types.ts, client/src/ui/battlePolicy.ts, client/src/ui/battlePolicy.test.ts, client/src/ui/contextStack.test.ts, client/src/main.dispatch.test.ts, client/src/ui/privacyModel.ts, client/src/ui/privacyModel.test.ts, client/src/ui/privacyBanner.ts, client/src/ui/privacyBanner.test.ts, client/src/ui/privacyView.ts, client/src/ui/privacyView.test.ts, client/src/ui/privacyView.i18n.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/src/main.ts, client/src/main.privacyWiring.test.ts, client/src/main.worldAccount.test.ts, ARCHITECTURE.md, docs/DECISIONS.md, docs/hosting.md`
+`after:` — · source: lpw-15 · residual: R-lpw-15-NOTEF43B6E
+`category: security-privacy · severity: MED`
 
-type: feature · tier: routine · size: S
-closes: R-lpw-49-NOTE18E910, R-lpw-49-NOTE311899, R-lpw-49-NOTEA4D96B, R-lpw-48-NOTE0A86E9, R-ci-fix-20261226T1710-NOTE47DC19, R-ci-fix-20261226T1710-NOTE364348
-Evidence: read at game `2ff5fe8b`; lines are at that commit.
+type: feature · tier: routine · size: M
+closes: R-lpw-15-NOTEF43B6E
+Evidence: read at game `2bd75a8a`; lines are at that commit.
 
-**What is at stake.** Six small faults in how the standalone server looks after its certificate and the names its world
-lists. None has been seen in play; each was found in review.
-- A world whose names could not be told at a start opens with a warning and is never told again while it runs, unless a
-  certifier runs beside it (`server.ts`, the `named(issued?.named === true)` call). A start without `--domain` or
-  `--public-address` after a run with one can so go on listing a `dns:` or `ip:` name with no certificate behind it.
-- A start whose new certificate cannot be written to `tls/acme/` is refused (`acme.ts` `keepIssued`, called by `started`),
-  though a renewal in the same state serves it. A server restarted in a loop spends a certificate each time, of the 5
-  that Let's Encrypt gives one name in 7 days.
-- `dnsNamesOf` splits Node's subjectAltName text on `, ` and heeds no quoting, and a domain's leaf whose dates cannot be
-  read is neither expired nor ever due (`certificateRefusal`; an address's leaf is refused for that).
-- A clock ahead by just under two thirds of a certificate's life makes each new one fall due soon after it is issued: an
-  order an hour, with no warning. Only one due already when asked for is held back (`dueWhenAsked`).
-- The expiry warning says the world no longer lists the name before the world has answered (`wake`).
-- `stop()` does not wait for a wake's write of the record (`settleClock`, awaited by the wake alone).
+**What is at stake.** A single-player world or a friends server that checks accounts keeps a row about each player: a
+handle for their account, and whether it owns the game. The module lets a player erase it, and with it their character
+(`unbind_world_account`, `server-module/src/world_binding.rs:305`; the operator ruled what it erases on monster-realm#976
+and #997). No client code calls it, so a player has no way to ask. The export half of the row is built: the control shows
+without an `account` row (`ui/privacyModel.ts`, `exportPermitted` for a dark account) and the module's export carries
+`world_account` (`server-module/src/privacy.rs:1317`).
 
 **Design notes**
-- .1: keep the world open and try again; do not refuse the start. Where a certifier runs, its wakes already tell the world
-  again within `WAKE_MAX_MS`: do not add a second teller beside it. `nameWorld` (`worlds.ts`) needs no change: it drops
-  `tls/named` before it calls the host when a further name may be listed, so a second call is sent.
-- .2: serve it as `renew` does, with the same warning. An unwritten certificate is still lost at the next start, and the
-  15 minutes between the asks of starts stay. Dropping the kept certificate when the domain, address or authority changes
-  is documented behaviour and stays.
-- .3: `X509Certificate.checkHost` with wildcards and the common name switched off reads the names as the address arm's
-  `checkIP` does.
-- .4: one rule for both: due already, or due within a tenth of its life, when it was asked for. The wait and the warning are
-  those `dueWhenAsked` gives today; say in the warning what is true of both. A certificate issued under a right clock has
-  two thirds of its life before it is due, so the e2e's short ones are not caught by it.
-- .5: two lines: the expiry at once, and that the world no longer lists the name once the world has answered.
-  `acme.spec.ts:1714` and `acme.test.ts:3649` pin today's one line; they change with it.
+- Client only. The reducer, its refusals and what it erases do not change; no schema, binding or protocol change.
+- `decision-defaulted:world-unlink-home=Profile, Privacy section`, beside the deletion and export controls, with the same
+  two-step confirm (Keep has focus first). Copy may be improved by the build; it has to say what .2 lists.
+- Whether the world holds a row is read from the own `my_world_account` row (`ownEntitlement`, `net/connection.ts`), on a
+  `local` or `private` target only. `not owned` counts: that player may erase the row too.
+- The account of the account service is another thing from this link, and deleting it ("Delete my account") is another
+  control. The words must not let a player take one for the other.
+- After the unbind the identity has neither row. Today a row that leaves raises nothing (`followAccountRow`), and the next
+  snapshot repeats `lastRaised` or runs first contact (`decideJoin`), so a dropped link could start the player anew unasked.
+  Raise a gate phase of its own, held through `lastRaised`. Its one row is `checkIn()` where the client has a ticket
+  source; with none, one status line and no join. The own `player` row goes in the same transaction: a batch that still
+  holds it must not lower the gate.
+- Only the client whose own call was answered raises the gate. A row that leaves for another reason (a move, the owner's
+  drop, another page of the identity) is handled as it is now.
+- A page loaded again is a new start: it checks in by itself, as today. The confirm says so.
+- The in-flight lock and the notice line of `privacyStep` are the ones to use. A dropped link clears the lock as it does
+  for the other three requests; a call whose answer was lost shows the world's state at the next snapshot, never a success.
 
-- **rb-194.1:** WHEN a start could not tell the world its names and no certifier runs, THE SYSTEM SHALL tell it again at
-  least once a minute until the world has answered, and not after `stop` or `abort`, which SHALL leave no timer.
+- **rb-195.1:** WHILE a connection to a `local` or `private` target holds its own `my_world_account` row, THE SYSTEM SHALL
+  show in Profile's Privacy section a control that removes the player from this world, and SHALL show none without that row
+  or on an `official` or `test` target.
 
-- **rb-194.2:** WHEN an order of a start gives a certificate that can be served and `cert.pem` or the record cannot be
-  written, THE SYSTEM SHALL warn and serve that certificate instead of refusing the start.
+- **rb-195.2:** WHEN the player presses that control, THE SYSTEM SHALL send nothing and ask for a confirmation that says
+  that the character, monsters, items, money, quests and rank in this world are erased for good, that the player's account
+  and other worlds are not touched, and that coming back starts a new character. Keep, and every way the section closes,
+  SHALL disarm it.
 
-- **rb-194.3:** THE SYSTEM SHALL refuse as not for the domain a leaf with no DNS name equal to it, also when the text of
-  another name holds `, DNS:<domain>`, and SHALL refuse a leaf for a domain whose dates cannot be read or end before they
-  begin.
+- **rb-195.3:** WHEN the player confirms on a live link, THE SYSTEM SHALL call `unbind_world_account` once, and SHALL start
+  no other privacy request until it is answered; with no live link it SHALL send nothing, say so, and stay armed.
 
-- **rb-194.4:** WHEN a certificate falls due within a tenth of its life of the time it was asked for, THE SYSTEM SHALL
-  warn once that the clock may be wrong and place the next order no sooner than for one that was due when asked for.
+- **rb-195.4:** IF the world refuses the call, THEN THE SYSTEM SHALL show the refusal in the section's notice, leave the
+  player in the world and raise no gate.
 
-- **rb-194.5:** WHEN the certificate held expires, THE SYSTEM SHALL say once that it has expired and is still served, and
-  SHALL say that the world no longer lists the name only after the world has answered that telling without an error.
+- **rb-195.5:** WHEN the world has answered the call without an error, THE SYSTEM SHALL close the player's frames, show a
+  gate that says they were removed from this world, and send no join and no account check until the player asks for one,
+  also when the link drops and comes back. Asking SHALL run the account check and, when it is accepted, the join, which
+  lowers the gate.
 
-- **rb-194.6:** WHEN `stop()` is called while a wake is writing the record, THE SYSTEM SHALL resolve it only after that write
-  has settled.
+- **rb-195.6:** WHILE a player holds a world link and no `account` row, THE SYSTEM SHALL keep the data-export request
+  enabled (a pin of what is built).
 
-Documents, in the same PR: `docs/hosting.md` ("Renewal", "When it fails", the clock sentence under "A certificate for a
-public address"), the two certificate entries of `docs/DECISIONS.md` (the spacing; "Not defended" says an unwritten
-certificate is asked for again and a fast clock renews too often), and `docs/local-play.md` only where a line becomes false.
+Documents, in the same PR: `ARCHITECTURE.md` ("The client's half", and "Erasing it" where it says who calls the unbind),
+`docs/hosting.md` one line for a host whose friend asks to be removed, and the unbind's entry of `docs/DECISIONS.md` only
+where a line becomes false.
 
-Tests: unit tests in `acme.test.ts` (.2 to .6) and `server.test.ts` (.1) over the rigs there, each failing before the fix.
-.3 needs a made-up leaf: reuse the test file's own certificate writer. The e2e change is the pinned expiry line alone; run
-`just desktop-e2e electron e2e/acme.spec.ts` once.
-Lenses: `reviewer`, `red-team`.
+Tests: unit tests beside each module, and the whole path through `main.ts` in `main.worldAccount.test.ts` (.1, .3, .4, .5
+with a reconnect). Each but .6 fails before the change. No browser test reaches a world that holds an account (the e2e
+rigs name no world), so say in the PR that the path was not run against a real host.
+Lenses: `reviewer`, `red-team` (a second press, a reconnect between the call and its answer, a stale batch).
