@@ -58,9 +58,9 @@ rules, privacy model, and all live decisions are the game repo's own docs: `ARCH
    now against App ID 480 in the dev profiles (operator, 2026-11-23: the Steamworks account exists,
    and Valve's identity check takes about four weeks), with acs-12 following the shell (lpw-11).
    acs-11, production, is `blocked:operator-steamworks` until the operator supplies the game's
-   own app id and publisher key. **Open now: acs-19**,
-   a returned code's time in the address bar (a browser's sign-in at a friends server, open or with
-   a password, is built: acs-16 to acs-18). A world under `Allowlist` waits
+   own app id and publisher key. **Nothing here is open to
+   build now**: acs-5 and acs-11 wait on the operator (a browser's sign-in at a friends server, open
+   or with a password, is built: acs-16 to acs-19). A world under `Allowlist` waits
    until a host can open one (`R-lpw-19-BUILD`). **Early access is gated on it** (every world checks its players' accounts with it).
 2. **M25 Security audit & launch sign-off** (`M25-security-audit.spec.md`, respecced 2026-09;
    S0 done) — `blocked:checkpoint-2-ratification`: S2 changes a frozen schema and waits for the
