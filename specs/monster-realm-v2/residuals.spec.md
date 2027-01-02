@@ -15,70 +15,50 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-189 — one account keeps one character after the service changes its handle key
-`touches: account-service/src/worldHandle.ts, account-service/src/worldHandle.test.ts, account-service/src/worldTicket.ts, account-service/src/worldTicket.test.ts, server-module/src/account_checks.rs, server-module/src/account_checks_tests.rs, server-module/src/world_binding.rs, server-module/src/schema.rs, docs/account-service.md, docs/refactors/account-checks.md, docs/runbooks/account-service.md, ARCHITECTURE.md`
-`after:` — · source: wr261211-c · residual: R-wr261211-c-REKEYFIRST
-`category: data-integrity · severity: MED`
+### rb-191 — a token minted for another application is refused on the host's HTTP routes, on every run (from lpg-0 HTTPAUDIENCE, deferred 2026-11-14)
+`touches: evals/account-e2e.eval.mjs, client/src/evals/accountE2eDriver.test.ts, docs/local-play.md, docs/spacetimedb-2.16.md, docs/testing-facts.md, docs/refactors/client-shell.md`
+`after:` — · source: lpg-0 · residual: R-lpg-0-HTTPAUDIENCE
+`category: security-privacy · severity: MED`
 
-type: feature · tier: hard · size: M
-closes: R-wr261211-c-REKEYFIRST
-Evidence: `memory/projects/residual-reviews/rv-20270102t0432z.md`, cluster 1; lines are at game `5f69d9f2`.
+type: feature · tier: routine · size: S
+closes: R-lpg-0-HTTPAUDIENCE
+Evidence: `memory/projects/residual-reviews/rv-20270102t0432z.md` (kept open at its merge); lines are at game `a72eb93e`.
 
-**What is at stake.** A world knows an account by a handle the account service seals with a key. The runbook has the
-operator change that key, with no wait and no warning about worlds (`docs/runbooks/account-service.md:189-195`). A player
-who then opens a friends server from a second client, before the world has re-checked the first, is taken for
-somebody new. They start again with no character. The two rows then stay apart: the later re-check of the first finds the
-newer handle taken and leaves the row under the old one (`server-module/src/account_checks.rs:804-828`).
-
-**What was measured.** Two throwaway tests on a scratch copy of `5f69d9f2`, both on the `open_join` test build:
-
-- The first identity holds the row and a character. A second identity checks in with the same account under a newer key's
-  handle. The check was accepted, two rows were stored, and the character stayed with the first identity.
-- An identity that checks in again itself under the newer handle, before its re-check, is refused with "this identity
-  already holds another account here".
-
-Under the same key, the same move carries the character over, as lpw-42 built it.
+**What is at stake.** The host does not read a token's audience. The module's connect reducer does, and it is the only
+check (`server-module/src/accounts.rs`, `audience_allowed`). A player can skip the WebSocket and call a reducer or read
+tables with a plain HTTP request, so the refusal has to hold there too. It held when measured by hand on 2.11.0
+(`docs/local-play.md:3108-3129`). At the pinned 2.16.1 that token was not sent over HTTP again
+(`docs/local-play.md:3157-3162`), and no test in the repository sends it there: `evals/account-e2e.eval.mjs` sends it over
+a WebSocket only. A host upgrade that stopped running the connect reducer on those routes would go unseen.
 
 **Design notes**
-- The world cannot tell that two handles are one account. Only the service can: it keeps every key
-  (`account-service/src/worldHandle.ts:41-45`).
-- One way: the answer to a ticket also lists the account's handles in that world under the other keys. The
-  module's reader ignores members it does not know (`server-module/src/account_checks.rs:260-268`), so an old world works with a
-  new service; with a default, a new world works with an old service.
-- The module then treats a row under any listed handle as the account's row: it replaces the handle, on the host's list
-  too (`replace_on_allowlist`, `server-module/src/world_binding.rs:219`), and goes on as it does today.
-- All the refusals of a move stay: the ticket's name must be able to carry one, and neither side may be in a battle or a
-  trade. A refusal writes nothing.
-- A listed handle needs the same checks as the answered one (`HANDLE_MAX_BYTES`, `server-module/src/account_checks.rs:91`). An
-  answer that lists one that fails them is an answer that cannot be read.
-- Accounts already split are out of scope: when more than one row exists for the account's handles, keep today's answer.
-- For the owner, `add_to_allowlist` runs before anything is replaced (`server-module/src/account_checks.rs:742-746`), so a full
-  list that holds the older handle would refuse its own owner.
-- Under `Allowlist` a player with no account row and no admission row is refused before a ticket is sent
-  (`server-module/src/access.rs:122-127`). That stays. Such a player gets in through the owner's relay.
-- No table changes. In `schema.rs` and `world_binding.rs` only text does: it says a re-check alone puts a newer handle in an
-  older one's place (`server-module/src/schema.rs:2174-2182`, `server-module/src/world_binding.rs:18-19`), as do
-  `ARCHITECTURE.md:795-798` and `ARCHITECTURE.md:1058-1059`. A test holds part of the manifest's wording.
-- `docs/account-service.md:956-961` says a new key "changes no account's standing". That is false today and true after this.
+- `evals/` is closed to new files (`standards/testing-tdd.md`); this extends the live phase of one that stays. No new
+  host, build, publish or driver process.
+- `runOwnershipPhase` has what is needed: the dev-enforcing database, `mintJwt`, `callReducer`, and an entitled token
+  with the right audience whose `join_game` is accepted. Mint one more token that differs from that one in its subject and
+  its audience (`WRONG_AUDIENCE`) alone, so that nothing but the audience can be the reason for a refusal.
+- Use that database, not the driver's: a right-audience token sent to the driver's provisions a third `account` row, and
+  `checkSqlTruth` requires exactly two.
+- `sqlTable` reads as the owner through the CLI. The `/sql` request here carries the token under test, so it needs a
+  request of its own.
+- No product code changes. If a route does not refuse the token, stop: that is a security defect. Report it in the PR
+  and park; do not loosen the criterion.
 
-- **rb-189.1:** (R-wr261211-c-REKEYFIRST) WHEN an identity redeems a ticket, no row holds the answered handle, and one row of
-  another identity holds one of the account's older handles, THE SYSTEM SHALL move the character and the row to the
-  redeeming identity as it does under one key, store the newer handle, and leave one row for the account.
+- **rb-191.1:** (R-lpg-0-HTTPAUDIENCE) WHEN a token of the listed issuer, signed with its key and entitled, but minted for
+  another audience, is sent to `POST /v1/database/<db>/call/join_game`, THE SYSTEM SHALL answer 403 with the body
+  `unrecognized audience`, and the database SHALL hold no `account` row and no `player` row more than before.
 
-- **rb-189.2:** (R-wr261211-c-REKEYFIRST) WHEN the identity whose own row holds the older handle redeems the ticket itself, and
-  no row holds the answered handle, THE SYSTEM SHALL accept it and put the newer handle on that row.
+- **rb-191.2:** (R-lpg-0-HTTPAUDIENCE) WHEN the same token is sent to `POST /v1/database/<db>/sql` with a query on a
+  public table, THE SYSTEM SHALL answer 403 with that body and no row. WHEN the entitled token with the listed audience
+  sends the same query to the same database, THE SYSTEM SHALL answer 200.
 
-- **rb-189.3:** (R-wr261211-c-REKEYFIRST) WHEN a redeem is accepted and the host's list holds the account's older handle, THE
-  SYSTEM SHALL put the newer handle in its place, whether or not the account had a row, also on a full list of 256, and
-  the list SHALL not grow.
+Documents, in the same PR: `docs/local-play.md` (its two places that say the token was not sent again over HTTP or runs
+over a WebSocket only) and the row of `docs/spacetimedb-2.16.md` on the connect reducer say what the run now shows. Two
+corrections owed from earlier merges: `docs/testing-facts.md`'s "No rollback" holds for reducers only, since the native
+host's procedure transactions restore rows and write counts on `Err` (rb-189 relies on it); and
+`docs/refactors/client-shell.md` line 3 calls `main.ts` the entry module, which has been `client/src/entry.ts` since acs-19.
 
-- **rb-189.4:** (R-wr261211-c-REKEYFIRST) WHEN a move from a row under an older handle is refused, THE SYSTEM SHALL give the
-  reason the same move gets under one key and write no account row, list entry or character row. WHEN the answer lists no
-  older handle, THE SYSTEM SHALL answer and write exactly what it does today.
-
-- **rb-189.5:** (R-wr261211-c-REKEYFIRST) WHEN the service answers a ticket, THE SYSTEM SHALL list handles of that account in
-  that world alone, one for each other key in the file. WHEN the file holds one key, the answer SHALL not have the member.
-
-Tests: rb-189.1 to rb-189.4 by unit tests in `account_checks_tests.rs`, rb-189.1 to rb-189.3 seen red first; rb-189.5 in
-`worldTicket.test.ts` with one key and with two. The tests that compare the whole answer use one key, so they stay as
-they are. Lenses: `reviewer`, `red-team`, `reducer-security-auditor`.
+Tests: both criteria in the live phase of `evals/account-e2e.eval.mjs`. The behaviour is expected to hold already, so show
+that the check can fail: run it once on a scratch copy whose module accepts any audience, and put that red output in
+the PR. If the verdict is a pure function, its cases go in `client/src/evals/accountE2eDriver.test.ts`.
+Lenses: `reviewer`.
