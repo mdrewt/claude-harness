@@ -15,71 +15,66 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-192 — Content validation refuses an NPC outside its wander disc and a Heal(_) NPC more than one  (from ts-6b-2 NOTE0BB6A2, deferred 2026-11-13)
-`touches: game-core/src/content.rs, game-core/src/world.rs, game-core/src/lib.rs, game-core/src/load_test_zones_tests.rs, server-module/src/content.rs, server-module/src/content_tests.rs, ARCHITECTURE.md`
-`after:` — · source: ts-6b-2 · residual: R-ts-6b-2-NOTE0BB6A2
-`category: content · severity: LOW`
+### rb-193 — Package the host binary beside the Electron app (from lpw-12 NOTEB66D79, deferred 2026-12-24)
+`touches: desktop/electron/package.mjs, desktop/electron/package.d.mts, desktop/electron/src/package.test.ts, desktop/electron/build.mjs, desktop/electron/licenses/**, desktop/e2e/package.spec.ts, scripts/shell-compare/package-electron.mjs, scripts/shell-compare/kit.test.mjs, scripts/shell-compare/README.md, justfile, justfile.test.mjs, docs/hosting.md, docs/local-play.md, docs/refactors/desktop-shells.md, ARCHITECTURE.md, README.md`
+`after:` — · source: lpw-12 · residual: R-lpw-12-NOTEB66D79
+`category: loop-ops · severity: MED`
 
 type: feature · tier: routine · size: M
-closes: R-ts-6b-2-NOTE0BB6A2, R-eo-4-NOTECD94AD, R-wr261204-k-NOTEF7B0A6, R-wr261204-u-NOTE60C430, R-ts-6b-3-NOTE772D93,
-R-st-77-NOTEEA18D2
-Evidence: `memory/projects/residual-reviews/rv-20270102t0432z.md` ("Next cluster candidate: content checks"); every row was
-read again at game `2da1970e`, and lines are at that commit.
+closes: R-lpw-12-NOTEB66D79
+Evidence: read at game `63b863e9`; lines are at that commit.
 
-**What is at stake.** `sync_content_inner` (`server-module/src/content.rs:27`) checks all content before it writes any.
-It reads no placement: an NPC or a heal location on a wall, off the map or in a walled-off corner loads, and the player
-finds an NPC nobody can reach or a healer that refuses. A reward above a cap never fits, so the server refuses the talk
-or the quest's last step every time (`server-module/src/npc.rs:177`), and a misspelt optional species field is ignored.
-The shipped content has none of these faults, so nothing changes for a player today; the next content edit, or a
-modder's, gets an error that names the row.
+**What is at stake.** The closed beta gives players the Electron app, and a player's own world needs the host that app
+starts. The app looks for it beside its own files (`HOST_BINARY`, `desktop/electron/src/main.ts:158`) and refuses to host
+without it (`assertBuildHosts`, `desktop/electron/src/worlds.ts`), and nothing puts it there: `just desktop-build` leaves
+none, only `just server-package` takes one, and each e2e spec links the developer's own into `dist/host`. The one script
+that lays the app out as installed (`scripts/shell-compare/package-electron.mjs`) belongs to a measuring kit, copies no
+host, and has its tests in `kit.test.mjs`, which no recipe or CI job runs.
 
 **Design notes**
-- The placement checks are one new pure function in `game-core/src/content.rs` over the NPCs, the heal locations and the
-  zone maps, called in the server's validate phase after `validate_zone_maps`, `validate_npc_content` and
-  `validate_npc_interactions`. Do not add a parameter to those: about forty test calls pass no maps.
-- Every error names the `npc_id` or the `location_id`, and the tile.
-- Reuse what is there: `map_for`, `TileMap::is_walkable`, `TileMap::terrain_at`, `spawn()`, `manhattan_distance`,
-  `MAX_ITEM_STACK`, `MAX_BALANCE`. `npc/rules.rs` has a private `is_shallow_water`; share it, do not copy it.
-- Reachable means: from `spawn()` in zone 0, by steps onto walkable tiles and by warps. A breadth-first walk over one zone
-  exists as a test helper (`reachable_from_spawn`, `game-core/src/world.rs:2659`); the product function follows warps too.
-  Stepping onto a warp's source moves the player away, so the walk continues from its target, not past its source.
-  An NPC's own tile does not block the walk.
-- A load-test zone has no warp, and no NPC or heal location either, so the checks ask nothing of it. A zone that no warp
-  reaches is not a fault by itself.
-- No content file changes and `CONTENT_VERSION` stays. If a shipped row fails a check, the check or the reading is wrong:
-  stop and say so in the PR.
-- Not here: R-wr261204-u-NOTE1D701F (four comment lines in content files). Correcting them changes the content hash, so it
-  waits for the next content-version bump.
+- One new recipe, `just desktop-package module="world"`, beside `server-package` and shaped like it: it runs
+  `desktop-build <module>`, finds the host as that recipe does, and leaves a plain tree (no archive, no installer) in
+  `desktop/dist/monster-realm-desktop/`. The two recipes share how the host is found; do not write it a third time.
+- One implementation of the layout. Move `packageElectron` and `bindingDirectory` to `desktop/electron/`, and have the
+  kit's script call them, so the measured tree and the shipped one cannot drift. The kit measures an app with no host and
+  takes another repository root: keep both working. The file names in `touches:` are a proposal.
+- The app finds every part by its place beside `main.cjs`, so the tree keeps those places. Change no path in `main.ts`, and
+  add no environment variable or switch that names one.
+- `desktop/electron/dist` is copied whole today. After an e2e run it holds `host/spacetimedb-standalone` as a link to the
+  developer's toolchain, and it holds `server.cjs`, which the app does not use. The package takes the host it was given,
+  as a regular file, whatever `dist/host` holds.
+- The output directory is emptied first, so refuse a directory of another name, as `assembleServerPackage` does, in the
+  recipe's entry. The kit names its own directories.
+- The `world` module enforces ownership. An app built with it and with no `MR_WORLD_ISSUER` makes worlds its own player
+  cannot enter play in. The build already prints that no service is named; the recipe's comment and the document say what it
+  means for a package. It is not refused here.
+- The host is under the Business Source License 1.1, which asks that the licence be shown on each copy. Keep the licence
+  file of the pinned version (`LICENSE.txt` at the tag `v2.16.1` of `clockworklabs/SpacetimeDB`, fetched once, committed
+  unchanged) and put it beside the host in both packages.
+- Not here: an installer, an archive, signing, a Steam depot, trimming Electron's files, macOS, a CI job that uploads the
+  tree, and running it on Windows (`R-lpw-46-NOTEF19FB6` and the release work own those).
 
-- **rb-192.1:** (R-eo-4-NOTECD94AD, R-wr261204-k-NOTEF7B0A6) WHEN an NPC's spawn tile, an NPC's home tile or a heal
-  location's tile is outside its zone's map or not walkable, or its zone has no map, THE SYSTEM SHALL refuse the content.
+- **rb-193.1:** WHEN `just desktop-package` runs, THE SYSTEM SHALL leave in `desktop/dist/monster-realm-desktop/` a tree that
+  holds Electron, the app, the embedded module and the host named to it, the host as a regular file with its execute bit at
+  the place `main.ts` looks for it, also when `dist/host` already holds a link or another file.
 
-- **rb-192.2:** (R-eo-4-NOTECD94AD) WHEN no walkable tile beside an NPC's home or beside a heal location's tile can be
-  reached from the player's spawn by steps and warps, THE SYSTEM SHALL refuse the content.
+- **rb-193.2:** WHEN the host is missing, the build embeds no module, or another part is missing, THE SYSTEM SHALL refuse,
+  name the part, and leave an earlier package as it was.
 
-- **rb-192.3:** (R-wr261204-u-NOTE60C430) WHEN an NPC's spawn or home tile is shallow water, THE SYSTEM SHALL refuse the
-  content. A heal location on shallow water is not refused by this rule.
+- **rb-193.3:** WHEN the packaged program is started from a copy of the tree outside the repository, THE SYSTEM SHALL create
+  a world from the launcher and show its page, with the world's host running from the tree's own binary, and quitting SHALL
+  leave no host.
 
-- **rb-192.4:** (R-ts-6b-2-NOTE0BB6A2) WHEN an NPC's spawn is further from its home than its `wander_radius` (Manhattan),
-  THE SYSTEM SHALL refuse the content. WHEN an NPC with `interaction: Heal(id)` is in another zone than that heal location,
-  or its distance from home to the heal tile plus its `wander_radius` is more than 1, THE SYSTEM SHALL refuse it: a player
-  beside the NPC must be within `TALK_RANGE` (2) of the heal tile, which is what the heal reducer measures from.
+- **rb-193.4:** THE SYSTEM SHALL put the host's licence text beside the host in the app's package and in the server package.
 
-- **rb-192.5:** (R-ts-6b-3-NOTE772D93) WHEN a quest's reward gives more than `MAX_ITEM_STACK` of one item, counted over all
-  its entries for that item, or more than `MAX_BALANCE` currency, THE SYSTEM SHALL refuse the content. The same item limit
-  holds for the `GrantItem` effects of one node's `auto_effects` and of one choice's `effects`, each list counted whole, as
-  `apply_effects_to_db` counts it. Exactly the cap is accepted.
+Documents, in the same PR: how to build the package, what is in it and what was not run (a section in `docs/hosting.md` or
+`docs/refactors/desktop-shells.md`, one home), `ARCHITECTURE.md`'s `desktop/` row in a few words, and every sentence that
+says no step packages this app.
 
-- **rb-192.6:** (R-st-77-NOTEEA18D2) WHEN a species row holds a key that `Species` does not know, THE SYSTEM SHALL refuse to
-  load it, with an error that names the key.
-
-- **rb-192.7:** THE SYSTEM SHALL accept the shipped content, and the content of the `load_test_zones` build, under every
-  check above, and the server's content sync SHALL run the placement checks before it writes a row.
-
-Documents, in the same PR: the doc comments that list the checks of each validator, and `ARCHITECTURE.md` only where it
-lists what content validation refuses.
-
-Tests: ordinary unit tests beside the validators in `game-core/src/content.rs`, one refused and one accepted case at each
-boundary, on small maps built in the test; the load-test build's case goes in `game-core/src/load_test_zones_tests.rs`.
-`game-core/tests/interact_reachability.rs` stays as it is.
+Tests: .1, .2 and .4 as unit tests of the layout over a made-up repository, as `kit.test.mjs` does it, in a file
+`just desktop-test` runs (`desktop/electron/src/**/*.test.ts`); the kit's own cases for the moved functions move with them,
+each assertion kept. The refusal and licence halves of the server package may run `build.mjs` as a child. .3 is one Electron
+spec that `just desktop-e2e electron` runs with the `open_join` module, which starts the packaged program by its path with
+Chromium's sandbox on and reads the host's `/proc/<pid>/exe`; it is skipped under Tauri. CI's `desktop` job took 25 minutes on
+the last pull request: one created world is enough, and the tree is made once.
 Lenses: `reviewer`.
