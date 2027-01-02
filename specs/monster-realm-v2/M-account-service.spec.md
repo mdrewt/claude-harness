@@ -930,6 +930,11 @@ after: [acs-18]
 - **acs-19.2:** WHEN the client fails to start on that page, THE CLIENT SHALL leave no code in the address bar.
 - DoD: acs-19.1 and acs-19.2 green; `just ci` green; the DECISIONS entry of acs-17 no longer accepts that the code stays in the address bar.
 
+Build note (acs-19): docs/refactors/client-shell.md line 3 calls client/src/main.ts 'the entry
+module'. Since acs-19 the page's module script is client/src/entry.ts, which imports main.ts;
+main.ts is the composition root. Not edited in the slice: mr-touches refused the file while rb-188
+was unmerged and declared no touches.
+
 ## Post-integration verification
 
 - Phase 1: `just ci` green with acs-1 to acs-7 merged; a developer runs `just account-dev`, makes an
