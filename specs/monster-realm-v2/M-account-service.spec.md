@@ -754,24 +754,133 @@ after: [acs-16]
 - **acs-17.7:** WHEN a real browser presses sign-in on a page the gate serves, signs in at the `local-dev` service and continues, THE SYSTEM SHALL bring it back to that page with a ticket that the service's `POST /world/check` answers for that account under the page's own address.
 - DoD: acs-17.1 to acs-17.7 green; `just ci` green; `docs/hosting.md` says how a package is built so that a browser can enter play and which servers that holds for; the design record, the DECISIONS entry and `docs/refactors/account-checks.md` no longer say that no page starts a bind.
 
-### acs-18 — a browser passes the door of a friends server that has a password or a list
+Build note (acs-17): The page's and the gate's half of the browser bind, as built (rule Open only;
+for acs-18). START: a browser page gets the bind source only on a private target, in a build whose
+client names VITE_MR_WORLD_TICKET_ISSUER, and only when the page is the world's own (pageIsWorld: an
+https page and a wss world on one host and port); it never gets the OIDC source there, and any other
+private page has no source. The press is the world gate's existing row (no new screen):
+connection.checkIn() asks the source for a ticket, the source answers sign-in-needed, and the
+connection calls source.signIn(). signIn() draws 32 random bytes as a base64url verifier, awaits its
+SHA-256 challenge, stores the verifier in this tab's sessionStorage under mr.bindVerifier.v1, and
+submits a form POST <issuer>/bind with exactly return (location.origin), db and challenge, in that
+order. Nothing is sent or stored before the press. RETURN: the gate (a listener beyond loopback
+whose build names the service) serves GET /bind-return, with or without a query, as the client page.
+client/src/net/bindTicket.ts is the first module main.ts imports; when it is evaluated, and only at
+pathname /bind-return, it reads the fragment, calls history.replaceState(null, '', '/'), and reads
+and removes the verifier whatever the fragment says. It holds {code, verifier} only for a fragment
+that is exactly #code=<43 base64url> and a stored verifier of 43 to 128 characters;
+#error=access_denied and every other shape hold nothing, and the world's gate then shows as on any
+first visit. REDEEM: the connection's first contact calls source.ticket(), which forgets the code
+and then posts code=<code>&verifier=<verifier> as application/x-www-form-urlencoded to
+<issuer>/bind/redeem with credentials omit, cache no-store, redirect error, and a 15 s deadline.
+Status 200 with an own ticket of 43 base64url characters goes to the world's check_account;
+everything else is unreachable on the world's gate, and only the next press starts another bind. A
+world that knows the identity (not-entitled or moved) asks for no ticket by itself, so main.ts calls
+checkIn() once for such a report while the source holdsCode() (a code under 60 s old by
+performance.now()) and until this identity has joined on this page load. GATE: with a service named,
+page and shell-document answers carry Content-Security-Policy = the world's policy with the service
+added to connect-src and form-action '<service> https://steamcommunity.com', and Referrer-Policy
+strict-origin-when-cross-origin (https service) or origin (http service, which the rules allow only
+on localhost or 127.0.0.1); with none named every answer is as before. The service comes from the
+client build's VITE_MR_WORLD_TICKET_ISSUER through desktop/electron/build.mjs
+(__MR_WORLD_TICKET_ISSUER__) and openToFriends.ts to listenBeyond({accountService}). What acs-18
+must keep: the door relays nothing of a bind today; a page behind the door has the same origin as
+the world only if the door's page is served by the same listener; the password prompt must come
+before the press, because the press leaves the page and only sessionStorage survives the round trip.
+Not reached by any test: a join after a bind and the world's own check_account against an account
+service (the e2e suite's module names an internet service and its world has no name, so
+check_account refuses before it sends anything), Steam's pages, a public certificate, an ip: name, a
+second machine, a browser other than Chromium.
 
-type: feature · tier: hard · size: M
-touches: client/src/net/worldDoor.ts, client/src/net/worldDoor.test.ts, client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/e2e/browser-bind.spec.ts, desktop/electron/src/worldDoor.ts, desktop/electron/src/worldDoor.test.ts, desktop/electron/src/hostGate.ts, desktop/electron/src/hostGate.test.ts, docs/local-play.md, docs/hosting.md, docs/DECISIONS.md, ARCHITECTURE.md
+Build note (acs-17): acs-17.2 says the client takes the fragment off the address bar before it makes
+any request. Measured on the production bundle: the entry chunk statically imports a shared chunk
+that awaits the wasm, so the browser loads the page's own chunks and the wasm before any module of
+the entry is evaluated. The fragment is therefore off before the client connects or sends anything
+of its own, but it stays in the address bar while those same-origin files load, and for good when
+the page fails to start. Those loads carry no fragment (a Referer never holds one) and go to the
+page's own origin. The criterion was built and tested in that reading (fragment off before
+connect()).
+
+Build note (acs-17): A link that drops while the redemption is in flight loses that sign-in:
+firstContact presents a ticket only on the connection that asked for it, and the code is already
+spent, so the player signs in again.
+
+Build note (acs-17): On a browser's first visit to a private server the host notice
+(chrome.status.privateHostNotice) takes the feedback line of the world's gate, so the gate's own
+sentence (world.gate.signIn.body) is not shown on the visit where the player first meets the sign-in
+row. Measured in client/e2e/browser-bind.spec.ts, which pins the notice there; the behaviour is the
+base's (client/src/shell/menu.ts:97).
+
+Build note (acs-17): client/e2e/browser-bind.spec.ts and client/e2e/signin-gate.spec.ts each start
+the local-dev account service on port 4455, which the profile fixes. CI runs them in separate shards
+on separate runners; a local just e2e-shards that puts both in flight at once makes one of them
+refuse to start (each refuses a taken port).
+
+Build note (acs-17): docs/local-play.md, 'What stays on a shared computer', says a browser keeps a
+private world's token in localStorage. A browser keeps it per tab in sessionStorage
+(client/src/net/authToken.ts tokenPersistenceFor), and that was so before acs-17; the sentence is
+part of the attestation design's record and was left as it stood.
+
+Build note (acs-17): STEAM_SIGN_IN_ORIGIN in desktop/shell-core/src/lib.rs is a second copy of the
+origin of the account service's STEAM_OPENID_ENDPOINT (account-service/src/config.ts), and nothing
+in the build compares them: the desktop package cannot import the account service's module, and the
+rules crate reads no TypeScript. If the endpoint's origin changes, the gate's form-action keeps the
+old one, and a browser's Steam sign-in from a friends server's page is blocked by the page's policy.
+
+Build note (acs-17): The browser flow's rig (client/e2e/browser-bind.spec.ts), as built, for a slice
+that copies it (acs-18): the page is a production vite build, and client/src/net/connectionConfig.ts
+dbOf refuses the database name monster-realm in one, at build time and in the page on the document
+the gate serves; CI and the nightly run the e2e suite with VITE_STDB_DB=monster-realm. The rig
+therefore publishes the module, with its data deleted, to a database of its own,
+<VITE_STDB_DB>-browser-bind, puts the gate in front of it and names it in the build. The module it
+needs has the build profile test (a build that asks an account service; CI builds it with --features
+dev_reducers and names it in MR_DEV_MODULE_WASM). With that variable set the rig reads the
+artefact's mr_build_profile section and refuses, before its publish, one whose first line is not
+profile=test: just ci (module-definition) leaves a default build at
+target/wasm32-unknown-unknown/release/monster_realm_module.wasm, and with it the flow fails at the
+world's gate. With the variable unset it publishes an open_join build from server-module, as
+client/e2e/global-setup.ts does. A new e2e spec must be run once with CI's own environment
+(STDB_SERVER and VITE_STDB_URI on a private host, VITE_STDB_DB=monster-realm) before its PR opens:
+the first run of this one used another database name and passed.
+
+### acs-18 — a browser passes the door of a friends server that has a password
+
+type: feature · tier: hard · size: L
+touches: client/src/net/worldDoor.ts, client/src/net/worldDoor.test.ts, client/src/net/authToken.ts, client/src/net/authToken.test.ts, client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/main.ts, client/src/main.worldAccount.test.ts, client/src/main.hostNotice.test.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/shell/session.ts, client/src/shell/session.test.ts, client/src/shell/views.ts, client/src/ui/claimModel.ts, client/src/ui/claimModel.test.ts, client/src/ui/menuView.ts, client/src/ui/menuView.test.ts, client/src/ui/screens/mainMenuScreen.ts, client/src/ui/screens/mainMenuScreen.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/index.html, client/src/styles.css, client/e2e/browser-bind.spec.ts, desktop/electron/src/worldDoor.ts, desktop/electron/src/worldDoor.test.ts, docs/local-play.md, docs/hosting.md, docs/account-service.md, docs/DECISIONS.md, ARCHITECTURE.md
 after: [acs-17]
-- Residuals: the rest of R-lpw-19-BUILD (the door under `Allowlist`) and R-lpw-14-lpw-14.10 (a browser joiner is asked for a `Password` world's password). Whoever merges this slice closes both, if their gates are met.
-- Why: the gate's door (`POST /v1/door`) already checks a password and relays a ticket, and already takes a request from the page it served. Only the desktop shell knocks on it, so under `Password` and `Allowlist` a friend in a browser loads the page and the world refuses them.
-- Contract: the page knocks at its own origin's door, with its connection's token when it has one and the door's answer read as strictly as the shell's `knock` reads it. Under `Password` it asks the player for the password, sends it to that door and nowhere else, and keeps it nowhere. Under `Allowlist` the ticket `acs-17`'s source gives is relayed through the door, once, in place of `check_account`. An identity the door makes is used by this tab alone. The door's counts, caps and order do not change.
-- The touches are re-read against `origin/master` once `acs-17` has merged, by whoever launches this slice.
+- Residuals: R-lpw-14-lpw-14.10 (a browser joiner is asked for a `Password` world's password), R-acs-17-NOTEB7E09F (the host notice hides the gate's sentence on a first visit) and R-acs-17-NOTE23AABD (a stale paragraph in `docs/local-play.md`). R-lpw-19-BUILD stays open after this slice, for `Allowlist` alone.
+- Why: the gate's door (`POST /v1/door`) already checks a password, and already takes a request from the page it served. Only the desktop shell knocks on it, so under `Password` a friend in a browser loads the page and the world refuses them.
+- `decision-defaulted:browser-allowlist=after-a-host-can-open-one` — re-read at a2f67d4f: neither the app nor the standalone server can open a world under `Allowlist` (`AccessRule` in `desktop/launcher/src/bridge.ts` is `open` or `password`), and the door calls every other rule `password`. So no page can meet that rule, and the ticket's way through the door is not built here. Reversible: it is a slice of its own once a host can choose the rule.
+- Contract, the knock: the page knocks at its own origin's door before it connects, because the world refuses an unadmitted identity at the connect and the page has no other way to learn the rule. Only the world's own page in a browser knocks (`pageIsWorld` on a `private` target), whether or not the build names an account service; the desktop shell and a `local` target do not change. It sends its tab's token when it has one, and reads the door's answer as strictly as the shell's `knock` does (no door, a token the server does not know, and an answer it cannot read included). `knock` is in a module that needs Node; the desktop already imports from `client/src`, so one reader in `client/src/net/worldDoor.ts` that both use is preferred to a second copy. The shell's answers do not change.
+- Contract, the identity: an identity the door makes comes with a token, and this tab connects with it and keeps it where it keeps a world's token today (`tokenPersistenceFor` answers `tab`), never on the device. An admitted identity is not asked again: the page that comes back from a sign-in (`/bind-return`) still holds its token, so it knocks, enters and redeems its code. The code lives 60 s, and the knock may not spend it.
+- Contract, the password: it is asked for on the world's gate, by the input rules the name field follows (`client/src/ui/renameView.ts`), in a field that hides it. It goes to that door and nowhere else, and is kept nowhere. The door's counts, caps and order do not change.
+- The prompt comes before the sign-in press: the press leaves the page, and only `sessionStorage` survives it (acs-17's first build note).
+- The host notice (`chrome.status.privateHostNotice`, `main.ts` `onReady`) takes the gate's feedback line on a browser's first visit, and would hide the password's sentence as it hides the sign-in's. Both are to be readable on that visit. `browser-bind.spec.ts` pins the notice there today: that assertion changes, and the PR names it.
 
-- **acs-18.1:** WHEN a page in a browser opens a world under `Password`, THE CLIENT SHALL ask for the password, and a right one SHALL let the same identity connect and reach the account check.
+- **acs-18.1:** WHEN a page in a browser opens a world under `Password`, THE CLIENT SHALL ask for the password, and a right one SHALL let the identity the door admitted connect and reach the account check.
 
-- **acs-18.2:** WHEN the door answers that the password is wrong, that there were too many attempts, that it is busy or that the world is closed, THE CLIENT SHALL say which and offer another try, and SHALL not knock again by itself.
+- **acs-18.2:** WHEN the door answers that the password is wrong, that there were too many attempts, that it is busy or that the world is closed, or does not answer, THE CLIENT SHALL say which and offer another try, and SHALL not knock again by itself.
 
-- **acs-18.3:** WHEN a page in a browser opens a world under `Allowlist` and holds a ticket, THE CLIENT SHALL send it through the door once; a listed account SHALL enter and another SHALL be told it is not on the list.
+- **acs-18.3:** WHEN the door answers, THE CLIENT SHALL write no password or token to a log or to `localStorage`, and SHALL send the password to no address but the page's own origin.
 
-- **acs-18.4:** WHEN the door answers, THE CLIENT SHALL write no password, ticket or token to a log or to `localStorage`, and SHALL send the password to no address but the page's own origin.
-- DoD: acs-18.1 to acs-18.4 green; `just ci` green; `docs/hosting.md` no longer says that a friend in a browser is never asked for the password.
+- **acs-18.4:** WHEN an identity the world has admitted opens the page again in the same tab, a return from a sign-in included, THE CLIENT SHALL ask for no password; WHEN the world is `Open` or has no door, THE CLIENT SHALL enter as it does today.
+
+- **acs-18.5:** WHEN a browser visits a friends server for the first time, THE CLIENT SHALL show both the host notice and the gate's own sentence.
+- DoD: acs-18.1 to acs-18.5 green; `just ci` green; one browser flow through a real gate under `Password`, run once with CI's own environment before the PR opens (acs-17's build note on the rig); `docs/hosting.md` no longer says that a friend in a browser is never asked for the password; `docs/local-play.md` "What stays on a shared computer" says a browser keeps the token per tab.
+
+### acs-19 — a returned sign-in code leaves the address bar before the page loads anything else
+
+type: feature · tier: routine · size: S
+touches: client/index.html, client/vite.config.ts, client/src/net/bindTicket.ts, client/src/net/bindTicket.test.ts, client/src/main.ts, client/src/indexShell.smoke.test.ts, client/e2e/browser-bind.spec.ts, docs/local-play.md, docs/DECISIONS.md, ARCHITECTURE.md
+after: [acs-18]
+- Residuals: R-acs-17-acs-17.2 and R-acs-17-NOTEAC6CE6, one defect. Whoever merges this slice closes both.
+- Why: in the production bundle the page's own chunks and the wasm load before the first module of `main.ts` runs, so the one-use code stays in the address bar for that long, and for good when the page fails to start. The verifier is needed to redeem it, so a code alone gives nobody a ticket: LOW.
+- Known: a second module script in `client/index.html`, which the residual proposes, may be bundled into the same entry and then gain nothing: measure the built page first. `/shell-config.js` is a classic script that already runs before any module. The page's policy allows scripts of its own origin only, none inline. The return is still taken once, by one piece of code, and the page of every other host behaves as it does today.
+
+- **acs-19.1:** WHEN a production page loads at `/bind-return`, THE CLIENT SHALL take the fragment off the address bar before the wasm or any chunk of the client has loaded, proved in the browser flow with the wasm's answer held back; the code it took SHALL still be redeemed once.
+
+- **acs-19.2:** WHEN the client fails to start on that page, THE CLIENT SHALL leave no code in the address bar.
+- DoD: acs-19.1 and acs-19.2 green; `just ci` green; the DECISIONS entry of acs-17 no longer accepts that the code stays in the address bar.
 
 ## Post-integration verification
 
