@@ -15,69 +15,59 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-195 — a player cannot erase or export their world binding on a world build (from lpw-15 NOTEF43B6E, deferred 2026-11-22)
-`touches: client/src/net/connection.ts, client/src/net/connection.runtime.test.ts, client/src/net/worldTicket.ts, client/src/net/worldTicket.test.ts, client/src/shell/account.ts, client/src/shell/account.test.ts, client/src/shell/commands.ts, client/src/shell/commands.test.ts, client/src/shell/menu.ts, client/src/shell/menu.test.ts, client/src/shell/session.ts, client/src/shell/session.test.ts, client/src/ui/screens/types.ts, client/src/ui/battlePolicy.ts, client/src/ui/battlePolicy.test.ts, client/src/ui/contextStack.test.ts, client/src/main.dispatch.test.ts, client/src/ui/privacyModel.ts, client/src/ui/privacyModel.test.ts, client/src/ui/privacyBanner.ts, client/src/ui/privacyBanner.test.ts, client/src/ui/privacyView.ts, client/src/ui/privacyView.test.ts, client/src/ui/privacyView.i18n.test.ts, client/src/ui/i18n/catalog.en.ts, client/src/ui/i18n/catalog.fr.ts, client/src/ui/i18n/messageIds.ts, client/src/main.ts, client/src/main.privacyWiring.test.ts, client/src/main.worldAccount.test.ts, ARCHITECTURE.md, docs/DECISIONS.md, docs/hosting.md`
-`after:` — · source: lpw-15 · residual: R-lpw-15-NOTEF43B6E
-`category: security-privacy · severity: MED`
+### rb-196 — a player's key bindings and text size follow them into a pinned friends server (from lpw-18 NOTEA9B9E4, deferred 2026-12-25)
+`touches: desktop/electron/src/main.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/channels.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/settings.ts, desktop/electron/src/settings.test.ts, desktop/e2e/tls.spec.ts, desktop/e2e/driver.ts, desktop/e2e/electronDriver.ts, ARCHITECTURE.md, docs/DECISIONS.md`
+`after:` — · source: lpw-18 · residual: R-lpw-18-NOTEA9B9E4
+`category: ux-a11y · severity: MED`
 
-type: feature · tier: routine · size: M
-closes: R-lpw-15-NOTEF43B6E
-Evidence: read at game `2bd75a8a`; lines are at that commit.
+type: feature · tier: routine · size: S
+closes: R-lpw-18-NOTEA9B9E4
+Evidence: read at game `871958d6`; lines are at that commit.
 
-**What is at stake.** A single-player world or a friends server that checks accounts keeps a row about each player: a
-handle for their account, and whether it owns the game. The module lets a player erase it, and with it their character
-(`unbind_world_account`, `server-module/src/world_binding.rs:305`; the operator ruled what it erases on monster-realm#976
-and #997). No client code calls it, so a player has no way to ask. The export half of the row is built: the control shows
-without an `account` row (`ui/privacyModel.ts`, `exportPermitted` for a dark account) and the module's export carries
-`world_account` (`server-module/src/privacy.rs:1317`).
+**What is wrong.** The client keeps the key and pad tables in `localStorage['mr.controls']` (`client/src/input/bindingStore.ts:31`)
+and the text size in `localStorage['mr.display']` (`client/src/ui/displayPrefs.ts:10`). The Electron app opens every pinned
+server in a session partition of its own (`pinnedSession`, `desktop/electron/src/main.ts:363`), and a partition has its own
+storage. A player who remapped a key or made the text larger finds the defaults again in each friend's server with a pin.
 
 **Design notes**
-- Client only. The reducer, its refusals and what it erases do not change; no schema, binding or protocol change.
-- `decision-defaulted:world-unlink-home=Profile, Privacy section`, beside the deletion and export controls, with the same
-  two-step confirm (Keep has focus first). Copy may be improved by the build; it has to say what .2 lists.
-- Whether the world holds a row is read from the own `my_world_account` row (`ownEntitlement`, `net/connection.ts`), on a
-  `local` or `private` target only. `not owned` counts: that player may erase the row too.
-- The account of the account service is another thing from this link, and deleting it ("Delete my account") is another
-  control. The words must not let a player take one for the other.
-- After the unbind the identity has neither row. Today a row that leaves raises nothing (`followAccountRow`), and the next
-  snapshot repeats `lastRaised` or runs first contact (`decideJoin`), so a dropped link could start the player anew unasked.
-  Raise a gate phase of its own, held through `lastRaised`. Its one row is `checkIn()` where the client has a ticket
-  source; with none, one status line and no join. The own `player` row goes in the same transaction: a batch that still
-  holds it must not lower the gate.
-- Only the client whose own call was answered raises the gate. A row that leaves for another reason (a move, the owner's
-  drop, another page of the identity) is handled as it is now.
-- A page loaded again is a new start: it checks in by itself, as today. The confirm says so.
-- The in-flight lock and the notice line of `privacyStep` are the ones to use. A dropped link clears the lock as it does
-  for the other three requests; a call whose answer was lost shows the world's state at the next snapshot, never a success.
+- The shell carries the two records; the client does not change and the page gets no new verb. The bridge holds only the
+  verbs the operator allowed (#892), and the game's `docs/DECISIONS.md` ("The client reaches its host through ports")
+  gives storage no port. `decision-defaulted:settings-carry=the game preload and a file of the shell's`.
+- The game preload runs in the page's origin before any page script (`gamePreload.ts`). At the start it puts the shell's kept
+  records into the page's storage; when the page goes it hands the two records to the main process. Measure which events
+  are seen when the window is closed, the app quits and the page is loaded again. A page loaded again must not get an older
+  record than the one it had: the window's arguments are fixed when it is made.
+- The partition is a boundary between worlds. What crosses it is these two records and nothing else of the page's storage:
+  no reconnect token, no address, no notice. The main process takes them only from the game window (`senderIs`), bounds their
+  length, reads them with the client's own total parsers (`parseBindings`, `parsePadBindings`, `parseTextStep`) and keeps what
+  those answer, written again, never the text it was sent.
+- One file in the app's data folder, written whole (`writeWholeSync`, `host.ts`). A kept record wins over the page's own;
+  with none kept, the page's own stands and is taken when the page goes, so nobody loses a table made before this change.
+- The Tauri app refuses a pinned address, and its worlds share one storage: no change. A browser tab: no change.
 
-- **rb-195.1:** WHILE a connection to a `local` or `private` target holds its own `my_world_account` row, THE SYSTEM SHALL
-  show in Profile's Privacy section a control that removes the player from this world, and SHALL show none without that row
-  or on an `official` or `test` target.
+- **rb-196.1:** WHEN the Electron app opens a world, pinned or not, and the shell holds the player's key and pad tables or text
+  size, THE SYSTEM SHALL have them in the page's storage before the client reads it, so the first frame uses them.
 
-- **rb-195.2:** WHEN the player presses that control, THE SYSTEM SHALL send nothing and ask for a confirmation that says
-  that the character, monsters, items, money, quests and rank in this world are erased for good, that the player's account
-  and other worlds are not touched, and that coming back starts a new character. Keep, and every way the section closes,
-  SHALL disarm it.
+- **rb-196.2:** WHEN a player has changed a key, a pad button or the text size in a world and its page goes (the window closed, the
+  app quit, the page loaded again), THE SYSTEM SHALL keep the change, and the next world opened, pinned or not, SHALL have it;
+  a page loaded again SHALL have it too.
 
-- **rb-195.3:** WHEN the player confirms on a live link, THE SYSTEM SHALL call `unbind_world_account` once, and SHALL start
-  no other privacy request until it is answered; with no live link it SHALL send nothing, say so, and stay armed.
+- **rb-196.3:** WHILE the shell holds no record of a kind, THE SYSTEM SHALL leave the page's own record of that kind as it is.
 
-- **rb-195.4:** IF the world refuses the call, THEN THE SYSTEM SHALL show the refusal in the section's notice, leave the
-  player in the world and raise no gate.
+- **rb-196.4:** THE SYSTEM SHALL carry nothing of a page's storage but the two records: a reconnect token or any other key of one
+  world's storage SHALL reach neither the shell's file nor another world's storage.
 
-- **rb-195.5:** WHEN the world has answered the call without an error, THE SYSTEM SHALL close the player's frames, show a
-  gate that says they were removed from this world, and send no join and no account check until the player asks for one,
-  also when the link drops and comes back. Asking SHALL run the account check and, when it is accepted, the join, which
-  lowers the gate.
+- **rb-196.5:** IF what the page hands over does not come from the game window, is too long, or is not a record the client's
+  parsers know, THEN THE SYSTEM SHALL keep what it had; an unknown member inside a valid record SHALL not be kept.
 
-- **rb-195.6:** WHILE a player holds a world link and no `account` row, THE SYSTEM SHALL keep the data-export request
-  enabled (a pin of what is built).
+- **rb-196.6:** IF the shell's file is missing, damaged or cannot be written, THEN THE SYSTEM SHALL open the world as it does today,
+  and play SHALL go on.
 
-Documents, in the same PR: `ARCHITECTURE.md` ("The client's half", and "Erasing it" where it says who calls the unbind),
-`docs/hosting.md` one line for a host whose friend asks to be removed, and the unbind's entry of `docs/DECISIONS.md` only
-where a line becomes false.
+Documents, in the same PR: `ARCHITECTURE.md` (the shell's row or the client's line on `mr.controls`, one sentence), and in
+`docs/DECISIONS.md` the entry "A pinned world gets a browser session of its own": what crosses between sessions, and why.
 
-Tests: unit tests beside each module, and the whole path through `main.ts` in `main.worldAccount.test.ts` (.1, .3, .4, .5
-with a reconnect). Each but .6 fails before the change. No browser test reaches a world that holds an account (the e2e
-rigs name no world), so say in the PR that the path was not run against a real host.
-Lenses: `reviewer`, `red-team` (a second press, a reconnect between the call and its answer, a stale batch).
+Tests: unit tests of the store and the hand-over beside their module (.3 to .6), and the Electron driver for .1, .2 and .4: an
+unpinned world, then a pinned one (`e2e/tls.spec.ts` has the rig), a remap and a text size made in each and seen in the other.
+.1, .2 and .5 fail before the change. Say in the PR what was not run on Windows or macOS.
+Lenses: `reviewer`, `red-team` (a page that writes its own text into the record, a close during the load, a second window on
+the same origin: the door's hidden one).
