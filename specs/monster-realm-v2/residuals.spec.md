@@ -15,57 +15,67 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-197 — a host in Big Picture sees the friends invite and gets back to the game (from sws-7 NOTE-FRIENDS-FULLSCREEN, deferred 2026-12-27)
-`touches: desktop/electron/src/main.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/launcherPreload.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/main.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts, desktop/launcher/src/padKeys.test.ts, desktop/e2e/bigPicture.spec.ts, desktop/e2e/friends.spec.ts, docs/local-play.md, ARCHITECTURE.md, docs/DECISIONS.md`
-`after:` — · source: sws-7 · residual: R-sws-7-NOTE-FRIENDS-FULLSCREEN
+### rb-198 — a pad can delete a world, and read why a world closed or did not open (from m21b3-spec NOTEB02A8E, deferred 2026-12-26)
+`touches: desktop/electron/src/main.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/launcherPreload.ts, desktop/launcher/src/*.ts, desktop/launcher/src/style.css, desktop/launcher/index.html, desktop/e2e/worlds.spec.ts, desktop/e2e/tls.spec.ts, desktop/e2e/host.spec.ts, desktop/e2e/pad.spec.ts, docs/local-play.md, ARCHITECTURE.md, docs/DECISIONS.md`
+`after:` — · source: m21b3-spec · residual: R-m21b3-spec-NOTEB02A8E
 `category: ux-a11y · severity: MED`
 
-type: feature · tier: routine · size: S
-closes: R-sws-7-NOTE-FRIENDS-FULLSCREEN
-Evidence: read at game `72ca12ca`; symbols are at that commit.
+type: feature · tier: routine · size: M
+closes: R-m21b3-spec-NOTEB02A8E
+Evidence: read at game `d594d5fa`; symbols are at that commit.
 
-**What is wrong.** "Play and open to friends" starts the world and keeps the launcher open beside the game as its friends
-window (`openGame` with `keepLauncher`, `desktop/electron/src/main.ts`). Where Steam's Big Picture mode started the app, both
-windows are full screen (`onScreen`, `windows.ts`), so the game covers the launcher. The invite, and the reason when the world
-started but could not be opened to friends, are shown in a window the player cannot see, and a pad has no way to it.
+**What is wrong.** The Electron app asks before it deletes a world (`confirmRemove` in `listedWorlds`) and says why a world
+closed, did not open or could not be joined (`tellPlayer`) in message boxes of the operating system's
+(`dialog.showMessageBox`, `desktop/electron/src/main.ts`), which a pad cannot answer. So the launcher does not press a world's
+Delete button for a pad at all (`DELETE_NEEDS`, `desktop/launcher/src/padKeys.ts`), and a message leaves a player with only a
+pad in front of a box they cannot close.
 
 **Design notes**
-- `decision-defaulted:friends-window-full-screen=the launcher comes to the front once, when the opening has settled, and its
-  panel has a button back to the game`. The game page gets no new verb: the operator limited its bridge (#892). The new
-  function is the launcher's. It takes no argument and only brings this app's own game window forward.
-- The main process decides, from the same environment `onScreen` reads; the page is not told how the app was started.
-- The launcher comes forward only after `friends.open` has settled, and only when this press started the world or the world is
-  being played; a refusal before anything started leaves the launcher in front already.
-- The pad acts in the window with the focus alone (`padGate.ts`, `padKeys.ts`), so a window brought forward must have the focus
-  too. Measure first, in the real app, what brings one full-screen window over another and gives it the focus; on Linux say
-  what the display of the e2e run (no window manager under `xvfb`) can and cannot show.
-- The button stands in the panel whenever its world is being played, open to friends or closed again, in every start: with a
-  mouse it is useful too. `hosted()` already says which world is played.
-- Accepted limit, to be stated in the document: from the game, a pad has no way back to the friends window. Leaving the world
-  ends the opening to friends, as today.
+- `decision-defaulted:launcher-boxes=the delete question and the messages become frames of the launcher's page`. The launcher is
+  the app's own bundled page under its own content security policy, and its calls are still checked by sender, by listed id and by
+  the one action in flight. What is given up: a launcher page that had been taken over could delete a listed world without the
+  operating system's box. Record that in `docs/DECISIONS.md`, with what it rules out (the game page gets no way to delete a world
+  or to answer the question).
+- The question keeps what the box says today: the world's name, when it was last played or that it never was, that its saved
+  game is removed from this computer and cannot be brought back, and its id. Cancel has the focus when the question opens, and
+  Escape (B on a pad) is Cancel.
+- A message is held by the main process until the launcher's page has taken it, because the launcher is often opened in order to
+  say it: one that comes before the page has loaded, or while another is shown, is not lost. Each is shown once. The line on
+  stderr stays, word for word: the e2e specs read it.
+- While a frame is open, nothing behind it takes a key, a click or a pad press, and closing it gives the focus back to the control
+  it came from, or to the page's first where that is gone. Names, ids and reasons are written as text.
+- The launcher's pages and `padKeys.ts` are shared with the Tauri app, which hosts no world: it offers neither function and shows
+  neither frame.
+- Two boxes stay the operating system's. The app that cannot start has no page to say so in (`dialog.showErrorBox`). The save box
+  of the game page asks for a path, which is its own question: R-m21b3-spec-SAVEBOX.
 
-- **rb-197.1:** WHEN a world has been opened to friends from the launcher of an app that Big Picture mode started, THE SYSTEM
-  SHALL bring the launcher, showing the invite, in front of the game's window with the focus.
+- **rb-198.1:** WHEN a player asks to delete a world, by pointer, key or pad, THE SYSTEM SHALL ask in a frame of the launcher's
+  page that names the world and says what is lost, with the focus on Cancel.
 
-- **rb-197.2:** IF in such a start the world is being played and opening it to friends fails, THEN THE SYSTEM SHALL bring the
-  launcher to the front in the same way, showing the reason.
+- **rb-198.2:** WHEN the player confirms, by pointer, key or pad, THE SYSTEM SHALL delete that world and no other.
 
-- **rb-197.3:** WHILE the world of the friends panel is being played, open to friends or not, THE SYSTEM SHALL offer a button
-  back to the game in the panel; pressed by pointer, key or pad, it SHALL bring the game's window to the front with the focus
-  and SHALL leave the world open to friends if it was.
+- **rb-198.3:** IF the player cancels, presses Escape or B, or the launcher closes while the question is open, THEN THE SYSTEM
+  SHALL delete nothing.
 
-- **rb-197.4:** IF the call behind that button does not come from the launcher's page, or no game window is open, THEN THE
-  SYSTEM SHALL do nothing.
+- **rb-198.4:** IF a call to delete does not come from the launcher's page, names no listed world, or comes while another action
+  is in flight, THEN THE SYSTEM SHALL refuse it and delete nothing.
 
-- **rb-197.5:** WHILE the app was not started by Big Picture mode, THE SYSTEM SHALL leave the order of the windows and the focus
-  after an opening as they are today.
+- **rb-198.5:** WHEN a world closes under its player, does not open, or cannot be joined because its certificate is not the
+  pinned one, THE SYSTEM SHALL show what happened and why in a frame of the launcher's page, once, and pointer, key or pad
+  SHALL close it.
 
-Documents, in the same PR: `docs/local-play.md` "Opening to friends" (the front window, the button, the limit); `ARCHITECTURE.md`
-and `docs/DECISIONS.md` only where a sentence becomes false.
+- **rb-198.6:** WHILE a frame is open, THE SYSTEM SHALL let no key, click or pad press act on what is behind it.
 
-Tests: unit tests of the handler (.2, .4, .5) in `bridgeHandlers.test.ts` and of the panel's button (.3) in
-`worldSettings.test.ts`; in the Electron app, a start with `SteamTenfoot=1` opens a world to friends, reads the invite in the
-window that has the focus, and goes back to the game with the pad (.1, .3), and a start without it (.5). .1, .2 and .3 fail
-before the change. Say in the PR that Big Picture mode itself, a Steam Deck and Windows were not run.
-Lenses: `reviewer`, `red-team` (a press while the opening is pending, a game window closed as the launcher comes forward, a
-button held across the change of window, a quit during the opening).
+Documents, in the same PR: `docs/local-play.md` "The pad in the launcher, and the window in front" (the row on a world's Delete
+button, B in a frame, the two boxes that stay); `docs/DECISIONS.md` as above; `ARCHITECTURE.md` only where a sentence becomes
+false.
+
+Tests: unit tests of the frames, the focus and the keys beside the launcher's modules, of the pad in `padKeys.test.ts`, and of
+the refusals in `bridgeHandlers.test.ts`; in the Electron app, a world deleted and a deletion cancelled with the pad, the
+deletions of `worlds.spec.ts` answered in the page in place of the stubbed box, and a message read and closed with the pad after
+a world failed to open. .1, .2 (by pad) and .5 fail before the change. Existing tests that stub `dialog.showMessageBox` are
+restated to answer in the page, never dropped; each is listed in the PR. Say in the PR that Big Picture mode itself, a Steam Deck
+and Windows were not run.
+Lenses: `reviewer`, `red-team` (A held as the question opens, two presses of Delete, a message while the question is open or
+while the friends panel is shown, two messages at once, a launcher closed or reloaded with a message held, markup in a name or
+a reason).

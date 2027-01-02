@@ -236,8 +236,7 @@ the code plus the game repo's `ARCHITECTURE.md` and `docs/DECISIONS.md`.
   the project's own build of `steamworks.js` on Linux x64 and Windows x64 (macOS keeps the
   published binding, which reports no overlay); only the window in front acts on the pad; the
   launcher works on the pad alone, but for the operating system's own boxes, such as the one
-  before a world is deleted (`R-m21b3-spec-NOTEB02A8E`), and the friends invite that a full-screen
-  game covers in Big Picture mode (`R-sws-7-NOTE-FRIENDS-FULLSCREEN`); and under Steam Input the
+  before a world is deleted (`R-m21b3-spec-NOTEB02A8E`, in `rb-198`); and under Steam Input the
   pad is read through the browser's Gamepad API, one press counted once. A pad types in every text
   field of the game and the launcher: on Steam's keyboard where Steam draws it, which is not in
   desktop mode, and on the page's own elsewhere, a browser and the Tauri app included. The
