@@ -15,59 +15,57 @@ the checking apparatus are never tracked here.
 
 <!-- PROMOTED SECTIONS APPEND BELOW THIS LINE -->
 
-### rb-196 — a player's key bindings and text size follow them into a pinned friends server (from lpw-18 NOTEA9B9E4, deferred 2026-12-25)
-`touches: desktop/electron/src/main.ts, desktop/electron/src/gamePreload.ts, desktop/electron/src/channels.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/settings.ts, desktop/electron/src/settings.test.ts, desktop/e2e/tls.spec.ts, desktop/e2e/driver.ts, desktop/e2e/electronDriver.ts, ARCHITECTURE.md, docs/DECISIONS.md`
-`after:` — · source: lpw-18 · residual: R-lpw-18-NOTEA9B9E4
+### rb-197 — a host in Big Picture sees the friends invite and gets back to the game (from sws-7 NOTE-FRIENDS-FULLSCREEN, deferred 2026-12-27)
+`touches: desktop/electron/src/main.ts, desktop/electron/src/bridgeHandlers.ts, desktop/electron/src/bridgeHandlers.test.ts, desktop/electron/src/windows.ts, desktop/electron/src/windows.test.ts, desktop/electron/src/channels.ts, desktop/electron/src/launcherPreload.ts, desktop/launcher/src/bridge.ts, desktop/launcher/src/main.ts, desktop/launcher/src/worldSettings.ts, desktop/launcher/src/worldSettings.test.ts, desktop/launcher/src/padKeys.test.ts, desktop/e2e/bigPicture.spec.ts, desktop/e2e/friends.spec.ts, docs/local-play.md, ARCHITECTURE.md, docs/DECISIONS.md`
+`after:` — · source: sws-7 · residual: R-sws-7-NOTE-FRIENDS-FULLSCREEN
 `category: ux-a11y · severity: MED`
 
 type: feature · tier: routine · size: S
-closes: R-lpw-18-NOTEA9B9E4
-Evidence: read at game `871958d6`; lines are at that commit.
+closes: R-sws-7-NOTE-FRIENDS-FULLSCREEN
+Evidence: read at game `72ca12ca`; symbols are at that commit.
 
-**What is wrong.** The client keeps the key and pad tables in `localStorage['mr.controls']` (`client/src/input/bindingStore.ts:31`)
-and the text size in `localStorage['mr.display']` (`client/src/ui/displayPrefs.ts:10`). The Electron app opens every pinned
-server in a session partition of its own (`pinnedSession`, `desktop/electron/src/main.ts:363`), and a partition has its own
-storage. A player who remapped a key or made the text larger finds the defaults again in each friend's server with a pin.
+**What is wrong.** "Play and open to friends" starts the world and keeps the launcher open beside the game as its friends
+window (`openGame` with `keepLauncher`, `desktop/electron/src/main.ts`). Where Steam's Big Picture mode started the app, both
+windows are full screen (`onScreen`, `windows.ts`), so the game covers the launcher. The invite, and the reason when the world
+started but could not be opened to friends, are shown in a window the player cannot see, and a pad has no way to it.
 
 **Design notes**
-- The shell carries the two records; the client does not change and the page gets no new verb. The bridge holds only the
-  verbs the operator allowed (#892), and the game's `docs/DECISIONS.md` ("The client reaches its host through ports")
-  gives storage no port. `decision-defaulted:settings-carry=the game preload and a file of the shell's`.
-- The game preload runs in the page's origin before any page script (`gamePreload.ts`). At the start it puts the shell's kept
-  records into the page's storage; when the page goes it hands the two records to the main process. Measure which events
-  are seen when the window is closed, the app quits and the page is loaded again. A page loaded again must not get an older
-  record than the one it had: the window's arguments are fixed when it is made.
-- The partition is a boundary between worlds. What crosses it is these two records and nothing else of the page's storage:
-  no reconnect token, no address, no notice. The main process takes them only from the game window (`senderIs`), bounds their
-  length, reads them with the client's own total parsers (`parseBindings`, `parsePadBindings`, `parseTextStep`) and keeps what
-  those answer, written again, never the text it was sent.
-- One file in the app's data folder, written whole (`writeWholeSync`, `host.ts`). A kept record wins over the page's own;
-  with none kept, the page's own stands and is taken when the page goes, so nobody loses a table made before this change.
-- The Tauri app refuses a pinned address, and its worlds share one storage: no change. A browser tab: no change.
+- `decision-defaulted:friends-window-full-screen=the launcher comes to the front once, when the opening has settled, and its
+  panel has a button back to the game`. The game page gets no new verb: the operator limited its bridge (#892). The new
+  function is the launcher's. It takes no argument and only brings this app's own game window forward.
+- The main process decides, from the same environment `onScreen` reads; the page is not told how the app was started.
+- The launcher comes forward only after `friends.open` has settled, and only when this press started the world or the world is
+  being played; a refusal before anything started leaves the launcher in front already.
+- The pad acts in the window with the focus alone (`padGate.ts`, `padKeys.ts`), so a window brought forward must have the focus
+  too. Measure first, in the real app, what brings one full-screen window over another and gives it the focus; on Linux say
+  what the display of the e2e run (no window manager under `xvfb`) can and cannot show.
+- The button stands in the panel whenever its world is being played, open to friends or closed again, in every start: with a
+  mouse it is useful too. `hosted()` already says which world is played.
+- Accepted limit, to be stated in the document: from the game, a pad has no way back to the friends window. Leaving the world
+  ends the opening to friends, as today.
 
-- **rb-196.1:** WHEN the Electron app opens a world, pinned or not, and the shell holds the player's key and pad tables or text
-  size, THE SYSTEM SHALL have them in the page's storage before the client reads it, so the first frame uses them.
+- **rb-197.1:** WHEN a world has been opened to friends from the launcher of an app that Big Picture mode started, THE SYSTEM
+  SHALL bring the launcher, showing the invite, in front of the game's window with the focus.
 
-- **rb-196.2:** WHEN a player has changed a key, a pad button or the text size in a world and its page goes (the window closed, the
-  app quit, the page loaded again), THE SYSTEM SHALL keep the change, and the next world opened, pinned or not, SHALL have it;
-  a page loaded again SHALL have it too.
+- **rb-197.2:** IF in such a start the world is being played and opening it to friends fails, THEN THE SYSTEM SHALL bring the
+  launcher to the front in the same way, showing the reason.
 
-- **rb-196.3:** WHILE the shell holds no record of a kind, THE SYSTEM SHALL leave the page's own record of that kind as it is.
+- **rb-197.3:** WHILE the world of the friends panel is being played, open to friends or not, THE SYSTEM SHALL offer a button
+  back to the game in the panel; pressed by pointer, key or pad, it SHALL bring the game's window to the front with the focus
+  and SHALL leave the world open to friends if it was.
 
-- **rb-196.4:** THE SYSTEM SHALL carry nothing of a page's storage but the two records: a reconnect token or any other key of one
-  world's storage SHALL reach neither the shell's file nor another world's storage.
+- **rb-197.4:** IF the call behind that button does not come from the launcher's page, or no game window is open, THEN THE
+  SYSTEM SHALL do nothing.
 
-- **rb-196.5:** IF what the page hands over does not come from the game window, is too long, or is not a record the client's
-  parsers know, THEN THE SYSTEM SHALL keep what it had; an unknown member inside a valid record SHALL not be kept.
+- **rb-197.5:** WHILE the app was not started by Big Picture mode, THE SYSTEM SHALL leave the order of the windows and the focus
+  after an opening as they are today.
 
-- **rb-196.6:** IF the shell's file is missing, damaged or cannot be written, THEN THE SYSTEM SHALL open the world as it does today,
-  and play SHALL go on.
+Documents, in the same PR: `docs/local-play.md` "Opening to friends" (the front window, the button, the limit); `ARCHITECTURE.md`
+and `docs/DECISIONS.md` only where a sentence becomes false.
 
-Documents, in the same PR: `ARCHITECTURE.md` (the shell's row or the client's line on `mr.controls`, one sentence), and in
-`docs/DECISIONS.md` the entry "A pinned world gets a browser session of its own": what crosses between sessions, and why.
-
-Tests: unit tests of the store and the hand-over beside their module (.3 to .6), and the Electron driver for .1, .2 and .4: an
-unpinned world, then a pinned one (`e2e/tls.spec.ts` has the rig), a remap and a text size made in each and seen in the other.
-.1, .2 and .5 fail before the change. Say in the PR what was not run on Windows or macOS.
-Lenses: `reviewer`, `red-team` (a page that writes its own text into the record, a close during the load, a second window on
-the same origin: the door's hidden one).
+Tests: unit tests of the handler (.2, .4, .5) in `bridgeHandlers.test.ts` and of the panel's button (.3) in
+`worldSettings.test.ts`; in the Electron app, a start with `SteamTenfoot=1` opens a world to friends, reads the invite in the
+window that has the focus, and goes back to the game with the pad (.1, .3), and a start without it (.5). .1, .2 and .3 fail
+before the change. Say in the PR that Big Picture mode itself, a Steam Deck and Windows were not run.
+Lenses: `reviewer`, `red-team` (a press while the opening is pending, a game window closed as the launcher comes forward, a
+button held across the change of window, a quit during the opening).
